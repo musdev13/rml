@@ -6,7 +6,11 @@
 mod game;
 mod instance;
 mod library;
+mod modrinth;
+mod project;
 mod soon;
+mod target;
+mod versions;
 
 use std::time::Instant;
 
@@ -199,6 +203,9 @@ pages! {
     Library(library: library::Library) = Route::Section(Section::Library),
     Game(game: game::GamePage) = Route::Game(_),
     Instance(instance: instance::InstancePage) = Route::Instance { .. },
+    Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),
+    Project(project: project::ProjectPage) = Route::Project { .. },
+    Versions(versions: versions::Versions) = Route::Section(Section::Versions),
     Soon(soon: soon::Soon) = _,
 }
 

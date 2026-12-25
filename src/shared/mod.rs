@@ -9,6 +9,8 @@ pub mod config;
 pub mod content;
 pub mod images;
 pub mod library;
+#[cfg(feature = "modrinth")]
+pub mod modrinth;
 pub mod process;
 #[cfg(unix)]
 pub mod pty;

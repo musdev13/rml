@@ -77,6 +77,14 @@ pub enum InstanceTab {
     Logs,
 }
 
+/// Where something of Modrinth is installed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Destination {
+    Instance(String),
+    Server(String),
+    Folder(std::path::PathBuf),
+}
+
 /// What is shown. A link carries everything the page needs to load itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -92,6 +100,15 @@ pub enum Route {
     Launch(String),
     /// The game with this key: [`Spec::key`](super::games::Spec::key).
     Game(String),
+    /// A project of Modrinth.
+    Project {
+        id: String,
+        into: Option<Destination>,
+        /// Show the plan of an install at once.
+        install: bool,
+        /// The version to install instead of the newest that fits.
+        version: Option<String>,
+    },
 }
 
 impl Route {
@@ -104,6 +121,7 @@ impl Route {
             | Self::InstanceImport
             | Self::Launch(_)
             | Self::Game(_) => Section::Library,
+            Self::Project { .. } => Section::Modrinth,
         }
     }
 }

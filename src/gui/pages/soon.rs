@@ -34,6 +34,7 @@ impl Page for Soon {
             Some(Route::InstanceNew) => strings::NEW_INSTANCE.into(),
             Some(Route::InstanceImport) => strings::IMPORT.into(),
             Some(Route::Launch(_) | Route::Game(_)) => strings::LAUNCH.into(),
+            Some(Route::Project { .. }) => strings::NAV_MODRINTH.into(),
             None => String::new(),
         };
         let inside = !matches!(self.route, Some(Route::Section(_)) | None);
