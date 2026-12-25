@@ -5,6 +5,8 @@
 
 pub mod command;
 pub mod config;
+#[cfg(feature = "instances")]
+pub mod content;
 pub mod images;
 pub mod library;
 pub mod process;
