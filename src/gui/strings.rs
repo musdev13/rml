@@ -1726,3 +1726,10 @@ pub mod palette {
     pub const EFFECTS_ON: &str = "Turn the background effect on";
     pub const EFFECTS_OFF: &str = "Turn the background effect off";
 }
+
+// The account menu
+pub mod account {
+    pub const NONE: &str = "No account";
+    pub const ACCOUNTS: &str = "Accounts";
+    pub const SKINS: &str = "Skins";
+}

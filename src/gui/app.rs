@@ -69,6 +69,9 @@ pub struct App {
     pub typed: String,
     pub tray: bool,
     pub palette: Option<Palette>,
+    pub account_menu: bool,
+    /// The names of the saved accounts.
+    pub accounts: Vec<String>,
     /// Closes as soon as nothing runs any more.
     pub quitting: bool,
 }
@@ -112,6 +115,9 @@ pub enum Message {
     /// The picture of this file was read.
     Picture(String, Outcome<Option<iced::widget::image::Handle>>),
     Tray(bool),
+    AccountMenu(bool),
+    Accounts(Vec<String>),
+    Account(String),
     Palette,
     PaletteTyped(String),
     PaletteFound(Vec<(String, &'static str, Route)>),
@@ -170,6 +176,8 @@ impl App {
             typed: String::new(),
             tray: false,
             palette: None,
+            account_menu: false,
+            accounts: Vec::new(),
             quitting: false,
         };
         app.restyle();
@@ -186,7 +194,8 @@ impl App {
         let page = app.open();
         let system = iced::system::theme().map(Message::System);
         let picture = app.load_picture();
-        (app, Task::batch([page, system, picture]))
+        let accounts = app.load_accounts();
+        (app, Task::batch([page, system, picture, accounts]))
     }
 
     pub fn title(&self) -> String {
@@ -294,6 +303,17 @@ impl App {
             Message::Key(key, modifiers) => return self.key(&key, modifiers),
             Message::DismissToast(id) => self.toasts.retain(|toast| toast.id != id),
             Message::Tray(open) => self.tray = open,
+            Message::AccountMenu(open) => {
+                self.account_menu = open;
+                if open {
+                    return self.load_accounts();
+                }
+            }
+            Message::Accounts(accounts) => self.accounts = accounts,
+            Message::Account(name) => {
+                self.account_menu = false;
+                return self.set(Change::Account(name));
+            }
             Message::Palette => {
                 self.tray = false;
                 self.palette = Some(Palette::default());
@@ -349,6 +369,7 @@ impl App {
 
     fn open(&mut self) -> Task<Message> {
         self.tray = false;
+        self.account_menu = false;
         let effect = self.pages.open(&self.route, &self.env);
         let top = iced::widget::operation::snap_to(
             iced::widget::Id::new(super::shell::PAGE),
@@ -468,6 +489,23 @@ impl App {
         let ratio = self.env.prefs.scale / scale;
         let window = &mut self.env.ui.window;
         *window = Size::new(window.width * ratio, window.height * ratio);
+    }
+
+    /// Reads the names of the saved accounts, not in tests.
+    fn load_accounts(&self) -> Task<Message> {
+        if self.env.fixed.is_some() {
+            return Task::none();
+        }
+        Task::future(async {
+            let read = tokio::task::spawn_blocking(|| {
+                use rmlib::extra::profiles::{ProfileKind, list_profiles};
+                let kinds = [ProfileKind::Ms, ProfileKind::Ely].into_iter();
+                kinds
+                    .flat_map(|kind| list_profiles(kind).unwrap_or_default())
+                    .collect()
+            });
+            Message::Accounts(read.await.unwrap_or_default())
+        })
     }
 
     /// Reads the picture behind the window in the background.

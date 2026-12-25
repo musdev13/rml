@@ -13,13 +13,14 @@ use super::route::{Route, Section};
 use super::strings;
 use super::tasks::{Entry, State};
 use super::theme::{TIGHT, Ui, XXL};
-use super::widgets::button::{icon_button, link, text_button};
+use super::widgets::button::{icon_button, link, surface, text_button};
 use super::widgets::clamp::clamp;
 use super::widgets::dialog::{Dialog, scroll};
 use super::widgets::effects::particles;
 use super::widgets::menu::panel;
 use super::widgets::popup::{Place, popup};
 use super::widgets::{Element, feedback, icon, rounded, rule, tip};
+use crate::shared::text::sanitize;
 
 /// The part of a page that scrolls.
 pub const PAGE: &str = "page";
@@ -137,6 +138,7 @@ fn bar(app: &App) -> Element<'_, Message> {
                 .small()
                 .on_press(Message::Palette),
             space().width(Fill),
+            account(app),
             running(app)
         ]
         .spacing(12)
@@ -146,6 +148,62 @@ fn bar(app: &App) -> Element<'_, Message> {
     .width(Fill)
     .padding(Padding::ZERO.left(14).right(12))
     .into()
+}
+
+/// The account shown in the title bar, and the menu of them.
+fn account(app: &App) -> Element<'_, Message> {
+    let ui = &app.env.ui;
+    let chosen = &app.env.prefs.account;
+    let current = app.accounts.iter().find(|a| *a == chosen);
+    let current = current.or_else(|| app.accounts.first());
+    let name = current.map_or_else(|| strings::account::NONE.into(), |a| sanitize(a));
+    let button = text_button(ui, name)
+        .icon(Icon::User)
+        .small()
+        .ghost()
+        .on_press(Message::AccountMenu(!app.account_menu));
+    let menu = app.account_menu.then(|| {
+        let item = |label: String, shape, press| {
+            let content = row![icon(shape, 16.0, ui.c.text_muted), ui.text(label)]
+                .spacing(8)
+                .align_y(Center);
+            let content = container(content).padding([6, 12]);
+            let radius = ui.size.radius_small();
+            Element::from(surface(ui, content, None, radius, Some(press)))
+        };
+        let mut items: Vec<Element<'_, Message>> = app
+            .accounts
+            .iter()
+            .map(|a| {
+                let shape = if Some(a) == current {
+                    Icon::Check
+                } else {
+                    Icon::User
+                };
+                item(sanitize(a), shape, Message::Account(a.clone()))
+            })
+            .collect();
+        if !items.is_empty() {
+            items.push(rule(ui));
+        }
+        let go = |section| Message::Go(Route::Section(section));
+        items.push(item(
+            strings::account::ACCOUNTS.into(),
+            Icon::User,
+            go(Section::Accounts),
+        ));
+        items.push(item(
+            strings::account::SKINS.into(),
+            Icon::Shirt,
+            go(Section::Skins),
+        ));
+        let height = (items.len() as f32 * 34.0 + 12.0).min(360.0);
+        let list = scroll(ui, column(items).padding(6));
+        panel(ui, 240.0, height, list.into())
+    });
+    popup(button, menu, Place::End, Message::AccountMenu(false))
+        .stays()
+        .into()
 }
 
 /// How much runs, and the list of it.
