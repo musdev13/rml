@@ -4,7 +4,7 @@
 use iced::widget::{
     Id, button, column, container, image, row, scrollable, space, stack, svg, tooltip,
 };
-use iced::{Center, Fill, Padding};
+use iced::{Center, Fill, FillPortion, Padding};
 
 use super::app::{App, Message};
 use super::icons::{self, Icon};
@@ -99,7 +99,7 @@ fn over<'a>(app: &'a App, window: Element<'a, Message>) -> Element<'a, Message> 
     }
     // Always the same depth, or the state of the widgets below would be lost
     let window = match &app.palette {
-        Some(palette) => palette.dialog(&app.env).over(ui, window),
+        Some(palette) => palette.over(&app.env, window),
         None => stack![window].into(),
     };
     let window = match app.pages.dialog(&app.route, &app.env) {
@@ -130,26 +130,44 @@ fn bar(app: &App) -> Element<'_, Message> {
     } else {
         icon_button(ui, Icon::ArrowLeft, strings::BACK, true, Message::Back)
     };
-    container(
-        row![
-            logo,
-            back,
-            space().width(Fill),
-            text_button(ui, strings::palette::OPEN)
-                .icon(Icon::Search)
-                .small()
-                .on_press(Message::Palette),
-            space().width(Fill),
-            account(app),
-            running(app)
-        ]
+    let left = row![logo, back].spacing(12).align_y(Center).width(Fill);
+    let right = row![space().width(Fill), account(app), running(app)]
         .spacing(12)
-        .align_y(Center),
-    )
-    .center_y(ui.size.top_bar)
-    .width(Fill)
-    .padding(Padding::ZERO.left(14).right(12))
-    .into()
+        .align_y(Center)
+        .width(Fill);
+    let quick = container(quick(ui)).max_width(416).width(FillPortion(2));
+    container(row![left, quick, right].spacing(12).align_y(Center))
+        .center_y(ui.size.top_bar)
+        .width(Fill)
+        .padding(Padding::ZERO.left(14).right(12))
+        .into()
+}
+
+/// Looks like a field, and opens the palette.
+fn quick(ui: &Ui) -> Element<'_, Message> {
+    let content = row![
+        icon(Icon::Search, 16.0, ui.c.text_quiet),
+        container(ui.text(strings::palette::OPEN).color(ui.c.text_quiet)).width(Fill),
+        super::widgets::input::key(ui, "Ctrl K")
+    ]
+    .spacing(10)
+    .align_y(Center);
+    let (ground, line, strong) = (ui.c.surface, ui.c.line, ui.c.line_strong);
+    let radius = ui.size.radius;
+    button(container(content).center_y(Fill))
+        .width(Fill)
+        .height(34)
+        .padding(Padding::ZERO.left(12).right(6))
+        .on_press(Message::Palette)
+        .style(move |_, status| {
+            let over = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: Some(ground.into()),
+                border: super::widgets::border(if over { strong } else { line }, radius),
+                ..button::Style::default()
+            }
+        })
+        .into()
 }
 
 /// The account shown in the title bar, and the menu of them.
