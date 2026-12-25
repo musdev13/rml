@@ -12,6 +12,9 @@ use rmlib::extra::server::{ServerCore, core_builds};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
+use crate::gui::widgets::path;
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
@@ -168,6 +171,8 @@ pub enum Message {
     Copy,
     AskInstall(Option<String>),
     Json(String),
+    BrowseJson,
+    PickedJson(crate::gui::pick::Picked),
     Part(usize, bool),
     Soft(bool),
     Install,
@@ -643,6 +648,13 @@ impl Page for Versions {
                     soft: true,
                 }));
             }
+            Message::BrowseJson => {
+                let ask = Ask::file(words::JSON_PATH).filter((paths::JSON, &["json"]));
+                return pick::ask(env, ask, Message::PickedJson);
+            }
+            Message::PickedJson(picked) => {
+                return pick::then(picked, |path| self.update(Message::Json(path), env));
+            }
             Message::Json(text) => {
                 if let Some(Open::Install(form)) = &mut self.open {
                     (form.json, form.wrong) = (text, false);
@@ -947,6 +959,7 @@ impl Page for Versions {
                     )
                     .font(ui.fonts.mono);
                     let help = Some(words::JSON_HELP);
+                    let field = path::with_browse(ui, field, Message::BrowseJson);
                     input::labelled(ui, words::JSON_PATH, field, help, wrong)
                 });
                 let parts = [words::CLIENT, words::LIBRARIES, words::ASSETS, words::JAVA];

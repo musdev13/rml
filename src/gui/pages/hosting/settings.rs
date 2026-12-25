@@ -11,6 +11,8 @@ use rmlib::extra::server::{
 use super::server::{Message as Page, Open, ServerPage, form};
 use super::{Row, background, report, servers};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
+use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
 use crate::gui::strings::hosting as words;
@@ -144,6 +146,8 @@ pub struct Change {
 #[derive(Clone, Debug)]
 pub enum Message {
     Set(Key, Typed),
+    BrowseJava,
+    PickedJava(crate::gui::pick::Picked),
     Find(String),
     Line(String),
     AddLine,
@@ -265,6 +269,16 @@ impl ServerPage {
             _ => None,
         };
         match message {
+            Message::BrowseJava => {
+                return pick::ask(env, Ask::file(words::JAVA), |picked| {
+                    Page::Settings(Message::PickedJava(picked))
+                });
+            }
+            Message::PickedJava(picked) => {
+                return pick::then(picked, |path| {
+                    self.settings_update(Message::Set(Key::Java, Typed(path)), env)
+                });
+            }
             Message::Set(key, Typed(value)) => {
                 let same = stored.is_some_and(|s| {
                     let secret = matches!(&key, Key::Property(k) if s.secrets.contains(k));
@@ -474,7 +488,7 @@ impl ServerPage {
             labelled(
                 ui,
                 words::JAVA,
-                field(Key::Java, "java", ""),
+                path::with_browse(ui, field(Key::Java, "java", ""), page(Message::BrowseJava)),
                 Some(words::JAVA_HELP),
                 None
             ),

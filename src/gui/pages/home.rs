@@ -765,8 +765,12 @@ impl Home {
                         }),
                     ),
                 };
-                let browse = Some(more(strings::BROWSE, Section::Modrinth));
-                section(ui, strings::DISCOVER, None, browse, body)
+                let find = Message::Go(Route::Find {
+                    into: None,
+                    kind: rmlib::extra::modrinth::ProjectType::Modpack,
+                });
+                let browse = link(ui, strings::BROWSE, ui.md(), ui.c.accent_text, find);
+                section(ui, strings::DISCOVER, None, Some(browse), body)
             }
             HomeBlock::Screenshots => {
                 let body = if local.shots.is_empty() {

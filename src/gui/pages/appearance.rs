@@ -8,10 +8,11 @@ use serde_json::{Value, json};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask, NoPicker, Picked};
 use crate::gui::icons::Icon;
 use crate::gui::prefs::{Backdrop, Change, Density, Font, LibraryView, Mode, NavPosition, Prefs};
 use crate::gui::route::{Route, Section};
-use crate::gui::strings::{self, appearance as words};
+use crate::gui::strings::{self, appearance as words, path as paths};
 use crate::gui::theme::derive::{Rgb, Theme};
 use crate::gui::theme::files::{self, Themes};
 use crate::gui::widgets::Element;
@@ -21,6 +22,7 @@ use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback::Kind;
 use crate::gui::widgets::forms;
 use crate::gui::widgets::input::{self, Segment, segments, select, switch};
+use crate::gui::widgets::path::{self, Act};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
 
@@ -116,6 +118,22 @@ pub enum File {
     Export,
 }
 
+fn picker(file: &File) -> Ask {
+    let json = (paths::JSON, &["json"][..]);
+    match file {
+        File::Picture => {
+            Ask::file(words::CHOOSE_PICTURE).filter((paths::IMAGES, &["png", "jpg", "jpeg", "webp", "gif"]))
+        }
+        File::ImportTheme => Ask::file(words::IMPORT_THEME).filter(json),
+        File::ExportTheme(name) => {
+            let name = format!("{}.json", name.replace(['/', '\\'], "-"));
+            Ask::save(words::EXPORT_THEME, name).filter(json)
+        }
+        File::Import => Ask::file(words::IMPORT).filter(json),
+        File::Export => Ask::save(words::EXPORT, "gui.json").filter(json),
+    }
+}
+
 #[derive(Default)]
 pub struct Appearance {
     /// What the dialog is for, and what is typed in it.
@@ -128,6 +146,8 @@ pub struct Appearance {
 pub enum Message {
     Set(Change),
     Ask(File),
+    Picked(File, Picked),
+    Path(Act),
     Typed(String),
     Submit,
     Close,
@@ -311,7 +331,8 @@ impl Appearance {
                 edit,
                 copy,
                 delete,
-                export
+                export,
+                path.map(|file| path::small(ui, Act::Show(file.to_path_buf()), Message::Path))
             ]
             .spacing(12)
             .padding([ui.size.row_y / 2.0, 0.0])
@@ -346,7 +367,16 @@ impl Appearance {
                 ui,
                 words::THEME,
                 None,
-                Some(row![create, import].spacing(8).into()),
+                Some(
+                    row![
+                        create,
+                        import,
+                        path::folder(ui, &env.dir.join("themes"), Message::Path)
+                    ]
+                    .spacing(8)
+                    .wrap()
+                    .into()
+                ),
                 list(ui, rows)
             ),
             self.editor.as_ref().map(|editor| self.editing(env, editor)),
@@ -442,7 +472,15 @@ impl Appearance {
                 .on_press(Message::Set(Change::Picture(String::new())))
         });
         let picture = column![
-            row![choose, remove].spacing(8),
+            row![
+                choose,
+                remove,
+                (!prefs.picture.is_empty()).then(|| {
+                    let file = musutils::fs::expand(&prefs.picture);
+                    path::small(ui, Act::Show(file), Message::Path)
+                })
+            ]
+            .spacing(8),
             (!prefs.picture.is_empty()).then(|| ui.small(sanitize(&prefs.picture)))
         ]
         .spacing(4);
@@ -675,11 +713,23 @@ impl Page for Appearance {
                 });
                 return Effect::from(Do::Preview(None)).and_all(deleted);
             }
+            Message::Path(act) => return act.effect(),
             Message::Ask(file) => {
+                let ask = picker(&file);
+                return pick::ask(env, ask, |chosen| Message::Picked(file, chosen));
+            }
+            Message::Picked(file, Ok(Some(path))) => {
+                self.file = Some((file, path.display().to_string()));
+                return self.update(Message::Submit, env);
+            }
+            Message::Picked(_, Ok(None)) => {}
+            // Without a picker the path is typed
+            Message::Picked(file, Err(NoPicker)) => {
                 self.file = Some((file, String::new()));
                 self.wrong = None;
-                return Do::Run(iced::widget::operation::focus(iced::widget::Id::new(FIELD)))
-                    .into();
+                let focus = iced::widget::operation::focus(iced::widget::Id::new(FIELD));
+                return Effect::from(Do::Run(focus))
+                    .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
             }
             Message::Typed(text) => {
                 if let Some(file) = &mut self.file {

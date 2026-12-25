@@ -26,7 +26,7 @@ resman-servers = ["resman", "rmlib/resman-servers"]
 resman-plugins = ["resman", "rmlib/resman-plugins"]
 server = ["instances", "rmlib/server"]
 tui = ["instances", "modrinth", "resman-mods", "dep:ratatui", "dep:ratatui-image", "dep:image", "dep:reqwest", "dep:vt100"]
-gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:image", "dep:reqwest"]
+gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:image", "dep:reqwest", "dep:rfd"]
 
 [dependencies]
 musutils = { path = "../musutils", features = ["vec", "types", "color"] }
@@ -46,6 +46,8 @@ vt100 = { version = "0.18.1", optional = true }
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "x11", "wayland", "linux-theme-detection", "crisp", "web-colors", "tokio", "svg", "image-without-codecs", "advanced"], optional = true }
 # Already a part of iced, which does not pass on all of it
 iced_runtime = { version = "0.14", optional = true }
+# The file dialog of the system; on Linux through the portal, no GTK
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"], optional = true }
 
 [dev-dependencies]
 zip = "9.1"

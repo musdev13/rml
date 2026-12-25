@@ -12,6 +12,7 @@ pub mod forms;
 pub mod icon_grid;
 pub mod input;
 pub mod menu;
+pub mod path;
 pub mod popup;
 pub mod tiles;
 

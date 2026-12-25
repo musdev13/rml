@@ -8,6 +8,9 @@ use rmlib::extra::server::{SAVE_TIMEOUT, Servers};
 use super::server::{Message as Page, ServerPage};
 use super::{Row, background, servers};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
+use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
 use crate::gui::strings::hosting as words;
@@ -80,6 +83,8 @@ pub enum Message {
     AskRestore(String),
     Restore(String),
     PackPath(String),
+    BrowsePack,
+    PickedPack(crate::gui::pick::Picked),
     AddPack,
     SetPack(String, bool),
     AskRemovePack(String),
@@ -176,6 +181,18 @@ impl ServerPage {
                 return Do::Start(job).into();
             }
             Message::PackPath(text) => self.world.pack = text,
+            Message::BrowsePack => {
+                let ask = Ask::file(words::PACK_PATH).filter((paths::ZIPS, &["zip"]));
+                return pick::ask(env, ask.from(&self.world.pack), |picked| {
+                    Page::World(Message::PickedPack(picked))
+                });
+            }
+            Message::PickedPack(picked) => {
+                return pick::then(picked, |path| {
+                    self.world.pack = path;
+                    self.world_update(Message::AddPack, env)
+                });
+            }
             Message::AddPack => {
                 let pack = self.world.pack.trim().to_string();
                 if pack.is_empty() {
@@ -312,6 +329,7 @@ impl ServerPage {
                     move |t| page(Message::PackPath(t)),
                 )
                 .on_submit(page(Message::AddPack));
+                let field = path::with_browse(ui, field, page(Message::BrowsePack));
                 let add = text_button(ui, words::ADD)
                     .icon(Icon::Plus)
                     .on_press(page(Message::AddPack));

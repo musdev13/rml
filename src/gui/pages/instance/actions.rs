@@ -10,6 +10,9 @@ use rmlib::extra::instances::{ExportOptions, validate_name};
 use super::load::Data;
 use super::{InstancePage, Message as Page, Open, form, pack, snapshots};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
+use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
 use crate::gui::route::{Route, Section};
@@ -54,6 +57,8 @@ pub enum Message {
     Submit,
     AskExport,
     File(String),
+    BrowseFile,
+    PickedFile(crate::gui::pick::Picked),
     PackVersion(String),
     Servers(bool),
     More(String),
@@ -169,6 +174,22 @@ impl InstancePage {
                     wrong: None,
                 }));
                 return Self::focus(FILE);
+            }
+            Message::BrowseFile => {
+                if let Some(Open::Actions(Dialogs::Export { file, .. })) = &self.open {
+                    let name = format!("{}.mrpack", self.name);
+                    let ask = Ask::save(words::EXPORT_FILE, name)
+                        .filter((paths::ARCHIVES, &["mrpack"]))
+                        .from(file);
+                    return pick::ask(env, ask, |picked| {
+                        Page::Actions(Message::PickedFile(picked))
+                    });
+                }
+            }
+            Message::PickedFile(picked) => {
+                return pick::then(picked, |path| {
+                    self.actions_update(Message::File(path), env)
+                });
             }
             Message::File(text) => {
                 if let Some(Open::Actions(Dialogs::Export { file, wrong, .. })) = &mut self.open {
@@ -451,7 +472,13 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             )
             .font(ui.fonts.mono);
             let body = column![
-                labelled(ui, words::EXPORT_FILE, file, None, *wrong),
+                labelled(
+                    ui,
+                    words::EXPORT_FILE,
+                    path::with_browse(ui, file, Page::Actions(Message::BrowseFile)),
+                    None,
+                    *wrong
+                ),
                 labelled(ui, words::PACK_VERSION, version, None, None),
                 check(
                     ui,

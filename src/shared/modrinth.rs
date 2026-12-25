@@ -1,6 +1,7 @@
 //! What the two interfaces know about Modrinth.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use rmlib::extra::instances::Instances;
 use rmlib::extra::modrinth::{
@@ -139,28 +140,68 @@ pub fn own_builds_first(versions: &mut [Version], loader: &str) {
 
 /// The projects of the files in these folders of a game directory.
 pub async fn present(dir: &Path, folders: &[&str]) -> Vec<String> {
-    // A server made from Bukkit has plugins
-    let dirs: Vec<_> = folders.iter().map(|folder| dir.join(folder)).collect();
-    let hashes = tokio::task::spawn_blocking(move || {
-        let entries = dirs
-            .into_iter()
-            .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten());
+    let found = installed(dir, folders).await;
+    found.into_iter().map(|one| one.project).collect()
+}
+
+/// A file of a game directory that Modrinth knows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Installed {
+    pub project: String,
+    pub version: String,
+    pub number: String,
+    /// When that version was published.
+    pub date: String,
+    pub path: PathBuf,
+}
+
+/// The folders of `patterns` under `dir`; `*` stands for every folder.
+fn folders_of(dir: &Path, pattern: &str) -> Vec<PathBuf> {
+    pattern
+        .split('/')
+        .fold(vec![dir.to_path_buf()], |dirs, part| match part {
+            "*" => dirs
+                .iter()
+                .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
+                .map(|e| e.path())
+                .filter(|p| p.is_dir())
+                .collect(),
+            _ => dirs.iter().map(|d| d.join(part)).collect(),
+        })
+}
+
+/// What is in these folders, known by the hashes of the files. A folder may be
+/// given as `saves/*/datapacks`.
+pub async fn installed(dir: &Path, folders: &[&str]) -> Vec<Installed> {
+    let dir = dir.to_path_buf();
+    let folders: Vec<String> = folders.iter().map(|f| f.to_string()).collect();
+    let files = tokio::task::spawn_blocking(move || {
+        let dirs = folders.iter().flat_map(|f| folders_of(&dir, f));
+        let entries = dirs.flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten());
         let is_file = |name: &str| {
             let name = name.strip_suffix(".disabled").unwrap_or(name);
             name.ends_with(".jar") || name.ends_with(".zip")
         };
         entries
             .filter(|e| is_file(&e.file_name().to_string_lossy()))
-            .filter_map(|e| hash::sha1_file(&e.path()).ok())
-            .collect::<Vec<String>>()
+            .filter_map(|e| Some((hash::sha1_file(&e.path()).ok()?, e.path())))
+            .collect::<HashMap<String, PathBuf>>()
     });
-    let hashes = hashes.await.unwrap_or_default();
+    let files = files.await.unwrap_or_default();
+    let hashes: Vec<&str> = files.keys().map(String::as_str).collect();
     let mut found = Vec::new();
     for batch in hashes.chunks(500) {
-        let batch: Vec<&str> = batch.iter().map(String::as_str).collect();
         // Only a mark: without it the plan still says what is there
-        if let Ok(known) = versions_from_hashes(&batch).await {
-            found.extend(known.into_values().map(|v| v.project_id));
+        if let Ok(known) = versions_from_hashes(batch).await {
+            found.extend(known.into_iter().filter_map(|(hash, v)| {
+                Some(Installed {
+                    path: files.get(&hash)?.clone(),
+                    project: v.project_id,
+                    version: v.id,
+                    number: v.version_number,
+                    date: v.date_published,
+                })
+            }));
         }
     }
     found

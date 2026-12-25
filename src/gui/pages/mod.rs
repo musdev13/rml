@@ -293,7 +293,7 @@ pages! {
         Route::InstanceImport | Route::ImportFile(_),
     Launch(launch: launch::Launch) = Route::Launch(_),
     Instance(instance: instance::InstancePage) = Route::Instance { .. },
-    Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),
+    Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth) | Route::Find { .. },
     Project(project: project::ProjectPage) = Route::Project { .. },
     Versions(versions: versions::Versions) = Route::Section(Section::Versions),
     Accounts(accounts: accounts::Accounts) =

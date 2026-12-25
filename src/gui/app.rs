@@ -458,6 +458,11 @@ impl App {
                 }
                 Do::Play(spec) => self.play(spec),
                 Do::StopGame(key) => self.ask_stop(key),
+                Do::StopTask(id) => self.stop_task(id),
+                Do::DismissTask(id) => {
+                    self.env.tasks.dismiss(id);
+                    Task::none()
+                }
                 Do::Set(change) => self.set(change),
                 Do::Preview(theme) => {
                     self.preview = theme.map(|theme| *theme);
@@ -485,7 +490,12 @@ impl App {
                     })
                 }
                 Do::Image(source) => self.env.images.load(source).map(Message::Image),
-                Do::Open(path) => background(move || crate::shared::open(&path)),
+                Do::Open(path) => background(move || {
+                    // A folder that nothing was put into yet: the one above it
+                    let web = path.to_str().is_some_and(|p| p.contains("://"));
+                    let there = path.ancestors().find(|p| web || p.exists());
+                    crate::shared::open(there.unwrap_or(&path))
+                }),
                 Do::ForgetImages => {
                     self.env.images.forget_files();
                     Task::none()

@@ -10,6 +10,9 @@ use iced::{Center, Fill, FillPortion, Length, Task};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
+use crate::gui::pick::NoPicker;
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::{Picture, block};
@@ -141,6 +144,7 @@ pub enum Message {
     AskForget(Row),
     Forget(Row),
     AskFolder,
+    Picked(crate::gui::pick::Picked),
     Folder(String),
     AddFolder,
     CloseFolder,
@@ -344,7 +348,20 @@ impl Page for Library {
             Message::AskFolder => {
                 self.folder = Some(String::new());
                 self.folder_error = None;
-                return Do::Run(iced::widget::operation::focus(Id::new(FOLDER))).into();
+                self.folder = None;
+                return pick::ask(env, Ask::folder(strings::FOLDER_TITLE), Message::Picked);
+            }
+            Message::Picked(Ok(Some(path))) => {
+                self.folder = Some(path.display().to_string());
+                return self.add_folder(env);
+            }
+            Message::Picked(Ok(None)) => {}
+            // Without a picker the path is typed
+            Message::Picked(Err(NoPicker)) => {
+                self.folder = Some(String::new());
+                let focus = iced::widget::operation::focus(Id::new(FOLDER));
+                return Effect::from(Do::Run(focus))
+                    .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
             }
             Message::Folder(text) => {
                 self.folder = Some(text);
@@ -532,7 +549,10 @@ fn empty(env: &Env) -> Element<'_, Message> {
             .into(),
         text_button(ui, strings::FIND_PACKS)
             .icon(Icon::Compass)
-            .on_press(Message::Go(Route::Section(Section::Modrinth)))
+            .on_press(Message::Go(Route::Find {
+                into: None,
+                kind: rmlib::extra::modrinth::ProjectType::Modpack,
+            }))
             .into(),
     ];
     let (title, text) = (strings::LIBRARY_EMPTY, strings::LIBRARY_EMPTY_TEXT);

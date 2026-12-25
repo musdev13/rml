@@ -13,6 +13,8 @@ use rmlib::extra::modrinth::{self, Project, TeamMember, Version};
 use super::target::{self, Fit, Target};
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
 use crate::gui::route::{Destination, Route};
 use crate::gui::strings::{self, catalog as words};
 use crate::gui::tasks::{Changed, Job};
@@ -20,6 +22,7 @@ use crate::gui::widgets::Element;
 use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback::Kind;
 use crate::shared::images::Source;
+use crate::shared::modrinth::Installed;
 use crate::shared::text::{clean, clean_lines, sanitize};
 use crate::shared::{Outcome, error};
 use plan::{Plan, Request};
@@ -122,6 +125,8 @@ pub struct ProjectPage {
     deps: Option<Outcome<Arc<Vec<Dependency>>>>,
     picked: HashSet<String>,
     installed: HashSet<String>,
+    /// The files of the target that Modrinth knows.
+    present: Vec<Installed>,
     open: Option<Open>,
     asked: u64,
     asked_deps: u64,
@@ -132,7 +137,10 @@ pub struct ProjectPage {
 pub enum Message {
     Loaded(u64, Outcome<Arc<Data>>),
     Targets(Vec<Target>),
-    Deps(u64, Outcome<Arc<Vec<Dependency>>>, Vec<String>),
+    Deps(u64, Outcome<Arc<Vec<Dependency>>>, Vec<Installed>),
+    /// Stop the install that runs, or put away how it ended.
+    StopJob(u64),
+    DismissJob(u64),
     Reload,
     Tab(Tab),
     Go(Route),
@@ -154,6 +162,8 @@ pub enum Message {
     Planned(u64, Outcome<Plan>),
     World(String),
     Folder(String),
+    BrowseFolder,
+    PickedFolder(crate::gui::pick::Picked),
     Replan,
     Replace(bool),
     Allow(bool),
@@ -208,7 +218,9 @@ async fn dependencies(chosen: Version, dir: Option<std::path::PathBuf>) -> Deps 
                 continue;
             }
             all.push(Dependency {
-                installed: id.as_ref().is_some_and(|id| present.contains(id)),
+                installed: id
+                    .as_ref()
+                    .is_some_and(|id| present.iter().any(|p| p.project == *id)),
                 kind: clean(&dependency.dependency_type),
                 about: known
                     .map_or_else(|| words::NOT_ON_MODRINTH.into(), |p| clean(&p.description)),
@@ -227,7 +239,7 @@ async fn dependencies(chosen: Version, dir: Option<std::path::PathBuf>) -> Deps 
     (found.await, present)
 }
 
-type Deps = (Outcome<Arc<Vec<Dependency>>>, Vec<String>);
+type Deps = (Outcome<Arc<Vec<Dependency>>>, Vec<Installed>);
 
 impl ProjectPage {
     fn data(&self) -> Option<&Arc<Data>> {
@@ -243,6 +255,23 @@ impl ProjectPage {
     fn fit(&self) -> Fit {
         let kind = self.data().map_or("mod", |d| d.kind());
         self.target().map_or_else(Fit::default, |t| t.fit(kind))
+    }
+
+    /// The newest file of this project in the target.
+    fn here(&self) -> Option<&Installed> {
+        let data = self.data()?;
+        if matches!(data.kind(), "modpack" | "world") {
+            return None;
+        }
+        let mine = self.present.iter().filter(|p| p.project == data.project.id);
+        mine.max_by(|a, b| a.date.cmp(&b.date))
+    }
+
+    /// A version that fits the target and is newer than the installed one.
+    fn update_to(&self) -> Option<&Version> {
+        let have = self.here()?;
+        let newest = plan::newest(&self.data()?.versions, &self.fit())?;
+        (newest.id != have.version && newest.date_published > have.date).then_some(newest)
     }
 
     /// The version that is installed if none is chosen.
@@ -326,6 +355,7 @@ impl ProjectPage {
             extras: self.picked.iter().cloned().collect(),
             world: planned.world.clone(),
             folder: planned.folder.clone(),
+            have: self.here().map(|p| p.path.clone()),
         };
         let asked = self.asked_plan;
         if let Some(Open::Plan(planned)) = &mut self.open {
@@ -362,6 +392,7 @@ impl ProjectPage {
         let (replace, allow) = (planned.replace, planned.allow);
         let pack = matches!(plan, Plan::Pack { .. });
         let target = self.target().filter(|_| !pack);
+        let project = self.data().map(|d| d.project.id.clone());
         if target.is_some_and(|t| env.games.is_active(&t.key())) {
             return Effect::toast(Kind::Warning, words::RUNNING);
         }
@@ -386,6 +417,9 @@ impl ProjectPage {
         );
         if let Some(key) = key {
             job = job.holds(key);
+        }
+        if let Some(project) = project {
+            job = job.about(project);
         }
         Do::Start(job).into()
     }
@@ -415,8 +449,10 @@ impl Page for ProjectPage {
         }
         self.open = None;
         (self.install, self.version) = (*install, version.clone());
-        if into.is_some() {
+        if into.is_some() && self.target != *into {
             self.target.clone_from(into);
+            self.present.clear();
+            self.installed.clear();
         }
         self.targets = None;
         self.asked += 1;
@@ -469,7 +505,8 @@ impl Page for ProjectPage {
             }
             Message::Deps(asked, ..) if asked != self.asked_deps => {}
             Message::Deps(_, deps, present) => {
-                self.installed = present.into_iter().collect();
+                self.installed = present.iter().map(|p| p.project.clone()).collect();
+                self.present = present;
                 let icons = deps.iter().flat_map(|d| d.iter());
                 let icons = icons.filter_map(|d| d.icon.clone());
                 let effect = Effect(icons.map(Do::Image).collect());
@@ -487,6 +524,8 @@ impl Page for ProjectPage {
                 return self.open(&route, env);
             }
             Message::Tab(tab) => self.tab = tab,
+            Message::StopJob(id) => return Do::StopTask(id).into(),
+            Message::DismissJob(id) => return Do::DismissTask(id).into(),
             Message::Go(route) => return Do::Go(route).into(),
             Message::Link(address) => {
                 if let Some(address) = text::web(&address) {
@@ -504,6 +543,9 @@ impl Page for ProjectPage {
             Message::Find(text) => self.open = Some(Open::Targets(text)),
             Message::Chosen(to) => {
                 (self.target, self.open, self.version) = (Some(to), None, None);
+                // What the old target had says nothing about this one
+                self.present.clear();
+                self.installed.clear();
                 return self.need(env);
             }
             Message::Game(game) => (self.filters.game, self.more) = (game, 0),
@@ -537,6 +579,12 @@ impl Page for ProjectPage {
                     planned.world = Some(world);
                 }
                 return self.replan(env);
+            }
+            Message::BrowseFolder => {
+                return pick::ask(env, Ask::folder(paths::FOLDER), Message::PickedFolder);
+            }
+            Message::PickedFolder(picked) => {
+                return pick::then(picked, |path| self.update(Message::Folder(path), env));
             }
             Message::Folder(folder) => {
                 if let Some(Open::Plan(planned)) = &mut self.open {
@@ -601,6 +649,18 @@ impl ProjectPage {
         let _ = self.update(Message::Loaded(self.asked, Ok(data)), env);
     }
 
+    /// As if these files of the target were known.
+    pub fn have(&mut self, present: Vec<Installed>, env: &Env) {
+        let asked = self.asked_deps;
+        let _ = self.update(Message::Deps(asked, Ok(Arc::default()), present), env);
+    }
+
+    /// The installed version, and what would update it.
+    pub fn offer(&self) -> (Option<&str>, Option<&str>) {
+        let have = self.here().map(|p| p.number.as_str());
+        (have, self.update_to().map(|v| v.id.as_str()))
+    }
+
     /// The dialog of an install with this plan of files; whether it may be applied.
     pub fn planned(&mut self, exists: bool, replace: bool) -> bool {
         let file = plan::PlanFile {
@@ -616,6 +676,7 @@ impl ProjectPage {
                 dir: "/nowhere".into(),
                 server: None,
                 skipped: Vec::new(),
+                old: None,
             })),
             replace,
             allow: false,

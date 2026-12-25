@@ -10,6 +10,8 @@ use rmlib::extra::instances::{ImportPreview, Instances, Skipped};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
@@ -65,6 +67,9 @@ pub struct Preview {
 #[derive(Clone, Debug)]
 pub enum Message {
     Path(String),
+    /// Open the picker: for a folder, or else for a file.
+    Browse(bool),
+    Picked(crate::gui::pick::Picked),
     Read,
     Loaded(u64, Outcome<Arc<Preview>>),
     Name(String),
@@ -217,6 +222,20 @@ impl Page for InstanceImport {
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
         match message {
             Message::Path(path) => self.path = path,
+            Message::Browse(folder) => {
+                let ask = if folder {
+                    Ask::folder(paths::FOLDER)
+                } else {
+                    Ask::file(paths::FILE).filter((paths::ARCHIVES, &["mrpack", "zip"]))
+                };
+                return pick::ask(env, ask.from(&self.path), Message::Picked);
+            }
+            Message::Picked(picked) => {
+                return pick::then(picked, |path| {
+                    self.path = path;
+                    self.update(Message::Read, env)
+                });
+            }
             Message::Read => {
                 let text = self.path.trim();
                 if text.is_empty() {
@@ -295,7 +314,10 @@ impl Page for InstanceImport {
                 text_button(ui, strings::FIND_PACKS)
                     .icon(Icon::Compass)
                     .ghost()
-                    .on_press(Message::Go(Route::Section(Section::Modrinth)))
+                    .on_press(Message::Go(Route::Find {
+                into: None,
+                kind: rmlib::extra::modrinth::ProjectType::Modpack,
+            }))
                     .into(),
             ],
             ..Header::new(strings::IMPORT)
@@ -319,6 +341,15 @@ impl Page for InstanceImport {
             ui.sized(strings::IMPORT_PATH, ui.sm())
                 .font(ui.fonts.medium),
             row![field, read].spacing(8),
+            row![
+                text_button(ui, paths::FILE)
+                    .icon(Icon::Import)
+                    .on_press(Message::Browse(false)),
+                text_button(ui, paths::FOLDER)
+                    .icon(Icon::Folder)
+                    .on_press(Message::Browse(true))
+            ]
+            .spacing(8),
             ui.small(strings::IMPORT_HELP).color(ui.c.text_quiet)
         ]
         .spacing(6);

@@ -12,12 +12,15 @@ use crate::gui::images::block;
 use crate::gui::pages::{Env, Header, target};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, catalog as words};
+use crate::gui::tasks::State;
 use crate::gui::theme::{LG, XL};
 use crate::gui::widgets::button::{icon_button, surface, text_button};
 use crate::gui::widgets::clamp::clamp;
 use crate::gui::widgets::data::{badge, list};
 use crate::gui::widgets::dialog::Dialog;
+use crate::gui::widgets::feedback::progress;
 use crate::gui::widgets::input::{self, check, select, switch};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, picture, rule, slot};
 use crate::shared::images::Source;
 use crate::shared::text::{clean, clean_lines, sanitize};
@@ -91,12 +94,28 @@ impl ProjectPage {
         );
         let json = serde_json::to_string_pretty(project).unwrap_or_default();
         let copy = |shape, word, text| icon_button(ui, shape, word, false, Message::Copy(text));
-        let actions = vec![
-            text_button(ui, words::INSTALL)
+        // What is offered first depends on what the target already has
+        let install: Element<'a, Message> = match (self.here(), self.update_to()) {
+            (None, _) => text_button(ui, words::INSTALL)
                 .icon(Icon::Download)
                 .primary()
                 .on_press(Message::Install(self.version.clone()))
                 .into(),
+            (Some(_), Some(newer)) => text_button(
+                ui,
+                format!("{} {}", words::UPDATE_TO, sanitize(&newer.version_number)),
+            )
+            .icon(Icon::ArrowUp)
+            .primary()
+            .on_press(Message::Install(Some(newer.id.clone())))
+            .into(),
+            (Some(_), None) => text_button(ui, words::OTHER_VERSIONS)
+                .ghost()
+                .on_press(Message::Tab(Tab::Versions))
+                .into(),
+        };
+        let actions = vec![
+            install,
             copy(Icon::Link, words::COPY_LINK, link),
             copy(Icon::Copy, words::COPY_ID, project.id.clone()),
             copy(Icon::Terminal, words::COPY_JSON, json),
@@ -108,8 +127,17 @@ impl ProjectPage {
         let target = text_button(ui, target)
             .icon(Icon::Folder)
             .on_press(Message::Choose);
+        let have: Option<Element<'a, Message>> = self.here().map(|have| {
+            row![
+                badge(ui, Some(ui.c.success), Some(Icon::Check), words::INSTALLED),
+                ui.text(sanitize(&have.number))
+            ]
+            .spacing(6)
+            .align_y(Center)
+            .into()
+        });
         let fits: Option<Element<'a, Message>> =
-            (data.kind() != "modpack").then(|| match self.suggested() {
+            (data.kind() != "modpack" && have.is_none()).then(|| match self.suggested() {
                 Some(v) => ui
                     .muted(format!("{} {}", words::FITS, sanitize(&v.version_number)))
                     .into(),
@@ -134,10 +162,56 @@ impl ProjectPage {
                 picture(own.unwrap_or_else(|| block("unknown")), 64.0),
             )),
             actions,
-            toolbar: Some(row![target, fits].spacing(12).align_y(Center).wrap().into()),
+            toolbar: Some(
+                column![
+                    row![target, have, fits]
+                        .spacing(12)
+                        .align_y(Center)
+                        .wrap(),
+                    self.job(env, &project.id)
+                ]
+                .spacing(8)
+                .into(),
+            ),
             tabs: Some(input::tabs(ui, tabs, self.tab, Message::Tab)),
             ..Header::new(clean(&project.title))
         }
+    }
+
+    /// How far the install of this project is, or how it ended.
+    fn job<'a>(&self, env: &'a Env, project: &str) -> Option<Element<'a, Message>> {
+        let ui = &env.ui;
+        let entry = env.tasks.about(project)?;
+        let (ink, detail) = match &entry.state {
+            State::Failed(e) => (ui.c.error.text, format!("{}. {e}", strings::TASK_FAILED)),
+            State::Done(_) => (ui.c.success.text, entry.detail()),
+            _ => (ui.c.text_muted, entry.detail()),
+        };
+        let button = if entry.can_stop() {
+            let stop = Message::StopJob(entry.id);
+            Some(text_button(ui, strings::STOP).small().on_press(stop))
+        } else if entry.active() {
+            None
+        } else {
+            let dismiss = Message::DismissJob(entry.id);
+            Some(text_button(ui, strings::DISMISS).small().on_press(dismiss))
+        };
+        let bar = (entry.state == State::Running).then(|| progress(ui, entry.share(), 6.0));
+        let words_of = column![
+            ui.text(entry.title.as_str()).font(ui.fonts.medium),
+            ui.small(detail).color(ink),
+            bar
+        ]
+        .spacing(4)
+        .width(Fill);
+        let content = row![words_of, button].spacing(12).align_y(Center);
+        let fill = ui.c.raised;
+        Some(
+            container(content)
+                .padding(10)
+                .style(move |_| container::background(fill))
+                .into(),
+        )
     }
 
     pub(super) fn body<'a>(&'a self, env: &'a Env, data: &'a Data) -> Element<'a, Message> {
@@ -385,9 +459,14 @@ impl ProjectPage {
                 ui.small(sanitize(&v.version_type)).color(ui.c.text_quiet),
                 ui.small(date(&v.date_published)).color(ui.c.text_quiet),
                 tone,
-                text_button(ui, words::INSTALL)
-                    .small()
-                    .on_press(Message::Install(Some(v.id.clone()))),
+                if self.here().is_some_and(|have| have.version == v.id) {
+                    badge(ui, Some(ui.c.success), Some(Icon::Check), words::INSTALLED)
+                } else {
+                    text_button(ui, words::INSTALL)
+                        .small()
+                        .on_press(Message::Install(Some(v.id.clone())))
+                        .into()
+                },
             ]
             .spacing(12)
             .align_y(Center);
@@ -589,6 +668,7 @@ impl ProjectPage {
                 Message::Folder,
             )
             .on_submit(Message::Replan);
+            let field = path::with_browse(ui, field, Message::BrowseFolder);
             Some(input::labelled(
                 ui,
                 words::DOWNLOAD_TO,
@@ -641,9 +721,15 @@ impl ProjectPage {
                 files,
                 dir,
                 skipped,
+                old,
                 ..
             })) => {
                 lines.push(ui.muted(clean(&dir.display().to_string())).into());
+                if let Some(old) = old {
+                    let name = crate::shared::file_name(old);
+                    let text = format!("{} {}", words::REPLACES, sanitize(&name));
+                    lines.push(ui.muted(text).into());
+                }
                 for file in files {
                     lines.push(if file.exists {
                         line(words::EXISTS, Some(ui.c.warning), file.name.clone())

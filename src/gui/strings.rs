@@ -893,6 +893,9 @@ pub mod instance {
 // Modrinth, a project and the versions
 
 pub mod catalog {
+    pub const UPDATE_TO: &str = "Update to";
+    pub const OTHER_VERSIONS: &str = "Other versions";
+    pub const REPLACES: &str = "Takes the place of";
     pub const SEARCH: &str = "Search Modrinth";
     pub const INTO: &str = "Install into";
     pub const NO_TARGET: &str = "Nothing to install into";
@@ -2097,6 +2100,23 @@ pub mod commands {
 }
 
 // Appearance
+/// Paths: opening, copying and choosing them.
+pub mod path {
+    pub const OPEN: &str = "Open folder";
+    pub const SHOW: &str = "Show in folder";
+    pub const COPY: &str = "Copy path";
+    pub const COPIED: &str = "Path copied";
+    pub const BROWSE: &str = "Browse…";
+    pub const FILE: &str = "Choose a file";
+    pub const FOLDER: &str = "Choose a folder";
+    pub const NO_PICKER: &str = "No file dialog can be opened: xdg-desktop-portal or zenity is missing. Type the path instead.";
+    pub const IMAGES: &str = "Images";
+    pub const JSON: &str = "JSON files";
+    pub const ARCHIVES: &str = "Modpacks and archives";
+    pub const JARS: &str = "Mods and plugins";
+    pub const ZIPS: &str = "Zip archives";
+}
+
 pub mod appearance {
     use crate::gui::prefs::{Font, HomeBlock};
 

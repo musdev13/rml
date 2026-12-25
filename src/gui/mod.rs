@@ -8,6 +8,7 @@ mod icons;
 mod images;
 mod pages;
 mod palette;
+mod pick;
 mod prefs;
 mod route;
 mod rules;

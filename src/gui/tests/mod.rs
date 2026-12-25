@@ -5,6 +5,7 @@ mod flow;
 mod forms;
 mod gallery;
 mod hosting;
+mod polish;
 mod instance;
 mod prefs;
 mod rest;

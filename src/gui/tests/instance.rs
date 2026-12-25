@@ -13,6 +13,7 @@ use crate::gui::pages::testing::{
     WorldMessage,
 };
 use crate::gui::pages::{self};
+use crate::gui::pick::NoPicker;
 use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::widgets::feedback::Kind;
 use crate::shared::content::ContentKind;
@@ -129,6 +130,10 @@ async fn mods_are_disabled_removed_and_added() {
     bench
         .on(add(ContentMessage::AskAdd(ContentKind::Mods)))
         .await;
+    // Tests open no picker: as on a system without one, the path is typed
+    assert!(!bench.app.pages.instance().has_dialog());
+    let typed = ContentMessage::Picked(ContentKind::Mods, Err(NoPicker));
+    bench.on(add(typed)).await;
     bench
         .on(add(ContentMessage::Path("added.jar".into())))
         .await;
