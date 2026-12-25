@@ -1063,3 +1063,306 @@ pub mod versions {
         format!("{missing} files missing, {corrupt} damaged{after}")
     }
 }
+
+// Accounts
+pub mod accounts {
+    pub const SUBTITLE: &str = "Who you play as";
+    pub const ADD: &str = "Add account";
+    pub const MICROSOFT: &str = "Microsoft";
+    pub const ELY: &str = "Ely.by";
+    pub const ELY_BROWSER: &str = "Ely.by in the browser";
+    pub const OFFLINE: &str = "Offline name";
+    pub const GAME: &str = "Game accounts";
+    pub const NO_DEFAULT: &str = "No default account: each instance names its own. Without one, the game starts offline as MusPlayer.";
+    pub const DEFAULT: &str = "Default";
+    pub const NONE: &str = "No accounts yet";
+    pub const NONE_TEXT: &str =
+        "Sign in with Microsoft to play on official servers, or use Ely.by or an offline name.";
+    pub const SIGN_MS: &str = "Sign in with Microsoft";
+    pub const USE_OFFLINE: &str = "Use an offline name";
+    pub const FAILED: &str = "The saved accounts could not be read";
+    pub const UUID: &str = "UUID";
+    pub const LICENSE: &str = "Licence";
+    pub const OWNS: &str = "Owns Minecraft";
+    pub const NOT_OWNS: &str = "None found";
+    pub const NOT_CHECKED: &str = "Not checked";
+    pub const SESSION: &str = "Session";
+    pub const SESSION_RENEWS: &str = "Saved. Renewed before a launch when it is about to end.";
+    pub const SESSION_ENDS: &str = "Saved without a way to renew it: sign in again.";
+    pub const SESSION_KEPT: &str = "Saved. Sign in again if the game refuses it.";
+    pub const NAME_ONLY: &str = "A name only, without sign-in";
+    pub const USED_BY: &str = "Used by";
+    pub const NO_INSTANCE: &str = "No instance";
+    pub const SET_DEFAULT: &str = "Make default";
+    pub const CLEAR_DEFAULT: &str = "No default";
+    pub const RENEW: &str = "Renew session";
+    pub const USE: &str = "Use for an instance…";
+    pub const SKINS: &str = "Skins";
+    pub const DELETE: &str = "Delete…";
+    pub const DELETE_BUTTON: &str = "Delete";
+    pub const OPEN_BROWSER: &str = "Open in browser";
+    pub const COPY_CODE: &str = "Copy code";
+    pub const COPY_ADDRESS: &str = "Copy address";
+    pub const ASKING: &str = "Asking for a code…";
+    pub const WAITING: &str = "Waiting for you to confirm in the browser…";
+    pub const ENTER_CODE: &str =
+        "Open this address in your browser and enter the code. Your password stays there.";
+    pub const SIGNING_IN: &str = "Signing in…";
+    pub const SIGN_IN: &str = "Sign in";
+    pub const LOGIN: &str = "User name or e-mail";
+    pub const PASSWORD: &str = "Password";
+    pub const TWO_FACTOR: &str = "Two-factor code";
+    pub const NEEDS_CODE: &str =
+        "This account has two-factor sign-in: enter the code. It is not saved.";
+    pub const NEEDS_BOTH: &str = "Enter the name and the password.";
+    pub const NO_LICENSE: &str =
+        "Signed in, but this account does not own Minecraft: nothing was saved.";
+    pub const BAD_ADDRESS: &str = "The address the service gave is not a secure one.";
+    pub const NAME: &str = "Player name";
+    pub const NAME_HELP: &str = "Official servers refuse offline players.";
+    pub const ADD_BUTTON: &str = "Add";
+    pub const INSTANCE: &str = "Instance";
+    pub const USE_BUTTON: &str = "Use";
+    pub const NO_INSTANCES: &str = "There is no instance yet.";
+    pub const CHOOSE_INSTANCE: &str = "Choose an instance";
+    pub const SITE: &str = "Skin site login";
+    pub const SITE_ABOUT: &str = "A game account signs you in to Minecraft; this signs you in to the ely.by website so that rml can change your skin there. One does not give you the other.";
+    pub const SITE_NONE: &str = "Not signed in to the site.";
+    pub const SITE_VARIABLE: &str = "The key comes from ELY_COOKIE and is not saved.";
+    pub const SITE_LOADING: &str = "Asking ely.by…";
+    pub const FROM_BROWSER: &str = "Take from a browser";
+    pub const BY_KEY: &str = "Enter a key";
+    pub const FORGET: &str = "Forget";
+    pub const KEY: &str = "Account key";
+    pub const KEY_HELP: &str = "The value of the identity cookie of ely.by.";
+    pub const SAVE: &str = "Save";
+    pub const BROWSER_TITLE: &str = "Take the login from a browser?";
+    pub const BROWSER_TEXT: &str = "rml reads the ely.by cookie of Firefox, Floorp, Chrome or Chromium where you are signed in, checks it with the site and saves it.";
+    pub const BROWSER_BUTTON: &str = "Read it";
+    pub const FORGET_TITLE: &str = "Forget the login of the Ely.by site?";
+    pub const FORGET_TEXT: &str = "Accounts for the game are not touched.";
+    pub const SITE_SAVED: &str = "Signed in to the skin site";
+    pub const SITE_FORGOTTEN: &str = "The login of the site is forgotten";
+    pub const ADVANCED: &str = "Advanced";
+    pub const MACHINE: &str = "Microsoft session on this computer";
+    pub const MACHINE_ABOUT: &str =
+        "Besides saved profiles, rml keeps one Microsoft session for its login commands.";
+    pub const MACHINE_SAVED: &str = "Session saved";
+    pub const MACHINE_NONE: &str = "No session";
+    pub const MACHINE_REFRESH: &str = "Refresh session";
+    pub const MACHINE_DATA: &str = "Get profile and save it";
+    pub const MACHINE_LOGOUT: &str = "Log out on this computer…";
+    pub const LOGOUT_TITLE: &str = "Log out on this computer?";
+    pub const LOGOUT_TEXT: &str = "The Microsoft session file is removed. Saved profiles stay.";
+    pub const LOGOUT_BUTTON: &str = "Log out";
+    pub const LOGGED_OUT: &str = "Logged out on this computer";
+    pub const REFRESHED: &str = "The session was refreshed";
+    pub const PATCH: &str = "Install the Ely.by patch";
+    pub const PATCH_ABOUT: &str = "authlib-injector lets the game use Ely.by skins and servers.";
+    pub const PATCHING: &str = "Installing the Ely.by patch";
+    pub const PATCHED: &str = "The Ely.by patch is installed";
+
+    pub fn instances(count: usize) -> String {
+        match count {
+            0 => "not used".into(),
+            1 => "1 instance".into(),
+            n => format!("{n} instances"),
+        }
+    }
+    pub fn delete_title(provider: &str, name: &str) -> String {
+        match provider {
+            "offline" => format!("Forget the offline name {name}?"),
+            _ => format!("Delete the {provider} account {name}?"),
+        }
+    }
+    pub fn delete_text(provider: &str, instances: &str) -> String {
+        let text = match provider {
+            "offline" => "The name is removed from this list.".into(),
+            _ => format!(
+                "The saved {provider} profile is removed from this computer. The account itself stays."
+            ),
+        };
+        match instances {
+            "" => text,
+            _ => format!("{text} These instances name it: {instances}."),
+        }
+    }
+    pub fn deleted(name: &str) -> String {
+        format!("{name} deleted")
+    }
+    pub fn deleting(name: &str) -> String {
+        format!("Deleting {name}")
+    }
+    pub fn signed_in(name: &str) -> String {
+        format!("Signed in as {name}")
+    }
+    pub fn renewed(name: &str) -> String {
+        format!("The session of {name} is up to date")
+    }
+    pub fn now_default(name: &str) -> String {
+        format!("{name} is the default account")
+    }
+    pub fn now_used(instance: &str, name: &str) -> String {
+        format!("{instance} plays as {name}")
+    }
+    pub fn worn(id: u64) -> String {
+        format!("Wears skin {id}")
+    }
+}
+
+// Skins
+pub mod skins {
+    pub const SUBTITLE: &str = "Your skin on ely.by";
+    pub const UPLOAD: &str = "Upload skin";
+    pub const CATALOGUE: &str = "Catalogue";
+    pub const MINE: &str = "Uploaded by me";
+    pub const WARDROBE: &str = "Wardrobe";
+    pub const WORN: &str = "Worn now";
+    pub const SIGNED_OUT: &str = "Not signed in to the skin site.";
+    pub const SIGNED_OUT_TEXT: &str = "You can browse and download. Wearing, uploading and your own lists need the ely.by website login, on the page Accounts.";
+    pub const ACCOUNTS: &str = "Accounts";
+    pub const TAG: &str = "Tag";
+    pub const UPLOADER: &str = "Uploader";
+    pub const ANY_KIND: &str = "Any kind";
+    pub const ANY_MODEL: &str = "Any model";
+    pub const ANY_COLOR: &str = "Any colour";
+    pub const CLASSIC: &str = "Classic";
+    pub const SLIM: &str = "Slim";
+    pub const OLD: &str = "Old (64×32)";
+    pub const BEST: &str = "Best";
+    pub const NEWEST: &str = "Newest";
+    pub const SENSITIVE: &str = "Sensitive";
+    pub const CLEAR: &str = "Clear search";
+    pub const NONE: &str = "No skins here";
+    pub const NONE_TEXT: &str = "Change the tag, kind or colour, or clear the search.";
+    pub const FAILED: &str = "ely.by did not answer as expected";
+    pub const NEEDS_LOGIN: &str = "This list needs the login of the skin site.";
+    pub const PREVIOUS: &str = "Previous";
+    pub const NEXT: &str = "Next";
+    pub const NO_NAME_SEARCH: &str = "The site has no search by skin name.";
+    pub const CHOOSE: &str = "Choose a skin to see it.";
+    pub const OUTER: &str = "Outer layer";
+    pub const MODEL: &str = "Model";
+    pub const KIND: &str = "Kind";
+    pub const WORN_BY: &str = "Worn by";
+    pub const VIEWS: &str = "Views";
+    pub const TAGS: &str = "Tags";
+    pub const NAME: &str = "Name";
+    pub const DESCRIPTION: &str = "Description";
+    pub const BY: &str = "Uploaded by";
+    pub const WEAR: &str = "Wear";
+    pub const TAKE_OFF: &str = "Take off";
+    pub const DOWNLOAD: &str = "Download…";
+    pub const EDIT: &str = "Edit…";
+    pub const DELETE: &str = "Delete…";
+    pub const DELETE_BUTTON: &str = "Delete";
+    pub const DELETE_TEXT: &str =
+        "The skin is removed from ely.by for good. A skin that is worn cannot be deleted.";
+    pub const TAKE_OFF_TITLE: &str = "Take off the skin?";
+    pub const TAKE_OFF_TEXT: &str = "Your account wears none afterwards. The skin is not deleted.";
+    pub const WEAR_TEXT: &str = "The skin your account wears on ely.by is changed.";
+    pub const FILE: &str = "PNG file";
+    pub const FILE_HELP: &str = "A skin of 64×64 or 64×32 pixels, at most 192 KiB.";
+    pub const CHECK: &str = "Check";
+    pub const UPLOAD_BUTTON: &str = "Upload";
+    pub const SAVE_AS: &str = "Save as";
+    pub const SAVE: &str = "Save";
+    pub const CONVERT: &str = "Convert to the old 64×32 layout";
+    pub const OVERWRITE_TITLE: &str = "Replace the file?";
+    pub const REPLACE: &str = "Replace";
+    pub const UPLOADING: &str = "Uploading the skin";
+    pub const NOT_YOURS: &str =
+        "Uploaded; this image already belongs to another user, so you can wear it but not edit it";
+    pub const EDITED: &str = "The skin is saved";
+    pub const EDIT_TITLE: &str = "Edit the skin";
+    pub const TAGS_HELP: &str = "Up to five, separated by commas.";
+    pub const COLORS: [(&str, &str); 7] = [
+        ("Blue", "3b6fd4"),
+        ("Green", "3f9a4a"),
+        ("Orange", "d98a2b"),
+        ("Purple", "8a52c4"),
+        ("Red", "c24040"),
+        ("Teal", "2f9d8f"),
+        ("Grey", "808080"),
+    ];
+
+    pub fn wear_title(id: u64) -> String {
+        format!("Wear skin {id}?")
+    }
+    pub fn delete_title(id: u64) -> String {
+        format!("Delete skin {id} from ely.by?")
+    }
+    pub fn changed(previous: Option<u64>, now: Option<u64>) -> String {
+        let name = |id: Option<u64>| id.map_or("none".into(), |id: u64| id.to_string());
+        format!("Skin changed: {} -> {}", name(previous), name(now))
+    }
+    pub fn changing() -> &'static str {
+        "Changing the skin"
+    }
+    pub fn deleted(id: u64) -> String {
+        format!("Skin {id} deleted")
+    }
+    pub fn uploaded(id: u64) -> String {
+        format!("Skin {id} uploaded")
+    }
+    pub fn saved(path: &str) -> String {
+        format!("Saved {path}")
+    }
+    pub fn exists(path: &str) -> String {
+        format!("{path} exists already.")
+    }
+    pub fn checked(width: u32, height: u32, bytes: usize) -> String {
+        let odd = if (width, height) != (64, 64) && (width, height) != (64, 32) {
+            ": ely.by may reject this size"
+        } else {
+            ""
+        };
+        format!(
+            "{width}×{height}, {}{odd}",
+            crate::shared::size(bytes as u64)
+        )
+    }
+    pub fn page(page: u32, pages: u32) -> String {
+        format!("Page {page} of {pages}")
+    }
+}
+
+// Logs
+pub mod logs {
+    pub const SUBTITLE: &str = "What the game wrote, and why it stopped";
+    pub const ANALYSIS: &str = "Crash analysis";
+    pub const LAUNCHER: &str = "Launcher log";
+    pub const GAME: &str = "Game log";
+    pub const REPORT: &str = "Crash report";
+    pub const SEARCH: &str = "Search this log";
+    pub const NO_MATCH: &str = "No match";
+    pub const PREVIOUS: &str = "Previous match";
+    pub const NEXT: &str = "Next match";
+    pub const FOLLOW: &str = "Follow";
+    pub const RELOAD: &str = "Reload the logs";
+    pub const ANALYSE_FILE: &str = "Analyse a file…";
+    pub const COPY: &str = "Copy what is shown";
+    pub const OPEN_FOLDER: &str = "Open logs folder";
+    pub const NONE: &str = "No logs yet";
+    pub const NONE_TEXT: &str = "Make an instance or add a game folder first.";
+    pub const NEVER: &str = "No log or crash report: start the game first.";
+    pub const FAILED: &str = "The log could not be read";
+    pub const UNKNOWN: &str = "The cause is unknown";
+    pub const UNKNOWN_TEXT: &str = "Or the game did not crash.";
+    pub const HINTS: &str = "Hints that may be unrelated";
+    pub const SUSPECTS: &str = "Mods in the stack trace, not necessarily at fault";
+    pub const EVIDENCE: &str = "Evidence";
+    pub const MODS: &str = "Mods";
+    pub const FIX: &str = "Fix";
+    pub const READ: &str = "Read";
+    pub const FILE: &str = "Log or crash report";
+    pub const FILE_HELP: &str = "The path of one file to analyse.";
+    pub const ANALYSE: &str = "Analyse";
+
+    pub fn matched(at: usize, total: usize) -> String {
+        format!("{at} of {total}")
+    }
+    pub fn confidence(word: &str) -> String {
+        format!("{word} confidence")
+    }
+}

@@ -109,6 +109,8 @@ pub enum Route {
         /// The version to install instead of the newest that fits.
         version: Option<String>,
     },
+    /// Accounts, with the sign-in with Microsoft open.
+    AddAccount,
 }
 
 impl Route {
@@ -122,6 +124,7 @@ impl Route {
             | Self::Launch(_)
             | Self::Game(_) => Section::Library,
             Self::Project { .. } => Section::Modrinth,
+            Self::AddAccount => Section::Accounts,
         }
     }
 }

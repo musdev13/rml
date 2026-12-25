@@ -3,6 +3,7 @@
 //! A page is one file: its state, its messages, [`Page::update`] and the drawing.
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
+mod accounts;
 mod game;
 mod home;
 mod instance;
@@ -10,8 +11,10 @@ mod instance_import;
 mod instance_new;
 mod launch;
 mod library;
+mod logs;
 mod modrinth;
 mod project;
+mod skins;
 mod soon;
 mod target;
 mod versions;
@@ -53,6 +56,38 @@ impl Env {
             None => Instances::load().map_err(error),
         }
     }
+}
+
+impl Message {
+    /// The logs are followed while their page is shown.
+    pub fn follow_logs() -> Self {
+        Self::Logs(logs::Message::Tick)
+    }
+}
+
+impl Env {
+    /// In tests: the directory that stands in for everything of the user.
+    pub fn sandbox(&self) -> Option<std::path::PathBuf> {
+        let root = self.fixed.as_ref()?.root();
+        root.parent().map(std::path::Path::to_path_buf)
+    }
+
+    /// Saved accounts: `None` is the configured directory.
+    pub fn auth(&self) -> Option<std::path::PathBuf> {
+        self.sandbox().map(|dir| dir.join("auth"))
+    }
+}
+
+/// Short work on files in the background, ending in a message.
+pub fn blocking<T: Send + 'static, M: Send + 'static>(
+    work: impl FnOnce() -> Outcome<T> + Send + 'static,
+    done: impl FnOnce(Outcome<T>) -> M + Send + 'static,
+) -> Effect<M> {
+    super::effect::Do::Run(iced::Task::future(async move {
+        let result = tokio::task::spawn_blocking(work).await;
+        done(result.unwrap_or_else(|_| Err(super::strings::INTERNAL_ERROR.into())))
+    }))
+    .into()
 }
 
 /// The top of a page. It stays while the page scrolls.
@@ -214,6 +249,10 @@ pages! {
     Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),
     Project(project: project::ProjectPage) = Route::Project { .. },
     Versions(versions: versions::Versions) = Route::Section(Section::Versions),
+    Accounts(accounts: accounts::Accounts) =
+        Route::Section(Section::Accounts) | Route::AddAccount,
+    Skins(skins: skins::Skins) = Route::Section(Section::Skins),
+    Logs(logs: logs::Logs) = Route::Section(Section::Logs),
     Soon(soon: soon::Soon) = _,
 }
 
@@ -265,6 +304,28 @@ pub mod testing {
 
         pub fn instance(&mut self) -> &mut InstancePage {
             &mut self.instance
+        }
+    }
+}
+
+/// For the tests of the pages of accounts, skins, logs, cleaning and first run.
+#[cfg(test)]
+pub mod testing_rest {
+    pub use super::accounts::{Entry, Loaded as AccountsLoaded};
+    pub use super::logs::{Cause, Tab as LogsTab, Verdict};
+    pub use super::skins::Detail as SkinDetail;
+
+    impl super::Pages {
+        pub fn accounts(&mut self) -> &mut super::accounts::Accounts {
+            &mut self.accounts
+        }
+
+        pub fn logs(&mut self) -> &mut super::logs::Logs {
+            &mut self.logs
+        }
+
+        pub fn skins(&mut self) -> &mut super::skins::Skins {
+            &mut self.skins
         }
     }
 }

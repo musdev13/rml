@@ -123,6 +123,21 @@ pub fn console<'a, M: 'a>(
     width: f32,
     on_scroll: impl Fn(Position) -> M + 'a,
 ) -> Element<'a, M> {
+    console_marked(ui, id, log, shown, |_| false, position, width, on_scroll)
+}
+
+/// [`console`] with a ground under the line that `marked` picks.
+#[allow(clippy::too_many_arguments)]
+pub fn console_marked<'a, M: 'a>(
+    ui: &Ui,
+    id: &'static str,
+    log: &'a Log,
+    shown: impl Fn(&Line) -> bool,
+    marked: impl Fn(&Line) -> bool,
+    position: Position,
+    width: f32,
+    on_scroll: impl Fn(Position) -> M + 'a,
+) -> Element<'a, M> {
     let size = ui.sm();
     let height = (size * 1.55).round();
     let letter = width_of("0000000000", size, ui.fonts.mono) / 10.0;
@@ -155,15 +170,21 @@ pub fn console<'a, M: 'a>(
             Level::Warning => ui.c.warning.text,
             Level::Error => ui.c.error.text,
         };
-        content.push(
-            text(broken(&line.text, columns))
-                .size(size)
-                .font(ui.fonts.mono)
-                .line_height(text::LineHeight::Absolute(height.into()))
-                .wrapping(text::Wrapping::None)
-                .color(color)
-                .into(),
-        );
+        let words = text(broken(&line.text, columns))
+            .size(size)
+            .font(ui.fonts.mono)
+            .line_height(text::LineHeight::Absolute(height.into()))
+            .wrapping(text::Wrapping::None)
+            .color(color);
+        content.push(if marked(line) {
+            let ground = ui.c.accent.scale_alpha(0.3);
+            container(words)
+                .width(Fill)
+                .style(move |_| container::background(ground))
+                .into()
+        } else {
+            words.into()
+        });
     }
     let rest = |rows: usize| space().height(rows as f32 * height);
     let content = column![
@@ -187,6 +208,22 @@ pub fn console<'a, M: 'a>(
         ..container::Style::default()
     })
     .into()
+}
+
+/// Where the line with this number begins, in pixels from the top.
+pub fn offset_of(ui: &Ui, log: &Log, line: usize, width: f32) -> f32 {
+    let size = ui.sm();
+    let letter = width_of("0000000000", size, ui.fonts.mono) / 10.0;
+    let columns = (((width - 48.0) / letter).floor() as usize).max(20);
+    let before = log.lines().take(line);
+    let rows: usize = before.map(|l| l.width.div_ceil(columns).max(1)).sum();
+    rows as f32 * (size * 1.55).round()
+}
+
+/// Goes this far down.
+pub fn to<M: Send + 'static>(id: &'static str, y: f32) -> Task<M> {
+    let offset = scrollable::AbsoluteOffset { x: 0.0, y };
+    iced::widget::operation::scroll_to(Id::new(id), offset)
 }
 
 /// `line` with a break after every so many characters.

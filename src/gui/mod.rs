@@ -10,6 +10,7 @@ mod pages;
 mod prefs;
 mod route;
 mod rules;
+mod secret;
 mod shell;
 mod strings;
 mod tasks;

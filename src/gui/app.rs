@@ -181,8 +181,15 @@ impl App {
         } else {
             Subscription::none()
         };
+        let follow = if self.route == Route::Section(Section::Logs) {
+            iced::time::every(Duration::from_secs(1))
+                .map(|_| Message::Page(pages::Message::follow_logs()))
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
             tick,
+            follow,
             window::close_requests().map(|_| Message::CloseAsked),
             window::resize_events().map(|(_, size)| Message::Resized(size)),
             iced::system::theme_changes().map(Message::System),

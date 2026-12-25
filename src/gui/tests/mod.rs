@@ -6,6 +6,7 @@ mod forms;
 mod gallery;
 mod instance;
 mod prefs;
+mod rest;
 mod shots;
 mod theme;
 
