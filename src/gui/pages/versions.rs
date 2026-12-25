@@ -561,6 +561,7 @@ impl Page for Versions {
     fn changed(&mut self, what: Changed, env: &Env) -> Effect<Message> {
         match what {
             Changed::Library => self.load(env),
+            Changed::Servers => Effect::none(),
         }
     }
 

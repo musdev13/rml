@@ -89,6 +89,8 @@ pub enum Message {
     Failed(String),
     Nothing,
     Tick(Instant),
+    /// The page shown looks again at what changes by itself.
+    Poll,
     Resized(Size),
     System(iced::theme::Mode),
     Key(Key, Modifiers),
@@ -181,8 +183,15 @@ impl App {
         } else {
             Subscription::none()
         };
+        let poll = self
+            .pages
+            .every(&self.route)
+            .map_or_else(Subscription::none, |every| {
+                iced::time::every(every).map(|_| Message::Poll)
+            });
         Subscription::batch([
             tick,
+            poll,
             window::close_requests().map(|_| Message::CloseAsked),
             window::resize_events().map(|(_, size)| Message::Resized(size)),
             iced::system::theme_changes().map(Message::System),
@@ -212,6 +221,10 @@ impl App {
                 self.env.now = now;
                 self.env.tasks.look(now);
                 self.toasts.retain(|toast| toast.until > now);
+            }
+            Message::Poll => {
+                let effect = self.pages.poll(&self.route, &self.env);
+                return self.run(effect);
             }
             Message::Resized(size) => {
                 self.env.ui.window = size;

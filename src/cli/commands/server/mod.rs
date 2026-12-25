@@ -10,7 +10,7 @@ pub mod install;
 mod launch;
 pub mod list;
 pub mod players;
-mod settings;
+pub(crate) mod settings;
 pub mod start;
 pub mod stop;
 

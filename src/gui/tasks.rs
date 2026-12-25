@@ -21,6 +21,8 @@ use crate::shared::Outcome;
 pub enum Changed {
     /// Instances, game folders and installed versions.
     Library,
+    /// Your own servers.
+    Servers,
 }
 
 type Work = Pin<Box<dyn Future<Output = Outcome<String>> + Send>>;

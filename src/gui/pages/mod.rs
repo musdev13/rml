@@ -4,6 +4,7 @@
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
 mod game;
+mod hosting;
 mod instance;
 mod library;
 mod modrinth;
@@ -114,6 +115,16 @@ pub trait Page: Default {
         Effect::none()
     }
 
+    /// How often [`Page::poll`] is wanted while the page is shown.
+    fn every(&self) -> Option<std::time::Duration> {
+        None
+    }
+
+    /// Look again at what changes by itself.
+    fn poll(&mut self, _env: &Env) -> Effect<Self::Message> {
+        Effect::none()
+    }
+
     /// A key that no field took.
     fn key(&mut self, _key: &Key, _env: &Env) -> Effect<Self::Message> {
         Effect::none()
@@ -167,6 +178,18 @@ macro_rules! pages {
                 }
             }
 
+            pub fn every(&self, route: &Route) -> Option<std::time::Duration> {
+                match route {
+                    $($route => self.$field.every()),+
+                }
+            }
+
+            pub fn poll(&mut self, route: &Route, env: &Env) -> Effect<Message> {
+                match route {
+                    $($route => self.$field.poll(env).map(Message::$name)),+
+                }
+            }
+
             pub fn key(&mut self, route: &Route, key: &Key, env: &Env) -> Effect<Message> {
                 match route {
                     $($route => self.$field.key(key, env).map(Message::$name)),+
@@ -206,6 +229,9 @@ pages! {
     Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),
     Project(project: project::ProjectPage) = Route::Project { .. },
     Versions(versions: versions::Versions) = Route::Section(Section::Versions),
+    Servers(servers: hosting::list::Servers) = Route::Section(Section::Servers),
+    Server(server: hosting::server::ServerPage) = Route::Server { .. },
+    ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew,
     Soon(soon: soon::Soon) = _,
 }
 

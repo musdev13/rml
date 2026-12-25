@@ -782,3 +782,379 @@ pub mod versions {
         format!("{missing} files missing, {corrupt} damaged{after}")
     }
 }
+
+// Your own servers
+pub mod hosting {
+    pub const NEW: &str = "New server";
+    pub const FILTER: &str = "Filter";
+    pub const YOURS: &str = "Your servers";
+    pub const JOINED: &str = "Servers you play on";
+    pub const JOINED_TEXT: &str = "Saved in the multiplayer list of your instances";
+    pub const GOES_ON: &str = "Servers go on when you close the launcher, until you stop them. \
+        They do not start by themselves when the computer does.";
+    pub const NONE: &str = "No servers of your own yet";
+    pub const NONE_TEXT: &str = "A server runs on this computer and friends join it. It can be \
+        plain Minecraft, or run mods or plugins.";
+    pub const UNREADABLE: &str = "The servers could not be read";
+    pub const ONE_UNREADABLE: &str = "This server could not be read";
+    pub const HIDDEN_ENTRY: &str = "hidden in the game";
+
+    pub const START: &str = "Start";
+    pub const START_AGAIN: &str = "Start again";
+    pub const RESTART: &str = "Restart";
+    pub const KILL: &str = "End by force…";
+    pub const KILL_BUTTON: &str = "End by force";
+    pub const DELETE: &str = "Delete…";
+    pub const DELETE_BUTTON: &str = "Delete server";
+    pub const OPEN: &str = "Open";
+    pub const FOLDER: &str = "Open the folder";
+    pub const JOIN: &str = "Join";
+    pub const PLAY_JOIN: &str = "Play and join";
+    pub const EULA_TITLE: &str = "Accept the Minecraft EULA?";
+    pub const EULA_TEXT: &str = "Mojang asks for it before a server may run. Read it at \
+        https://aka.ms/MinecraftEULA and accept it only if you agree.";
+    pub const EULA_BUTTON: &str = "I accept, start";
+    pub const STOP_BUTTON: &str = "Stop server";
+
+    pub const STOPPED: &str = "Stopped";
+    pub const STARTING: &str = "Starting";
+    pub const RUNNING: &str = "Running";
+    pub const STOPPING: &str = "Stopping";
+    pub const CRASHED: &str = "Crashed";
+    pub const ORPHANED: &str = "Orphaned";
+    pub const UNKNOWN: &str = "Unknown";
+    pub const ORPHAN_TEXT: &str = "The process that controls this server is gone. Its Java still \
+        runs and takes no commands. End it by force, then start it again.";
+    pub const OPEN_WARNING: &str = "Anyone who reaches this server can join under any name, also \
+        that of an operator: it does not check accounts and is open to the network.";
+    pub const NEEDS_STOP: &str = "Stop the server first.";
+    pub const WAIT: &str = "Wait until the last command is done.";
+
+    pub fn stop_what(name: &str) -> String {
+        format!("Stop {name}?")
+    }
+
+    pub fn restart_what(name: &str) -> String {
+        format!("Restart {name}?")
+    }
+
+    pub fn gone(players: &str) -> String {
+        format!("{players} will be disconnected. The world is saved first.")
+    }
+
+    pub fn kill_what(name: &str) -> String {
+        format!("End {name} by force?")
+    }
+
+    pub const KILL_TEXT: &str =
+        "Its Java is ended without being waited for. What the world has not saved yet is lost.";
+
+    pub fn delete_what(name: &str) -> String {
+        format!("Delete {name}?")
+    }
+
+    pub const DELETE_TEXT: &str = "Its folder is deleted, with the worlds, their backups, the \
+        settings and the logs. This cannot be undone.";
+
+    pub fn deleting(name: &str) -> String {
+        format!("Deleting {name}")
+    }
+
+    pub fn deleted(name: &str) -> String {
+        format!("Deleted {name}")
+    }
+
+    pub fn failed(name: &str, text: &str) -> String {
+        format!("{name}: {text}")
+    }
+
+    pub fn online(count: usize, max: &str) -> String {
+        format!("{count} of {max} online")
+    }
+
+    pub fn exit(exit: &str) -> String {
+        format!("Ended: {exit}")
+    }
+
+    pub fn join_from(instance: &str, address: &str) -> String {
+        format!("{address} · {instance}")
+    }
+
+    // One server
+    pub const TAB_CONSOLE: &str = "Console";
+    pub const TAB_PLAYERS: &str = "Players";
+    pub const TAB_SETTINGS: &str = "Settings";
+    pub const TAB_WORLD: &str = "World";
+    pub const TAB_MODS: &str = "Mods";
+    pub const TAB_PLUGINS: &str = "Plugins";
+
+    pub fn waits(changes: &str) -> String {
+        format!("Used after a restart: {changes}")
+    }
+
+    pub const WAITS_UNKNOWN: &str = "Changes may need a restart to be used.";
+
+    // Console
+    pub const FIND_LINES: &str = "Search the console";
+    pub const ALL: &str = "All";
+    pub const WARNINGS: &str = "Warnings";
+    pub const ERRORS: &str = "Errors";
+    pub const THIS_START: &str = "Last start";
+    pub const START_BEFORE: &str = "The one before";
+    pub const COMMAND: &str = "Command, without /";
+    pub const COMMAND_OFF: &str = "Start the server to send commands";
+    pub const COMMAND_BEFORE: &str = "This is the output of an earlier start";
+    pub const SEND: &str = "Send";
+    pub const NO_OUTPUT: &str = "No output yet.";
+    pub const ADDRESS: &str = "Address";
+    pub const ONLY_HERE: &str = "Only this computer can join.";
+    pub const FOR_NETWORK: &str = "For computers in your network.";
+    pub const PUBLIC: &str = "Show public address (asks api.ipify.org)";
+    pub const PUBLIC_ASKING: &str = "Asking api.ipify.org…";
+    pub const PUBLIC_TEXT: &str =
+        "For players from the internet, if your router forwards the port.";
+    pub const COPY: &str = "Copy";
+    pub const THIS_RUN: &str = "This run";
+    pub const PLAYERS: &str = "Players";
+    pub const NOBODY: &str = "Nobody is online.";
+    pub const WHILE_RUNNING: &str = "Shown while the server runs.";
+    pub const PROCESS: &str = "Process";
+    pub const RESTARTS: &str = "Restarts";
+    pub const MEMORY: &str = "Memory";
+
+    pub fn found(count: usize) -> String {
+        match count {
+            1 => "1 line".into(),
+            n => format!("{n} lines"),
+        }
+    }
+
+    // Players
+    pub const ONLINE: &str = "Online";
+    pub const WHITELIST: &str = "Whitelist";
+    pub const OPERATORS: &str = "Operators";
+    pub const BANS: &str = "Bans";
+    pub const PLAYER_NAME: &str = "Player name";
+    pub const NAME_OR_IP: &str = "Player name or IP address";
+    pub const REASON: &str = "Reason, optional: the player sees it";
+    pub const ADD: &str = "Add";
+    pub const KICK: &str = "Kick";
+    pub const BAN: &str = "Ban";
+    pub const MAKE_OP: &str = "Make operator";
+    pub const DEOP: &str = "Remove operator";
+    pub const PARDON: &str = "Unban";
+    pub const REMOVE: &str = "Remove";
+    pub const EMPTY_LIST: &str = "Empty.";
+    pub const LISTS_STOPPED: &str =
+        "The server does not run: you can take entries off the lists, adding needs it running.";
+    pub const SENT: &str = "Sent; the console shows the answer";
+    pub const REMOVED: &str = "Removed from the list";
+
+    pub fn op_what(name: &str) -> String {
+        format!("Make {name} an operator?")
+    }
+
+    pub const OP_TEXT: &str =
+        "Operators can use every command, also stop the server and ban others.";
+
+    pub fn ban_what(name: &str) -> String {
+        format!("Ban {name}?")
+    }
+
+    pub const BAN_TEXT: &str = "They cannot join any more until you take the ban back.";
+
+    // Settings
+    pub const LAUNCH_SETTINGS: &str = "This computer";
+    pub const PROPERTIES: &str = "All of server.properties";
+    pub const RAM: &str = "Memory";
+    pub const RAM_HELP: &str = "Such as 4G or 512M. Empty: 4G.";
+    pub const JAVA: &str = "Java";
+    pub const JAVA_HELP: &str =
+        "A runtime name, a path or a command. Empty: the one the version needs.";
+    pub const JVM: &str = "More arguments for Java";
+    pub const AUTO_RESTART: &str = "Start again after a crash, at most 3 times in 10 minutes";
+    pub const KEEP: &str = "Back up before each start, keep";
+    pub const KEEP_HELP: &str = "How many of these backups to keep. Empty is off.";
+    pub const ICON: &str = "Icon";
+    pub const NO_ICON: &str = "No icon";
+    pub const SEARCH_PROPERTIES: &str = "Search server.properties";
+    pub const HIDDEN: &str = "hidden";
+    pub const SHOW: &str = "Show";
+    pub const HIDE: &str = "Hide";
+    pub const NEW_SECRET: &str = "Type to replace";
+    pub const DEFAULT: &str = "Put the default back";
+    pub const SAVE: &str = "Save";
+    pub const DISCARD: &str = "Discard";
+    pub const SAVED: &str = "Settings saved";
+    pub const BAD_PORT: &str = "A port is a number from 1 to 65535";
+    pub const BAD_KEEP: &str = "A number above zero, or empty";
+    pub const PROGRAM: &str = "Program";
+    pub const CHANGE: &str = "Core, build or version…";
+    pub const CHANGE_TITLE: &str = "Core, build and version";
+    pub const CHANGE_TEXT: &str =
+        "The world is backed up first. Mods and plugins stay where they are.";
+    pub const CHANGE_BUTTON: &str = "Back up and change";
+    pub const CORE: &str = "Core";
+    pub const VERSION: &str = "Minecraft version";
+    pub const BUILD: &str = "Build";
+    pub const NEWEST: &str = "Newest stable";
+    pub const BUILDS_LOADING: &str = "Looking for builds…";
+    pub const NO_BUILD: &str = "No build for this version";
+    pub const DOWNGRADE: &str = "Allow an older version: it may damage the world";
+    pub const DOWNLOADING: &str = "Downloading the server";
+    pub const LIBRARIES: &str = "Libraries of the server";
+    pub const INSTALLER: &str = "Running the installer";
+
+    pub fn saving(name: &str) -> String {
+        format!("Saving the settings of {name}")
+    }
+
+    pub fn changing(name: &str) -> String {
+        format!("Changing {name}")
+    }
+
+    pub fn changed(name: &str, version: &str) -> String {
+        format!("{name} is now on Minecraft {version}")
+    }
+
+    // World
+    pub const BACKUPS: &str = "Backups";
+    pub const BACK_UP: &str = "Back up now";
+    pub const KEEP_NEWEST: &str = "Keep only the newest (empty: all)";
+    pub const RESTORE: &str = "Restore…";
+    pub const RESTORE_BUTTON: &str = "Restore";
+    pub const NO_BACKUPS: &str = "No backups yet.";
+    pub const RESTORE_TEXT: &str = "The present world is backed up, then replaced.";
+    pub const PRUNE_TITLE: &str = "Delete older backups?";
+    pub const PRUNE_BUTTON: &str = "Back up and delete";
+    pub const DATAPACKS: &str = "Data packs";
+    pub const PACK_PATH: &str = "Path to a .zip, or a Modrinth slug";
+    pub const PACK_PATH_HELP: &str = "A running server needs a reload afterwards.";
+    pub const RELOAD: &str = "Reload";
+    pub const NO_PACKS: &str = "No data packs. They change recipes, loot or the world.";
+    pub const NO_DATAPACKS_HERE: &str = "This version has no data packs.";
+    pub const DELETE_FILE_BUTTON: &str = "Delete";
+    pub const FILE_TEXT: &str = "The file is deleted. This cannot be undone.";
+
+    pub fn restore_what(backup: &str) -> String {
+        format!("Restore the backup {backup}?")
+    }
+
+    pub fn prune_text(keep: u32) -> String {
+        format!("All backups but the {keep} newest are deleted. This cannot be undone.")
+    }
+
+    pub fn backing_up(name: &str) -> String {
+        format!("Backing up {name}")
+    }
+
+    pub fn backed_up(id: &str, removed: usize) -> String {
+        match removed {
+            0 => format!("Backed up as {id}"),
+            n => format!("Backed up as {id}; {n} older deleted"),
+        }
+    }
+
+    pub fn restoring(name: &str) -> String {
+        format!("Restoring {name}")
+    }
+
+    pub const RESTORED: &str = "The world is restored";
+
+    pub fn adding(what: &str) -> String {
+        format!("Adding {what}")
+    }
+
+    pub fn added(what: &str) -> String {
+        format!("Added {what}")
+    }
+
+    pub fn delete_file(name: &str) -> String {
+        format!("Delete {name}?")
+    }
+
+    // Mods or plugins
+    pub const ADD_FILE: &str = "Add a file";
+    pub const JAR_PATH: &str = "Path to a .jar file";
+    pub const UPGRADE: &str = "Upgrade…";
+    pub const PLAN_TITLE: &str = "Upgrades";
+    pub const PLANNING: &str = "Looking for upgrades…";
+    pub const UP_TO_DATE: &str = "Everything is up to date.";
+    pub const APPLY: &str = "Upgrade";
+    pub const ANYWAY: &str = "Upgrade despite the problems";
+    pub const FIND: &str = "Find on Modrinth";
+    pub const NO_CONTENT: &str = "Nothing here yet.";
+    pub const VANILLA: &str = "Vanilla takes no mods or plugins";
+    pub const VANILLA_TEXT: &str = "Data packs work: they are under World. For mods or plugins, \
+        let the server run on another core under Settings.";
+    pub const NOT_JAR: &str = "Give the full path of a .jar file.";
+    pub const ON: &str = "On";
+
+    pub fn exists(name: &str) -> String {
+        format!("{name} is already there")
+    }
+
+    pub fn unknown_files(count: usize) -> String {
+        format!("{count} files Modrinth does not know stay as they are.")
+    }
+
+    pub fn upgraded(upgraded: usize, added: usize) -> String {
+        format!("Upgraded {upgraded}, added {added}; a server that runs needs a restart")
+    }
+
+    pub fn upgrading(name: &str) -> String {
+        format!("Upgrading {name}")
+    }
+
+    // New server
+    pub const WANT: &str = "What do you want to run?";
+    pub const PLAIN: &str = "Plain Minecraft";
+    pub const MODS: &str = "Mods";
+    pub const PLUGINS: &str = "Plugins";
+    pub const FROM_PACK: &str = "From an .mrpack";
+    pub const PACK_FILE: &str = "Path to the .mrpack file";
+    pub const PACK_HELP: &str = "The pack names the version and the loader.";
+    pub const NAME: &str = "Name";
+    pub const PACK_NAME_HELP: &str = "Empty: the name of the pack.";
+    pub const NAME_AND_ICON: &str = "Name and icon";
+    pub const CONNECT: &str = "Who can connect, and memory";
+    pub const LOCAL: &str = "Only this computer";
+    pub const EVERY: &str = "Every network";
+    pub const ONE: &str = "One address";
+    pub const ONE_HELP: &str = "An IP address or host name of this computer";
+    pub const PORT: &str = "Port";
+    pub const RULES: &str = "World and rules";
+    pub const GAMEMODE: &str = "Game mode";
+    pub const DIFFICULTY: &str = "Difficulty";
+    pub const MAX_PLAYERS: &str = "Players at most";
+    pub const SEED: &str = "Seed, optional";
+    pub const ADVANCED: &str = "Advanced";
+    pub const MOTD: &str = "Text in the server list";
+    pub const WHITE_LIST: &str = "Only players on the whitelist may join";
+    pub const ACCOUNTS: &str = "Players need a Minecraft account";
+    pub const OTHER: &str = "Other lines of server.properties, KEY=VALUE";
+    pub const EULA: &str = "I accept the Minecraft EULA";
+    pub const EULA_WHY: &str = "Mojang asks for it before a server may run.";
+    pub const EULA_LINK: &str = "Copy the link to the EULA";
+    pub const EULA_NEEDED: &str = "Accept the EULA to create the server";
+    pub const CREATE: &str = "Create server";
+    pub const FORWARD: &str =
+        "Players from the internet need your router to forward the port to this computer.";
+    pub const LOG4SHELL: &str =
+        "Minecraft 1.7 to 1.18 has the Log4Shell hole; rml closes it at every start.";
+    pub const FOLIA: &str = "Most plugins do not support Folia: only those made for it work.";
+    pub const VERSIONS_FAILED: &str = "The list of versions did not load: type the version.";
+    pub const BAD_NAME: &str = "Give the server a name.";
+    pub const BAD_VERSION: &str = "Choose a Minecraft version.";
+    pub const BAD_LINE: &str = "Other lines are written as KEY=VALUE.";
+    pub const BAD_ADDRESS: &str = "Give an IP address or a host name.";
+    pub const BAD_PACK: &str = "Give the full path of an .mrpack file.";
+
+    pub fn creating(name: &str) -> String {
+        format!("Creating {name}")
+    }
+
+    pub fn created(name: &str) -> String {
+        format!("Created {name}")
+    }
+}

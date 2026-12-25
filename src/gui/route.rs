@@ -77,6 +77,17 @@ pub enum InstanceTab {
     Logs,
 }
 
+/// The tabs of a server of one's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerTab {
+    Console,
+    Players,
+    Settings,
+    World,
+    /// Mods or plugins, as the core takes.
+    Content,
+}
+
 /// Where something of Modrinth is installed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Destination {
@@ -109,6 +120,12 @@ pub enum Route {
         /// The version to install instead of the newest that fits.
         version: Option<String>,
     },
+    /// A server of one's own.
+    Server {
+        name: String,
+        tab: ServerTab,
+    },
+    ServerNew,
 }
 
 impl Route {
@@ -122,6 +139,7 @@ impl Route {
             | Self::Launch(_)
             | Self::Game(_) => Section::Library,
             Self::Project { .. } => Section::Modrinth,
+            Self::Server { .. } | Self::ServerNew => Section::Servers,
         }
     }
 }
