@@ -1224,14 +1224,12 @@ mod tests {
         let folder = thing(TargetKind::Directory, "old");
         let error = args(&folder, &Form::default(), None).unwrap_err();
         assert_eq!(error.0, Some(Field::Version));
-        let saved = args(&instance, &Form::default(), Some("/tmp/a.json")).unwrap();
-        assert_eq!(
-            saved,
-            [
-                "run",
-                "--instance=/games/Fun",
-                "--instance-output=/tmp/a.json"
-            ]
-        );
+        // Paths are written as the system does
+        let output = std::env::temp_dir().join("a.json");
+        let output = output.to_str().unwrap();
+        let saved = args(&instance, &Form::default(), Some(output)).unwrap();
+        let from = format!("--instance={}", instance.dir.display());
+        let to = format!("--instance-output={output}");
+        assert_eq!(saved, ["run", from.as_str(), to.as_str()]);
     }
 }
