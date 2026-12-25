@@ -1,5 +1,7 @@
 //! Menus, to be shown with [`popup`](super::popup).
 
+use std::borrow::Cow;
+
 use iced::widget::{button, column, container, row};
 use iced::{Center, Fill};
 
@@ -12,6 +14,8 @@ pub enum Item<'a, M> {
     /// Deletes something: in the colour of errors.
     Danger(Icon, &'a str, M),
     Line,
+    /// [`Do`](Self::Do) with words that were made for it.
+    Say(Icon, String, M),
 }
 
 pub fn menu<'a, M: Clone + 'a>(
@@ -19,7 +23,7 @@ pub fn menu<'a, M: Clone + 'a>(
     items: impl IntoIterator<Item = Item<'a, M>>,
 ) -> Element<'a, M> {
     let (hover, radius) = (ui.c.hover, ui.size.radius_small());
-    let entry = |shape, label, press, ink: iced::Color, mark| {
+    let entry = |shape, label: Cow<'a, str>, press, ink: iced::Color, mark| {
         let content = row![icon(shape, 16.0, mark), ui.text(label).color(ink)]
             .spacing(12)
             .align_y(Center);
@@ -39,9 +43,14 @@ pub fn menu<'a, M: Clone + 'a>(
             .into()
     };
     let items = items.into_iter().map(|item| match item {
-        Item::Do(shape, label, press) => entry(shape, label, press, ui.c.text, ui.c.text_muted),
+        Item::Do(shape, label, press) => {
+            entry(shape, label.into(), press, ui.c.text, ui.c.text_muted)
+        }
+        Item::Say(shape, label, press) => {
+            entry(shape, label.into(), press, ui.c.text, ui.c.text_muted)
+        }
         Item::Danger(shape, label, press) => {
-            entry(shape, label, press, ui.c.error.text, ui.c.error.text)
+            entry(shape, label.into(), press, ui.c.error.text, ui.c.error.text)
         }
         Item::Line => container(rule(ui)).padding([4, 0]).into(),
     });

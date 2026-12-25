@@ -118,6 +118,11 @@ impl Progress {
         self.with(|stage| stage.whole = whole);
     }
 
+    /// How many files of how many are there.
+    pub fn files(&self, done: usize, total: usize) {
+        self.with(|stage| stage.files = Some((done, total)));
+    }
+
     /// What an installation of `rmlib` reports.
     pub fn install(&self, event: InstallEvent) {
         match event {

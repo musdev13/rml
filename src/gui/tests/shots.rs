@@ -344,3 +344,149 @@ fn cyrillic_letters_are_in_every_font() {
         }
     }
 }
+
+/// Home, the forms and their states.
+#[tokio::test(flavor = "multi_thread")]
+async fn home_and_the_forms() {
+    use super::forms::{prism, releases};
+    use crate::gui::pages::testing::{
+        Field, HomeMessage, ImportMessage, LaunchMessage, LaunchStart, NewMessage, OwnServer,
+        Project, ServerWord, Update,
+    };
+    for mode in [Mode::Dark, Mode::Light] {
+        let name = |what: &str| format!("{}/{what}", mode.id());
+        let mut bench = Bench::new(&prefs(mode));
+        bench.go(Route::Section(Section::Home)).await;
+        assert!(drawn(&bench.shoot(&name("home-empty"), WIDE).await));
+        // Instances on the disk, with a world, a server and screenshots
+        let played = [
+            ("Fabric Survival", "1.21.1", "fabric", "chest", 30),
+            ("Vanilla 26.2", "26.2", "", "grass", 48),
+            ("NeoForge Testing", "1.21.1", "neoforge", "sword", 72),
+            ("Quilt Lab", "1.21.1", "quilt", "server", 120),
+        ];
+        let now = std::time::SystemTime::now();
+        let now = now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        for (instance, version, loader, icon, hours) in played {
+            let dir = bench.dir.path().join("instances").join(instance);
+            std::fs::create_dir_all(dir.join("saves/Winter")).unwrap();
+            std::fs::write(dir.join("saves/Winter/level.dat"), b"x").unwrap();
+            let loader = if loader.is_empty() {
+                String::new()
+            } else {
+                format!(r#", "{loader}": "latest""#)
+            };
+            let config =
+                format!(r#"{{ "version_id": "{version}", "username": "Kestrel_Ash"{loader} }}"#);
+            std::fs::write(dir.join("rml.json"), config).unwrap();
+            let last = now - hours * 3600;
+            let time = format!(r#"{{ "total_seconds": 284400, "last_played": {last} }}"#);
+            std::fs::write(dir.join("rml-playtime.json"), time).unwrap();
+            let bytes = crate::icons::DEFAULTS
+                .iter()
+                .find(|i| i.0 == format!("{icon}.png"));
+            std::fs::write(dir.join("icon.png"), bytes.unwrap().1).unwrap();
+        }
+        let shots = bench
+            .dir
+            .path()
+            .join("instances/Fabric Survival/screenshots");
+        std::fs::create_dir_all(&shots).unwrap();
+        for n in 1..=4 {
+            std::fs::write(
+                shots.join(format!("2026-12-0{n}_18.00.00.png")),
+                crate::icons::DEFAULTS[n].1,
+            )
+            .unwrap();
+        }
+        bench.go(Route::Section(Section::Library)).await;
+        bench.go(Route::Section(Section::Home)).await;
+        bench.shoot(&name("home-offline"), WIDE).await;
+        let server = |title: &str, about: &str, state| OwnServer {
+            name: title.into(),
+            about: about.into(),
+            state,
+            icon: None,
+        };
+        let home = pages::Message::Home;
+        let servers = vec![
+            server(
+                "Vanilla home",
+                "vanilla 1.21.1 · 3 online",
+                ServerWord::Running,
+            ),
+            server("Build world", "paper 1.21.1", ServerWord::Stopped),
+        ];
+        bench.send(home(HomeMessage::Servers(1, Ok(servers)))).await;
+        let update = Update {
+            name: "Fabric Survival".into(),
+            about: "1 mod: sodium.jar 0.6.12 → 0.6.13".into(),
+        };
+        // Each block was asked twice by now: on both visits
+        for asked in 1..=2 {
+            let found = Ok(vec![update.clone()]);
+            bench.send(home(HomeMessage::Updates(asked, found))).await;
+            let project = Project {
+                title: "Cozy Journey".into(),
+                about: "A calm pack for long evenings with friends.".into(),
+                icon: None,
+            };
+            let found = Ok(vec![project]);
+            bench.send(home(HomeMessage::Discover(asked, found))).await;
+        }
+        assert!(drawn(&bench.shoot(&name("home"), WIDE).await));
+        bench
+            .shoot(&name("home-tall"), Size::new(1280.0, 1300.0))
+            .await;
+        bench.shoot(&name("home"), SMALL).await;
+
+        bench.go(Route::InstanceNew).await;
+        bench.shoot(&name("new-error"), WIDE).await;
+        let new = pages::Message::InstanceNew;
+        let loaded = Ok(releases().into());
+        bench.send(new(NewMessage::Loaded(1, loaded))).await;
+        assert!(drawn(&bench.shoot(&name("new"), WIDE).await));
+        bench.shoot(&name("new"), SMALL).await;
+        bench.send(new(NewMessage::Next)).await;
+        bench.send(new(NewMessage::Name("a/b".into()))).await;
+        bench.shoot(&name("new-name"), WIDE).await;
+        bench.send(new(NewMessage::Name("Mine".into()))).await;
+        bench.send(new(NewMessage::Next)).await;
+        bench.send(new(NewMessage::Advanced)).await;
+        bench.shoot(&name("new-options"), WIDE).await;
+        bench.shoot(&name("new-options"), SMALL).await;
+
+        bench.go(Route::InstanceImport).await;
+        bench.shoot(&name("import-empty"), WIDE).await;
+        let source = prism(bench.dir.path());
+        let import = pages::Message::InstanceImport;
+        let path = source.display().to_string();
+        bench.send(import(ImportMessage::Path(path))).await;
+        bench.send(import(ImportMessage::Read)).await;
+        assert!(drawn(&bench.shoot(&name("import"), WIDE).await));
+        bench
+            .shoot(&name("import-tall"), Size::new(1280.0, 1200.0))
+            .await;
+        bench.shoot(&name("import"), SMALL).await;
+        bench
+            .send(import(ImportMessage::Path("/nothing".into())))
+            .await;
+        bench.send(import(ImportMessage::Read)).await;
+        bench.shoot(&name("import-error"), WIDE).await;
+
+        bench.go(Route::Launch("Fabric Survival".into())).await;
+        assert!(drawn(&bench.shoot(&name("launch"), WIDE).await));
+        bench.shoot(&name("launch"), SMALL).await;
+        let launch = pages::Message::Launch;
+        bench
+            .send(launch(LaunchMessage::Start(LaunchStart::Server)))
+            .await;
+        let width = LaunchMessage::Text(Field::Width, "800".into());
+        bench.send(launch(width)).await;
+        bench.send(launch(LaunchMessage::Play)).await;
+        bench.send(launch(LaunchMessage::Advanced)).await;
+        bench
+            .shoot(&name("launch-advanced"), Size::new(1280.0, 1800.0))
+            .await;
+    }
+}

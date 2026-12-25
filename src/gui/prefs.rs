@@ -56,6 +56,9 @@ pub struct Prefs {
     pub nav_order: Vec<Section>,
     pub nav_hidden: Vec<Section>,
     pub library_view: LibraryView,
+    /// Every block of Home once.
+    pub home_order: Vec<HomeBlock>,
+    pub home_hidden: Vec<HomeBlock>,
 }
 
 impl Default for Prefs {
@@ -71,6 +74,8 @@ impl Default for Prefs {
             nav_order: Section::ALL.to_vec(),
             nav_hidden: Vec::new(),
             library_view: LibraryView::Grid,
+            home_order: HomeBlock::ALL.to_vec(),
+            home_hidden: Vec::new(),
         }
     }
 }
@@ -90,6 +95,32 @@ pub enum Change {
     NavOrder(Vec<Section>),
     NavHidden(Vec<Section>),
     LibraryView(LibraryView),
+    HomeOrder(Vec<HomeBlock>),
+    HomeHidden(Vec<HomeBlock>),
+}
+
+choice!(
+    /// The blocks of Home.
+    HomeBlock {
+        Play = "play",
+        Instances = "instances",
+        Updates = "updates",
+        Servers = "servers",
+        Discover = "discover",
+        Screenshots = "screenshots",
+    }
+);
+
+fn blocks(value: &Value) -> Option<Vec<HomeBlock>> {
+    let mut found = Vec::new();
+    for id in value.as_array()?.iter().filter_map(Value::as_str) {
+        if let Some(block) = HomeBlock::from_id(id)
+            && !found.contains(&block)
+        {
+            found.push(block);
+        }
+    }
+    Some(found)
 }
 
 fn sections(value: &Value) -> Option<Vec<Section>> {
@@ -136,6 +167,8 @@ impl Prefs {
             nav_order = sections(get("navOrder")),
             nav_hidden = sections(get("navHidden")),
             library_view = LibraryView::from_id(id("libraryView")),
+            home_order = blocks(get("homeOrder")),
+            home_hidden = blocks(get("homeHidden")),
         }
         prefs.repair();
         prefs
@@ -149,6 +182,11 @@ impl Prefs {
             }
         }
         self.nav_hidden.retain(|s| *s != Section::Settings);
+        for block in HomeBlock::ALL {
+            if !self.home_order.contains(block) {
+                self.home_order.push(*block);
+            }
+        }
     }
 
     pub fn apply(&mut self, change: Change) {
@@ -163,6 +201,8 @@ impl Prefs {
             Change::NavOrder(v) => self.nav_order = v,
             Change::NavHidden(v) => self.nav_hidden = v,
             Change::LibraryView(v) => self.library_view = v,
+            Change::HomeOrder(v) => self.home_order = v,
+            Change::HomeHidden(v) => self.home_hidden = v,
         }
         self.repair();
     }
@@ -172,6 +212,10 @@ impl Prefs {
         let shown = |s: &Section| !self.nav_hidden.contains(s);
         self.nav_order.iter().copied().filter(shown)
     }
+}
+
+fn block_ids(list: &[HomeBlock]) -> Vec<&'static str> {
+    list.iter().map(|b| b.id()).collect()
 }
 
 impl Change {
@@ -191,6 +235,8 @@ impl Change {
             Self::NavOrder(v) => ("navOrder", json!(ids(v))),
             Self::NavHidden(v) => ("navHidden", json!(ids(v))),
             Self::LibraryView(v) => ("libraryView", json!(v.id())),
+            Self::HomeOrder(v) => ("homeOrder", json!(block_ids(v))),
+            Self::HomeHidden(v) => ("homeHidden", json!(block_ids(v))),
         }
     }
 }

@@ -4,6 +4,10 @@
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
 mod game;
+mod home;
+mod instance_import;
+mod instance_new;
+mod launch;
 mod library;
 mod soon;
 
@@ -197,6 +201,10 @@ macro_rules! pages {
 pages! {
     Library(library: library::Library) = Route::Section(Section::Library),
     Game(game: game::GamePage) = Route::Game(_),
+    Home(home: home::Home) = Route::Section(Section::Home),
+    InstanceNew(instance_new: instance_new::InstanceNew) = Route::InstanceNew,
+    InstanceImport(instance_import: instance_import::InstanceImport) = Route::InstanceImport,
+    Launch(launch: launch::Launch) = Route::Launch(_),
     Soon(soon: soon::Soon) = _,
 }
 
@@ -205,9 +213,28 @@ pages! {
 pub mod testing {
     pub use super::library::{Library, Message as LibraryMessage};
 
+    pub use super::home::{Message as HomeMessage, OwnServer, Project, ServerWord, Update};
+    pub use super::instance_import::Message as ImportMessage;
+    pub use super::instance_new::{Message as NewMessage, Start as NewStart, Step, Version};
+    pub use super::launch::{Field, Message as LaunchMessage, Start as LaunchStart};
+
     impl super::Pages {
         pub fn library(&mut self) -> &mut Library {
             &mut self.library
+        }
+
+        pub fn home(&self) -> Vec<String> {
+            self.home.names()
+        }
+
+        /// The step of the new instance and what its name would be.
+        pub fn new_instance(&self) -> (Step, String) {
+            self.instance_new.shown_step()
+        }
+
+        /// What the import page would make and did make.
+        pub fn import(&self) -> (String, Option<String>) {
+            self.instance_import.state()
         }
     }
 }
