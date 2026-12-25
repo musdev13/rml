@@ -113,7 +113,7 @@ async fn mods_are_disabled_removed_and_added() {
     let toggle = ContentMessage::Toggle(ContentKind::Mods, row);
     bench.on(InstanceMessage::Content(toggle)).await;
     assert!(dir.join("mods/iris.jar.disabled").is_file());
-    assert_eq!(files(&mut bench, ContentKind::Mods)[0].1, false);
+    assert!(!files(&mut bench, ContentKind::Mods)[0].1);
 
     let ask = ContentMessage::AskRemove(ContentKind::Mods, vec!["sodium.jar".into()]);
     bench.on(InstanceMessage::Content(ask)).await;

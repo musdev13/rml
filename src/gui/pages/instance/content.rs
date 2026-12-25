@@ -430,7 +430,7 @@ impl InstancePage {
         (upgrade.plan, upgrade.asked) = (None, asked);
         let mut options = UpgradeOptions::default();
         options.kind = kind;
-        options.channel = upgrade.channel.clone();
+        options.channel = upgrade.channel;
         options.files.clone_from(&upgrade.files);
         let (name, instances) = (self.name.clone(), env.instances());
         Do::Run(Task::future(async move {
@@ -822,7 +822,7 @@ fn upgrade_dialog<'a>(env: &'a Env, upgrade: &'a Upgrade) -> Dialog<'a, Page> {
         .enumerate()
         .map(|(n, (_, word))| (n, input::Segment::Word(word)));
     let channel = segments(ui, choices, channel.unwrap_or(0), move |n| {
-        Page::Content(Message::Channel(channels[n].0.clone()))
+        Page::Content(Message::Channel(channels[n].0))
     });
     let allow = (upgrade.kind == ContentKind::Mods).then(|| {
         check(ui, words::ALLOW, upgrade.allow, |on| {
@@ -841,7 +841,7 @@ fn upgrade_dialog<'a>(env: &'a Env, upgrade: &'a Upgrade) -> Dialog<'a, Page> {
     };
     let ready = matches!(&upgrade.plan, Some(Ok(plan))
         if !plan.is_empty() && (plan.problems.is_empty() || upgrade.allow));
-    let action = ready.then(|| (words::UPGRADE, false, Page::Content(Message::Apply)));
+    let action = ready.then_some((words::UPGRADE, false, Page::Content(Message::Apply)));
     let note = ready.then(|| ui.muted(words::UPGRADE_NOTE));
     let body = column![channel, plan, allow, note].spacing(12);
     form(env, title, body, action)

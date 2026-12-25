@@ -225,7 +225,7 @@ impl Form {
     }
 
     /// The settings of launches that the instance keeps.
-    fn settings(&self) -> Result<LaunchSettings, Wrong> {
+    fn settings(&self) -> Result<LaunchSettings, Box<Wrong>> {
         let mut wrong = Wrong::default();
         let window = rules::window(&self.window).unwrap_or_else(|e| {
             wrong.window = Some(e.into());
@@ -247,12 +247,12 @@ impl Form {
         if wrong == Wrong::default() {
             Ok(settings)
         } else {
-            Err(wrong)
+            Err(Box::new(wrong))
         }
     }
 
     pub fn wrong(&self, taken: &[String]) -> Wrong {
-        let mut wrong = self.settings().err().unwrap_or_default();
+        let mut wrong = self.settings().err().map_or_else(Wrong::default, |w| *w);
         wrong.name = rules::name_error(&self.name(taken), taken);
         wrong.jvm_args = rules::args_error(&self.jvm_args);
         wrong.game_args = rules::args_error(&self.game_args);

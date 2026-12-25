@@ -556,9 +556,9 @@ impl Page for Commands {
             }
             Message::Flag(at, value) => {
                 if let Some(form) = &mut self.form {
-                    match form.values.get_mut(at) {
-                        Some(Value::Flag(on) | Value::Optional(on, _)) => *on = value,
-                        _ => {}
+                    if let Some(Value::Flag(on) | Value::Optional(on, _)) = form.values.get_mut(at)
+                    {
+                        *on = value;
                     }
                     form.revalidate();
                 }

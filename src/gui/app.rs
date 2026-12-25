@@ -91,7 +91,7 @@ pub struct Shown {
 /// What a yes means.
 #[derive(Clone, Debug)]
 pub enum Answer {
-    Page(pages::Message),
+    Page(Box<pages::Message>),
     StopGame(String),
     Quit,
 }
@@ -448,7 +448,7 @@ impl App {
                     self.toast(toast);
                     Task::none()
                 }
-                Do::Confirm(ask) => self.ask(ask.map(Answer::Page)),
+                Do::Confirm(ask) => self.ask(ask.map(|m| Answer::Page(Box::new(m)))),
                 Do::Start(job) => {
                     self.env.tasks.add(job);
                     self.env.tasks.next().map(Message::Task)
@@ -710,7 +710,7 @@ impl App {
             return Task::none();
         }
         match self.confirm.take().map(|confirm| confirm.yes) {
-            Some(Answer::Page(message)) => self.update(Message::Page(message)),
+            Some(Answer::Page(message)) => self.update(Message::Page(*message)),
             Some(Answer::StopGame(key)) => match self.env.games.stop(&key) {
                 Some(job) => self.stop_task(job),
                 None => Task::none(),

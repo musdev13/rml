@@ -104,6 +104,9 @@ impl Editor {
 }
 
 /// What a file is asked for.
+/// Whether something is shown, and what changes that.
+type Shown = (bool, Box<dyn Fn(bool) -> Change>);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum File {
     Picture,
@@ -225,7 +228,7 @@ fn ordered<'a>(
     at: usize,
     len: usize,
     order: impl Fn(bool) -> Change,
-    shown: Option<(bool, Box<dyn Fn(bool) -> Change>)>,
+    shown: Option<Shown>,
 ) -> Element<'a, Message> {
     let ui = &env.ui;
     let arrow = |shape, label, up: bool, can: bool| -> Element<'a, Message> {
@@ -518,11 +521,10 @@ impl Appearance {
         let rows = prefs.nav_order.iter().enumerate().map(|(at, &one)| {
             let hidden = prefs.nav_hidden.clone();
             let on = !hidden.contains(&one);
-            let shown: Option<(bool, Box<dyn Fn(bool) -> Change>)> = (one != Section::Settings)
-                .then(|| {
-                    let change = move |on: bool| Change::NavHidden(toggled(&hidden, one, !on));
-                    (on, Box::new(change) as Box<dyn Fn(bool) -> Change>)
-                });
+            let shown: Option<Shown> = (one != Section::Settings).then(|| {
+                let change = move |on: bool| Change::NavHidden(toggled(&hidden, one, !on));
+                (on, Box::new(change) as Box<dyn Fn(bool) -> Change>)
+            });
             let order = |up| Change::NavOrder(moved(&prefs.nav_order, at, up));
             ordered(env, one.title(), at, len, order, shown)
         });
