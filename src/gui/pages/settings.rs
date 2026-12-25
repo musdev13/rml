@@ -19,7 +19,7 @@ use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::data::{badge, list, properties, section};
 use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
-use crate::gui::widgets::input::{self, check, switch};
+use crate::gui::widgets::input::{self, switch};
 use crate::shared::library::short;
 use crate::shared::setup::{self, Check, Directory};
 use crate::shared::text::{clean, sanitize};
@@ -361,7 +361,7 @@ impl Page for Settings {
         let run = text_button(ui, words::RUN_CHECK)
             .icon(Icon::Check)
             .on_press_maybe((!self.checking).then_some(Message::Check));
-        let net = check(ui, words::NETWORK, self.network, Message::Network);
+        let net = switch(ui, words::NETWORK, self.network, Message::Network);
         let results: Option<Element<'a, Message>> = match &self.checks {
             _ if self.checking => Some(ui.muted(words::CHECKING).into()),
             None => None,

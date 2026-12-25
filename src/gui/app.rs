@@ -882,6 +882,10 @@ fn listen(event: iced::Event, status: iced::event::Status, _: window::Id) -> Opt
             Some(Message::Key(key, modifiers))
         }
         iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Back)) => Some(Message::Back),
+        iced::Event::Window(window::Event::FileDropped(path)) => {
+            let path = path.to_str()?.to_string();
+            Some(Message::Go(Route::ImportFile(path)))
+        }
         iced::Event::Window(window::Event::Focused) => Some(Message::Focused(true)),
         iced::Event::Window(window::Event::Unfocused) => Some(Message::Focused(false)),
         _ => None,

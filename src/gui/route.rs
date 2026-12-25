@@ -109,6 +109,8 @@ pub enum Route {
     /// The same with this version of Minecraft chosen.
     InstanceOf(String),
     InstanceImport,
+    /// The same with this folder or file read at once.
+    ImportFile(String),
     /// The choices before a launch, for the thing of this name.
     Launch(String),
     /// The game with this key: [`Spec::key`](super::games::Spec::key).
@@ -143,6 +145,7 @@ impl Route {
             | Self::InstanceNew
             | Self::InstanceOf(_)
             | Self::InstanceImport
+            | Self::ImportFile(_)
             | Self::Launch(_)
             | Self::Game(_) => Section::Library,
             Self::Project { .. } => Section::Modrinth,

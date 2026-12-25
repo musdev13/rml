@@ -435,7 +435,8 @@ pub fn created(name: &str) -> String {
 pub const IMPORT_FROM: &str = "From a Modrinth modpack or from Prism Launcher and MultiMC";
 pub const IMPORT_PATH: &str = "File or instance folder";
 pub const IMPORT_EXAMPLE: &str = "~/.local/share/PrismLauncher/instances/…";
-pub const IMPORT_HELP: &str = "A .mrpack, an instance folder or an exported zip.";
+pub const IMPORT_HELP: &str =
+    "A .mrpack, an instance folder or an exported zip. It can also be dropped on the window.";
 pub const IMPORT_READ: &str = "Read folder or file";
 pub const IMPORT_NO_PATH: &str = "Enter the path of an instance folder, zip or .mrpack.";
 pub const READING: &str = "Reading…";
@@ -563,6 +564,10 @@ pub fn icons_hint(dir: &str) -> String {
 // The page of an instance
 
 pub mod instance {
+    pub fn newer(version: &str) -> String {
+        format!("{version} available")
+    }
+
     pub const PACK_UPDATE: &str = "Update modpack";
     pub const PACK_REPAIR: &str = "Repair modpack";
     pub const PACK_WHOLE: &str = "All files of the modpack are there.";
@@ -861,10 +866,22 @@ pub mod instance {
     pub fn files(count: usize) -> String {
         format!("{count} files")
     }
-    pub fn exported(file: &str, linked: usize, stored: usize, skipped: usize) -> String {
+    pub fn exported(file: &str, linked: usize, stored: usize, skipped: &[String]) -> String {
         let mut text = format!("Exported {file}: {linked} files from Modrinth, {stored} stored");
-        if skipped > 0 {
-            text.push_str(&format!(", {skipped} links or special files left out"));
+        if !skipped.is_empty() {
+            text.push_str(&format!(
+                ", {} links or special files left out: {}",
+                skipped.len(),
+                skipped
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            if skipped.len() > 5 {
+                text.push('…');
+            }
         }
         text
     }

@@ -862,7 +862,7 @@ impl Launch {
                 ui,
                 strings::PLAY_OFFLINE,
                 strings::OFFLINE_ABOUT,
-                forms::check(ui, strings::ON, form.offline, Message::Offline),
+                crate::gui::widgets::input::switch(ui, strings::ON, form.offline, Message::Offline),
                 None,
             ));
         }

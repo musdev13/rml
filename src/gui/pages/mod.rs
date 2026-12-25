@@ -289,7 +289,8 @@ pages! {
     Home(home: home::Home) = Route::Section(Section::Home),
     InstanceNew(instance_new: instance_new::InstanceNew) =
         Route::InstanceNew | Route::InstanceOf(_),
-    InstanceImport(instance_import: instance_import::InstanceImport) = Route::InstanceImport,
+    InstanceImport(instance_import: instance_import::InstanceImport) =
+        Route::InstanceImport | Route::ImportFile(_),
     Launch(launch: launch::Launch) = Route::Launch(_),
     Instance(instance: instance::InstancePage) = Route::Instance { .. },
     Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),

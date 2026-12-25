@@ -340,11 +340,12 @@ impl InstancePage {
                 .export_mrpack(&name, &output, &options)
                 .await
                 .map_err(error)?;
+            let skipped: Vec<String> = report.skipped.iter().map(|p| file_name(p)).collect();
             Ok(words::exported(
                 &file_name(&report.path),
                 report.linked,
                 report.overrides,
-                report.skipped.len(),
+                &skipped,
             ))
         });
         Do::Start(job).into()

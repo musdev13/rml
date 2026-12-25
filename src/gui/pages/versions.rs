@@ -198,6 +198,7 @@ fn read(env: &Env, asked: u64) -> Task<Message> {
     let instances = env.instances();
     let fixed = env.fixed.as_ref().and_then(|i| i.root().parent());
     let fixed = fixed.map(PathBuf::from);
+    let tested = fixed.is_some();
     let read = async move {
         let work = move || {
             let dirs = match fixed {
@@ -232,7 +233,11 @@ fn read(env: &Env, asked: u64) -> Task<Message> {
                 Some((version, name))
             });
             let users = users.collect();
-            let java = rmlib::core::java::available_java(&dirs.runtime);
+            let mut java = rmlib::core::java::available_java(&dirs.runtime);
+            if tested {
+                // Not that of the machine
+                java.retain(|j| j.executable.starts_with(&dirs.runtime));
+            }
             Ok::<_, String>(Local {
                 dirs,
                 installed,

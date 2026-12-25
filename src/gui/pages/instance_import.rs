@@ -181,7 +181,7 @@ impl InstanceImport {
 impl Page for InstanceImport {
     type Message = Message;
 
-    fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
+    fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
         // An import that runs stays on the page; anything else starts afresh
         match self.importing {
             Some(_) => self.changed(Changed::Library, env),
@@ -190,7 +190,11 @@ impl Page for InstanceImport {
                     asked: self.asked,
                     ..Self::default()
                 };
-                Effect::none()
+                let Route::ImportFile(path) = route else {
+                    return Effect::none();
+                };
+                self.path.clone_from(path);
+                self.update(Message::Read, env)
             }
         }
     }

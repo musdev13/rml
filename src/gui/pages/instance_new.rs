@@ -913,7 +913,7 @@ impl InstanceNew {
             container(field).width(96)
         });
         let backups = row![
-            forms::check(ui, strings::ON, form.backups.is_some(), |on| {
+            crate::gui::widgets::input::switch(ui, strings::ON, form.backups.is_some(), |on| {
                 Message::Backups(on.then(|| "5".into()))
             }),
             keep
@@ -956,7 +956,7 @@ impl InstanceNew {
             ui,
             strings::ELY,
             strings::ELY_ABOUT,
-            forms::check(ui, strings::ON, form.ely, Message::Ely),
+            crate::gui::widgets::input::switch(ui, strings::ON, form.ely, Message::Ely),
             None,
         ));
         if cfg!(feature = "resman-worlds") {
@@ -1047,7 +1047,12 @@ impl InstanceNew {
                     Message::Wrapper
                 ),
                 variables,
-                forms::check(ui, strings::BETAFIX, form.betafix, Message::Betafix),
+                crate::gui::widgets::input::switch(
+                    ui,
+                    strings::BETAFIX,
+                    form.betafix,
+                    Message::Betafix
+                ),
                 folder(
                     strings::START_FOLDER,
                     "new-spawn",

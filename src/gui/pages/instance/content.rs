@@ -1,6 +1,6 @@
 //! The tabs Mods, Resource packs and Shaders: one table, and its upgrades.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -39,6 +39,8 @@ pub struct State {
     filter: String,
     /// The file names that are ticked.
     picked: HashSet<String>,
+    /// Newer versions by file name, as the last check found them.
+    newer: HashMap<String, String>,
     /// How many rows are drawn, above [`PART`].
     extra: usize,
 }
@@ -53,6 +55,7 @@ impl State {
         let rows = all.into_iter().filter_map(|r| r.as_ref().ok()).flatten();
         let there: HashSet<&str> = rows.map(|row| row.file.as_str()).collect();
         self.picked.retain(|file| there.contains(file.as_str()));
+        self.newer.retain(|file, _| there.contains(file.as_str()));
     }
 
     fn shown<'a>(&self, rows: &'a [Row]) -> Vec<&'a Row> {
@@ -322,6 +325,13 @@ impl InstancePage {
                 if let Some(Open::Content(Dialogs::Upgrade(upgrade))) = &mut self.open
                     && upgrade.asked == asked
                 {
+                    if let Ok(plan) = &plan {
+                        for m in &plan.upgrades {
+                            let file = m.file.strip_suffix(".disabled").unwrap_or(&m.file);
+                            let version = clean(&m.to_version);
+                            self.content.newer.insert(file.to_string(), version);
+                        }
+                    }
                     upgrade.plan = Some(plan);
                 }
             }
@@ -642,7 +652,11 @@ impl InstancePage {
                     .color(ink),
                 clamp(ui, sanitize(&row.file), 1)
                     .size(ui.sm())
-                    .color(ui.c.text_muted)
+                    .color(ui.c.text_muted),
+                self.content
+                    .newer
+                    .get(&row.file)
+                    .map(|v| ui.small(words::newer(v)).color(ui.c.info.text))
             ]
             .width(Fill)
         ]

@@ -5,7 +5,7 @@ rml gui [PAGE]
 rml gui library
 ```
 
-`rml` in a window. It is still being built: the Library is complete, the other pages say that they are not ready yet. For everything else use [`rml tui`](tui.md) or the commands.
+`rml` in a window: instances, modpacks, Modrinth, versions, servers, accounts, skins and logs. Commands that ask questions in the terminal have to be run there; the page **Commands** says which.
 
 The command is there when `rml` was built with the feature `gui`, which is off by default:
 
@@ -32,6 +32,18 @@ Play installs and checks what is missing, starts the game and shows its log. The
 | `1` to `9` | Open that entry of the navigation |
 | `Alt`+`Left` | Back |
 | `Esc` | Close the dialog or menu |
+
+## Instances
+
+The page of an instance has its mods, packs, shaders, worlds, servers, screenshots, snapshots, log and settings. **Check for updates** shows a plan first; nothing changes before you accept it.
+
+An instance made of a modpack from Modrinth has **Update modpack** and **Repair modpack** in the menu `…`. Both show what would be added, replaced and removed. Files of your own that would be replaced are marked. Worlds are backed up and a snapshot is taken first.
+
+To import an instance or a `.mrpack`, open **Import** or drop the file on the window.
+
+## Servers
+
+A server goes on when the window is closed. **Let friends join** lists the addresses for this computer, the home network and the internet. Your public address is asked for only when you press the button.
 
 ## What is running
 
