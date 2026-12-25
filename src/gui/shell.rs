@@ -95,6 +95,10 @@ fn over<'a>(app: &'a App, window: Element<'a, Message>) -> Element<'a, Message> 
         return dialog.over(ui, window);
     }
     // Always the same depth, or the state of the widgets below would be lost
+    let window = match &app.palette {
+        Some(palette) => palette.dialog(&app.env).over(ui, window),
+        None => stack![window].into(),
+    };
     let window = match app.pages.dialog(&app.route, &app.env) {
         Some(dialog) => dialog.map(Message::Page).over(ui, window),
         None => stack![window].into(),
@@ -124,9 +128,19 @@ fn bar(app: &App) -> Element<'_, Message> {
         icon_button(ui, Icon::ArrowLeft, strings::BACK, true, Message::Back)
     };
     container(
-        row![logo, back, space().width(Fill), running(app)]
-            .spacing(12)
-            .align_y(Center),
+        row![
+            logo,
+            back,
+            space().width(Fill),
+            text_button(ui, strings::palette::OPEN)
+                .icon(Icon::Search)
+                .small()
+                .on_press(Message::Palette),
+            space().width(Fill),
+            running(app)
+        ]
+        .spacing(12)
+        .align_y(Center),
     )
     .center_y(ui.size.top_bar)
     .width(Fill)

@@ -1682,3 +1682,21 @@ pub mod appearance {
         format!("Not a picture: {path}")
     }
 }
+
+// Command palette
+pub mod palette {
+    pub const TITLE: &str = "Go to";
+    pub const OPEN: &str = "Search   Ctrl+K";
+    pub const PLACEHOLDER: &str = "A page, instance, server or action";
+    pub const PAGE: &str = "page";
+    pub const INSTANCE: &str = "instance";
+    pub const SERVER: &str = "server";
+    pub const ACTION: &str = "action";
+    pub const NEW_INSTANCE: &str = "New instance";
+    pub const IMPORT: &str = "Import a modpack";
+    pub const NEW_SERVER: &str = "New server";
+    pub const LIGHT: &str = "Switch to the light mode";
+    pub const DARK: &str = "Switch to the dark mode";
+    pub const EFFECTS_ON: &str = "Turn the background effect on";
+    pub const EFFECTS_OFF: &str = "Turn the background effect off";
+}

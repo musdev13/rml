@@ -10,6 +10,7 @@ use super::effect::{Do, Effect};
 use super::games::{self, Games, Spec, State as GameState, preparation};
 use super::images::{Images, Loaded};
 use super::pages::{self, Env, Pages};
+use super::palette::{self, Palette, Pick};
 use super::prefs::{Backdrop, Change, Mode, Store};
 use super::route::{Route, Section};
 use super::strings;
@@ -64,6 +65,7 @@ pub struct App {
     /// What is typed to confirm.
     pub typed: String,
     pub tray: bool,
+    pub palette: Option<Palette>,
     /// Closes as soon as nothing runs any more.
     pub quitting: bool,
 }
@@ -107,6 +109,13 @@ pub enum Message {
     /// The picture of this file was read.
     Picture(String, Outcome<Option<iced::widget::image::Handle>>),
     Tray(bool),
+    Palette,
+    PaletteTyped(String),
+    PaletteFound(Vec<(String, &'static str, Route)>),
+    /// Enter in its field.
+    PaletteChosen,
+    PalettePicked(Pick),
+    PaletteClosed,
     StopTask(u64),
     DismissTask(u64),
     ClearTasks,
@@ -156,6 +165,7 @@ impl App {
             confirm: None,
             typed: String::new(),
             tray: false,
+            palette: None,
             quitting: false,
         };
         app.restyle();
@@ -280,6 +290,35 @@ impl App {
             Message::Key(key, modifiers) => return self.key(&key, modifiers),
             Message::DismissToast(id) => self.toasts.retain(|toast| toast.id != id),
             Message::Tray(open) => self.tray = open,
+            Message::Palette => {
+                self.tray = false;
+                self.palette = Some(Palette::default());
+                return palette::open(&self.env);
+            }
+            Message::PaletteTyped(text) => {
+                if let Some(palette) = &mut self.palette {
+                    palette.typed(text);
+                }
+            }
+            Message::PaletteFound(found) => {
+                if let Some(palette) = &mut self.palette {
+                    palette.found(found);
+                }
+            }
+            Message::PaletteChosen => {
+                let pick = self.palette.as_ref().and_then(|p| p.chosen(&self.env));
+                if let Some(pick) = pick {
+                    return self.update(Message::PalettePicked(pick));
+                }
+            }
+            Message::PalettePicked(pick) => {
+                self.palette = None;
+                return match pick {
+                    Pick::Go(route) => self.go(route),
+                    Pick::Set(change) => self.set(change),
+                };
+            }
+            Message::PaletteClosed => self.palette = None,
             Message::StopTask(id) => return self.stop_task(id),
             Message::DismissTask(id) => self.env.tasks.dismiss(id),
             Message::ClearTasks => self.env.tasks.clear_ended(),
@@ -653,6 +692,14 @@ impl App {
             }
             return Task::none();
         }
+        if let Some(palette) = &mut self.palette {
+            if named(Named::Escape) {
+                self.palette = None;
+            } else if named(Named::ArrowDown) || named(Named::ArrowUp) {
+                palette.step(named(Named::ArrowDown), &self.env);
+            }
+            return Task::none();
+        }
         let close = self.pages.dialog(&self.route, &self.env).map(|d| d.close);
         if let Some(close) = close {
             if named(Named::Escape) {
@@ -662,6 +709,9 @@ impl App {
         }
         if named(Named::ArrowLeft) && modifiers == Modifiers::ALT {
             return self.update(Message::Back);
+        }
+        if modifiers.command() && *key == Key::Character("k".into()) {
+            return self.update(Message::Palette);
         }
         if !(modifiers.is_empty() || modifiers == Modifiers::SHIFT) {
             return Task::none();
@@ -725,7 +775,8 @@ fn listen(event: iced::Event, status: iced::event::Status, _: window::Id) -> Opt
             ..
         }) => {
             // A field keeps Escape to itself, but it closes the dialog around it
-            if !ignored && key != Key::Named(Named::Escape) {
+            let palette = modifiers.command() && key.to_latin(physical_key) == Some('k');
+            if !ignored && key != Key::Named(Named::Escape) && !palette {
                 return None;
             }
             // Shortcuts are where they are on a Latin keyboard

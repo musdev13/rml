@@ -580,3 +580,15 @@ fn instance_empty(bench: &Bench) -> String {
     std::fs::write(dir.join("rml.json"), r#"{ "version_id": "26.2" }"#).unwrap();
     "Empty".into()
 }
+
+#[tokio::test]
+async fn appearance_and_commands_are_drawn() {
+    let mut bench = Bench::new(&prefs(Mode::Dark));
+    for (section, name) in [
+        (Section::Appearance, "appearance"),
+        (Section::Commands, "commands"),
+    ] {
+        bench.run(Message::Go(Route::Section(section))).await;
+        assert!(drawn(&bench.shoot(name, WIDE).await));
+    }
+}
