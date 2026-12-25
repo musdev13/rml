@@ -131,7 +131,7 @@ impl InstancePage {
             };
             let data = tokio::task::spawn_blocking(read)
                 .await
-                .unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+                .unwrap_or_else(|_| Err(strings::internal_error().into()));
             Message::Loaded(asked, data.map(Arc::new).map_err(|e| clean(&e)))
         }))
         .into()
@@ -148,7 +148,7 @@ impl InstancePage {
     /// The warning for what needs the game closed, if it runs.
     fn refused(&self, env: &Env) -> Option<Effect<Message>> {
         self.running(env)
-            .then(|| Effect::toast(Kind::Warning, words::RUNNING))
+            .then(|| Effect::toast(Kind::Warning, words::running()))
     }
 
     /// A change of files that is short and needs the game closed.
@@ -246,7 +246,7 @@ impl InstancePage {
     fn about(data: &Data) -> String {
         let config = &data.instance.config;
         let version = config.version_id.as_deref().map(sanitize);
-        let version = version.unwrap_or_else(|| strings::NOTHING.into());
+        let version = version.unwrap_or_else(|| strings::nothing().into());
         let mut text = strings::minecraft(&version);
         let loader = data.instance.loader();
         text.push_str(" · ");
@@ -274,20 +274,20 @@ impl InstancePage {
             return Vec::new();
         };
         let play = if self.running(env) {
-            let stop = text_button(ui, strings::STOP)
+            let stop = text_button(ui, strings::stop())
                 .icon(Icon::Stop)
                 .danger()
                 .on_press(Message::Stop);
             Element::from(stop)
         } else {
-            let play = text_button(ui, words::PLAY_GO)
+            let play = text_button(ui, words::play_go())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Message::Play(false));
             let chevron = icon_button(
                 ui,
                 Icon::ChevronDown,
-                words::MORE_PLAY,
+                words::more_play(),
                 false,
                 Message::Menu(HeaderMenu::Play),
             );
@@ -295,10 +295,10 @@ impl InstancePage {
                 menu(
                     ui,
                     [
-                        Item::Do(Icon::Offline, strings::PLAY_OFFLINE, Message::Play(true)),
+                        Item::Do(Icon::Offline, strings::play_offline(), Message::Play(true)),
                         Item::Do(
                             Icon::Sliders,
-                            strings::PLAY_OPTIONS,
+                            strings::play_options(),
                             Message::Go(Route::Launch(self.name.clone())),
                         ),
                     ],
@@ -310,7 +310,7 @@ impl InstancePage {
         let more = icon_button(
             ui,
             Icon::More,
-            strings::MORE,
+            strings::more(),
             false,
             Message::Menu(HeaderMenu::More),
         );
@@ -331,36 +331,40 @@ impl InstancePage {
         let snapshots = snapshots.map(|(list, _)| list.len());
         let some = |n: Option<usize>| n.filter(|n| *n > 0);
         let list = [
-            (InstanceTab::Overview, words::TAB_OVERVIEW, None),
-            (InstanceTab::Mods, words::TAB_MODS, count(ContentKind::Mods)),
+            (InstanceTab::Overview, words::tab_overview(), None),
+            (
+                InstanceTab::Mods,
+                words::tab_mods(),
+                count(ContentKind::Mods),
+            ),
             (
                 InstanceTab::ResourcePacks,
-                words::TAB_PACKS,
+                words::tab_packs(),
                 count(ContentKind::Packs),
             ),
             (
                 InstanceTab::Shaders,
-                words::TAB_SHADERS,
+                words::tab_shaders(),
                 count(ContentKind::Shaders),
             ),
-            (InstanceTab::Worlds, words::TAB_WORLDS, some(worlds)),
+            (InstanceTab::Worlds, words::tab_worlds(), some(worlds)),
             (
                 InstanceTab::Servers,
-                words::TAB_SERVERS,
+                words::tab_servers(),
                 count(ContentKind::Servers),
             ),
             (
                 InstanceTab::Screenshots,
-                words::TAB_SCREENSHOTS,
+                words::tab_screenshots(),
                 count(ContentKind::Screenshots),
             ),
             (
                 InstanceTab::Snapshots,
-                words::TAB_SNAPSHOTS,
+                words::tab_snapshots(),
                 some(snapshots),
             ),
-            (InstanceTab::Logs, words::TAB_LOGS, None),
-            (InstanceTab::Settings, words::TAB_SETTINGS, None),
+            (InstanceTab::Logs, words::tab_logs(), None),
+            (InstanceTab::Settings, words::tab_settings(), None),
         ];
         tabs(&env.ui, list, self.tab(), Message::Tab)
     }
@@ -476,13 +480,13 @@ impl Page for InstancePage {
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         if let Some(error) = &self.error {
-            let again = text_button(ui, strings::TRY_AGAIN)
+            let again = text_button(ui, strings::try_again())
                 .icon(Icon::Refresh)
                 .on_press(Message::Reload);
-            let library = text_button(ui, strings::TO_LIBRARY)
+            let library = text_button(ui, strings::to_library())
                 .on_press(Message::Go(Route::Section(Section::Library)));
             let buttons = vec![again.into(), library.into()];
-            return feedback::failed(ui, words::FAILED, error, buttons);
+            return feedback::failed(ui, words::failed(), error, buttons);
         }
         let Some(data) = &self.data else {
             return feedback::loading_tiles(ui, 1, 6);
@@ -550,12 +554,12 @@ fn bar<'a>(
 /// What a part of the page shows that could not be read.
 fn unreadable<'a>(env: &'a Env, error: &'a str, folder: PathBuf) -> Element<'a, Message> {
     let ui = &env.ui;
-    let again = text_button(ui, strings::TRY_AGAIN)
+    let again = text_button(ui, strings::try_again())
         .icon(Icon::Refresh)
         .on_press(Message::Reload);
     let copy = path::folder(ui, &folder, Message::Path);
     let buttons = vec![again.into(), copy];
-    feedback::failed(ui, words::PART_FAILED, error, buttons)
+    feedback::failed(ui, words::part_failed(), error, buttons)
 }
 
 /// The button for the rest of a long list.
@@ -575,9 +579,9 @@ fn form<'a>(
 ) -> Dialog<'a, Message> {
     let ui = &env.ui;
     let close = if action.is_some() {
-        strings::CANCEL
+        strings::cancel()
     } else {
-        words::CLOSE
+        words::close()
     };
     let mut buttons = vec![text_button(ui, close).on_press(Message::Close).into()];
     if let Some((label, danger, message)) = action {

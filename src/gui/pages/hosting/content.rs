@@ -46,10 +46,10 @@ pub(super) fn read(servers: &Servers, name: &str) -> Vec<ContentRow> {
 pub(super) fn add_jar(source: &Path, dir: &Path) -> Outcome<String> {
     let jar = source.extension().is_some_and(|e| e == "jar");
     if !source.is_absolute() || !jar || !source.is_file() {
-        return Err(words::NOT_JAR.into());
+        return Err(words::not_jar().into());
     }
     let name = file_name(source);
-    let file = source.file_name().ok_or(words::NOT_JAR)?;
+    let file = source.file_name().ok_or(words::not_jar())?;
     std::fs::create_dir_all(dir).map_err(error)?;
     let taken = |name: &std::ffi::OsStr| dir.join(name).symlink_metadata().is_ok();
     let mut disabled = file.to_os_string();
@@ -120,7 +120,7 @@ impl ServerPage {
         match message {
             Message::Path(text) => self.content.path = text,
             Message::Browse => {
-                let ask = Ask::file(words::JAR_PATH).filter((paths::JARS, &["jar"]));
+                let ask = Ask::file(words::jar_path()).filter((paths::jars(), &["jar"]));
                 return pick::ask(env, ask.from(&self.content.path), |picked| {
                     Page::Content(Message::Picked(picked))
                 });
@@ -142,7 +142,7 @@ impl ServerPage {
                 return self.content_job(env, title, move |servers, name| {
                     let server = servers.get(name).map_err(error)?;
                     let core = server.core().map_err(error)?.core;
-                    let dir = core.content_dir().ok_or(words::VANILLA)?;
+                    let dir = core.content_dir().ok_or(words::vanilla())?;
                     add_jar(&source, &server.dir.join(dir))
                 });
             }
@@ -155,8 +155,8 @@ impl ServerPage {
             Message::AskRemove(path) => {
                 return Do::Confirm(Confirm {
                     title: words::delete_file(&file_name(&path)),
-                    text: words::FILE_TEXT.into(),
-                    button: words::DELETE_FILE_BUTTON,
+                    text: words::file_text().into(),
+                    button: words::delete_file_button(),
                     danger: true,
                     word: None,
                     yes: Page::Content(Message::Remove(path)),
@@ -249,30 +249,30 @@ impl ServerPage {
             return feedback::empty(
                 ui,
                 block("grass"),
-                words::VANILLA,
-                words::VANILLA_TEXT,
+                words::vanilla(),
+                words::vanilla_text(),
                 Vec::new(),
             );
         };
         let title = if dir == "plugins" {
-            words::TAB_PLUGINS
+            words::tab_plugins()
         } else {
-            words::TAB_MODS
+            words::tab_mods()
         };
         let field = input::field(
             ui,
             "jar",
-            words::JAR_PATH,
+            words::jar_path(),
             &self.content.path,
             false,
             move |t| page(Message::Path(t)),
         )
         .on_submit(page(Message::Add));
         let field = path::with_browse(ui, field, page(Message::Browse));
-        let add = text_button(ui, words::ADD_FILE)
+        let add = text_button(ui, words::add_file())
             .icon(Icon::Plus)
             .on_press(page(Message::Add));
-        let find = text_button(ui, words::FIND)
+        let find = text_button(ui, words::find())
             .icon(Icon::Search)
             .ghost()
             .on_press(Page::Go(Route::Find {
@@ -283,7 +283,7 @@ impl ServerPage {
                     ProjectType::Mod
                 },
             }));
-        let upgrade = text_button(ui, words::UPGRADE)
+        let upgrade = text_button(ui, words::upgrade())
             .icon(Icon::ArrowUp)
             .on_press_maybe((!rows.is_empty()).then_some(page(Message::Upgrade)));
         let folder = path::folder(ui, &server.dir.join(dir), Page::Path);
@@ -292,7 +292,7 @@ impl ServerPage {
             .align_y(Center)
             .wrap();
         let all: Element<_> = if rows.is_empty() {
-            ui.muted(words::NO_CONTENT).into()
+            ui.muted(words::no_content()).into()
         } else {
             list(
                 ui,
@@ -314,13 +314,13 @@ impl ServerPage {
                     ]
                     .width(Fill);
                     let path = one.path.clone();
-                    let toggle = switch(ui, words::ON, one.enabled, move |_| {
+                    let toggle = switch(ui, words::on(), one.enabled, move |_| {
                         page(Message::Toggle(path.clone()))
                     });
                     let remove = icon_button(
                         ui,
                         Icon::Trash,
-                        words::DELETE_FILE_BUTTON,
+                        words::delete_file_button(),
                         true,
                         page(Message::AskRemove(one.path.clone())),
                     );
@@ -349,11 +349,11 @@ pub(super) fn dialog<'a>(env: &'a Env, plan: &'a Plan) -> Dialog<'a, Page> {
     let mut ready = false;
     let mut allow = None;
     match &plan.plan {
-        None => lines.push(ui.muted(words::PLANNING).into()),
+        None => lines.push(ui.muted(words::planning()).into()),
         Some(Err(e)) => lines.push(ui.muted(e.as_str()).color(ui.c.error.text).into()),
         Some(Ok(found)) => {
             if found.is_empty() {
-                lines.push(ui.muted(words::UP_TO_DATE).into());
+                lines.push(ui.muted(words::up_to_date()).into());
             }
             for m in &found.upgrades {
                 let text = format!(
@@ -376,7 +376,7 @@ pub(super) fn dialog<'a>(env: &'a Env, plan: &'a Plan) -> Dialog<'a, Page> {
                 lines.push(ui.small(text).color(ui.c.text_quiet).into());
             }
             if !found.problems.is_empty() && !found.is_empty() {
-                allow = Some(check(ui, words::ANYWAY, plan.allow, |on| {
+                allow = Some(check(ui, words::anyway(), plan.allow, |on| {
                     Page::Content(Message::Allow(on))
                 }));
             }
@@ -386,10 +386,10 @@ pub(super) fn dialog<'a>(env: &'a Env, plan: &'a Plan) -> Dialog<'a, Page> {
     let body = container(dialog::scroll(ui, column(lines).spacing(6)))
         .max_height(env.ui.window.height - 320.0);
     let body = column![body, allow].spacing(12);
-    let apply = text_button(ui, words::APPLY)
+    let apply = text_button(ui, words::apply())
         .primary()
         .on_press_maybe(ready.then_some(Page::Content(Message::Apply)));
-    form(env, words::PLAN_TITLE, body, vec![apply.into()])
+    form(env, words::plan_title(), body, vec![apply.into()])
 }
 
 #[cfg(test)]

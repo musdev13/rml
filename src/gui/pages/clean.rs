@@ -187,7 +187,7 @@ impl Clean {
         Do::Confirm(Confirm {
             title: words::title(&size(plan.total())),
             text: words::text(plan.items.len(), &named.join(", ")),
-            button: words::BUTTON,
+            button: words::button(),
             danger: true,
             word: None,
             yes: Message::Remove,
@@ -259,7 +259,7 @@ impl Page for Clean {
                         n => Err(format!("{text}; {}", words::failures(n))),
                     }
                 };
-                let job = Job::files(words::CLEANING, Changed::Library, work);
+                let job = Job::files(words::cleaning(), Changed::Library, work);
                 return Do::Start(job).into();
             }
             Message::Copy => {
@@ -273,15 +273,15 @@ impl Page for Clean {
 
     fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
         let ui = &env.ui;
-        let copy = text_button(ui, words::COPY_JSON)
+        let copy = text_button(ui, words::copy_json())
             .icon(Icon::Copy)
             .ghost()
             .on_press_maybe(matches!(self.plan, Some(Ok(_))).then_some(Message::Copy));
-        let again = text_button(ui, words::AGAIN)
+        let again = text_button(ui, words::again())
             .icon(Icon::Refresh)
             .on_press(Message::Again);
         Header {
-            subtitle: words::SUBTITLE.into(),
+            subtitle: words::subtitle().into(),
             actions: vec![copy.into(), again.into()],
             ..Header::new(Section::Clean.title())
         }
@@ -293,17 +293,17 @@ impl Page for Clean {
             let title = words::freed(&size(report.bytes), report.removed);
             let failed = (!report.failed.is_empty()).then(|| {
                 let lines = report.failed.iter().map(|f| ui.small(f.as_str()).into());
-                section(ui, words::FAILED_ITEMS, None, None, column(lines))
+                section(ui, words::failed_items(), None, None, column(lines))
             });
             column![card(ui, ui.strong(title).color(ui.c.success.text)), failed].spacing(8)
         });
         let body: Element<'a, Message> = match &self.plan {
             None => feedback::loading_tiles(ui, 1, 5),
             Some(Err(e)) => {
-                let again = text_button(ui, strings::TRY_AGAIN)
+                let again = text_button(ui, strings::try_again())
                     .icon(Icon::Refresh)
                     .on_press(Message::Again);
-                feedback::failed(ui, words::FAILED, e, vec![again.into()])
+                feedback::failed(ui, words::failed(), e, vec![again.into()])
             }
             Some(Ok(plan)) => self.preview(env, plan),
         };
@@ -322,13 +322,13 @@ impl Clean {
     fn preview<'a>(&'a self, env: &'a Env, plan: &'a Plan) -> Element<'a, Message> {
         let ui = &env.ui;
         let busy = env.tasks.active() > 0;
-        let banner =
-            busy.then(|| feedback::banner(ui, Kind::Warning, words::BUSY, words::BUSY_TEXT, None));
+        let banner = busy
+            .then(|| feedback::banner(ui, Kind::Warning, words::busy(), words::busy_text(), None));
         let total = plan.total();
         let summary = column![
-            ui.muted(words::CAN_BE_FREED),
+            ui.muted(words::can_be_freed()),
             ui.heading(size(total), 32.0),
-            ui.small(words::PREVIEW)
+            ui.small(words::preview())
         ]
         .spacing(4);
         let remove = text_button(ui, words::remove(&size(total)))
@@ -394,32 +394,32 @@ impl Clean {
             feedback::empty(
                 ui,
                 block("chest"),
-                words::NOTHING,
-                words::NOTHING_TEXT,
+                words::nothing(),
+                words::nothing_text(),
                 vec![],
             )
         } else {
-            section(ui, words::WOULD, None, None, list(ui, categories))
+            section(ui, words::would(), None, None, list(ui, categories))
         };
         let reason = |title: &'a str, why: &'a str| -> Element<'a, Message> {
             container(column![ui.text(title), ui.small(why)])
                 .padding([6, 8])
                 .into()
         };
-        let kept = words::KEPT_ROWS.map(|(title, why)| reason(title, why));
+        let kept = words::kept_rows().map(|(title, why)| reason(title, why));
         let left = (!plan.refused.is_empty()).then(|| {
             let rows = plan
                 .refused
                 .iter()
                 .map(|(id, why)| reason(words::category(id), why));
-            section(ui, words::LEFT, None, None, list(ui, rows))
+            section(ui, words::left(), None, None, list(ui, rows))
         });
         column![
             banner,
             top,
             versions,
             would,
-            section(ui, words::KEPT, None, None, list(ui, kept)),
+            section(ui, words::kept(), None, None, list(ui, kept)),
             left
         ]
         .spacing(16)

@@ -69,7 +69,7 @@ impl InstancePage {
                 };
                 let text = text.trim().to_string();
                 let name = self.name.clone();
-                let title = format!("{} {}", words::SNAPSHOT, sanitize(&name));
+                let title = format!("{} {}", words::snapshot(), sanitize(&name));
                 return self.job(env, title, move |instances| {
                     let message = Some(text.as_str()).filter(|m| !m.is_empty());
                     let made = instances
@@ -87,7 +87,7 @@ impl InstancePage {
                 let list = self.data.as_ref().and_then(|d| d.snapshots.as_ref().ok());
                 let newest = list.and_then(|(list, _)| list.first()).map(|s| s.id);
                 let Some(id) = id.or(newest) else {
-                    return Effect::toast(Kind::Info, words::NOTHING_SNAPSHOT);
+                    return Effect::toast(Kind::Info, words::nothing_snapshot());
                 };
                 self.open = Some(Open::Snapshots(Dialogs::Rollback { id, plan: None }));
                 let (name, instances) = (self.name.clone(), env.instances());
@@ -100,7 +100,7 @@ impl InstancePage {
                     };
                     let plan = tokio::task::spawn_blocking(read)
                         .await
-                        .unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+                        .unwrap_or_else(|_| Err(strings::internal_error().into()));
                     Page::Snapshots(Message::Planned(id, plan))
                 }))
                 .into();
@@ -114,7 +114,7 @@ impl InstancePage {
             }
             Message::Rollback(id) => {
                 let name = self.name.clone();
-                let title = format!("{} {}", words::ROLL_GO, sanitize(&name));
+                let title = format!("{} {}", words::roll_go(), sanitize(&name));
                 return self.job(env, title, move |instances| {
                     let done = instances
                         .snapshots(&name)
@@ -134,8 +134,10 @@ impl InstancePage {
                 let message = found.and_then(|s| s.message.as_deref());
                 return Do::Confirm(Confirm {
                     title: words::delete_snapshot(id),
-                    text: words::delete_snapshot_text(&clean(message.unwrap_or(words::NO_MESSAGE))),
-                    button: words::DELETE_SNAPSHOT,
+                    text: words::delete_snapshot_text(&clean(
+                        message.unwrap_or(words::no_message()),
+                    )),
+                    button: words::delete_snapshot_word(),
                     danger: true,
                     word: None,
                     yes: Page::Snapshots(Message::Delete(id)),
@@ -144,7 +146,7 @@ impl InstancePage {
             }
             Message::Delete(id) => {
                 let name = self.name.clone();
-                return self.job(env, words::DELETE_SNAPSHOT, move |instances| {
+                return self.job(env, words::delete_snapshot_word(), move |instances| {
                     instances
                         .snapshots(&name)
                         .and_then(|s| s.delete(id, |_| {}))
@@ -154,7 +156,7 @@ impl InstancePage {
             }
             Message::Recover => {
                 let name = self.name.clone();
-                return self.job(env, words::RECOVER, move |instances| {
+                return self.job(env, words::recover(), move |instances| {
                     instances
                         .snapshots(&name)
                         .and_then(|s| s.recover(|_| {}))
@@ -175,19 +177,19 @@ impl InstancePage {
             }
         };
         let place = data.instance.dir.join(".rml").join("snapshots");
-        let take = text_button(ui, words::TAKE_GO)
+        let take = text_button(ui, words::take_go())
             .icon(Icon::Snapshot)
             .primary()
             .on_press(Page::Snapshots(Message::AskTake));
         let unfinished = pending.then(|| {
-            let recover = text_button(ui, words::RECOVER)
+            let recover = text_button(ui, words::recover())
                 .small()
                 .on_press(Page::Snapshots(Message::Recover));
             feedback::banner(
                 ui,
                 Kind::Warning,
-                words::UNFINISHED,
-                words::UNFINISHED_TEXT,
+                words::unfinished(),
+                words::unfinished_text(),
                 Some(recover.into()),
             )
         });
@@ -195,8 +197,8 @@ impl InstancePage {
             let empty = feedback::empty(
                 ui,
                 block("chest"),
-                words::NO_SNAPSHOTS,
-                words::NO_SNAPSHOTS_TEXT,
+                words::no_snapshots(),
+                words::no_snapshots_text(),
                 vec![take.into(), path::folder(ui, &place, Page::Path)],
             );
             return column![unfinished, empty].into();
@@ -204,13 +206,13 @@ impl InstancePage {
         let rows = snapshots.iter().map(|s| {
             let manual = s.kind == SnapshotKind::Manual;
             let (kind, tone) = if manual {
-                (words::MANUAL, Some(ui.c.info))
+                (words::manual(), Some(ui.c.info))
             } else {
-                (words::AUTO, None)
+                (words::auto(), None)
             };
             let message = s.message.as_deref().map(clean);
             let title = row![
-                clamp(ui, message.unwrap_or_else(|| words::NO_MESSAGE.into()), 1)
+                clamp(ui, message.unwrap_or_else(|| words::no_message().into()), 1)
                     .font(ui.fonts.medium)
                     .shrink(),
                 badge(ui, tone, None, kind)
@@ -224,13 +226,13 @@ impl InstancePage {
                 size(s.bytes)
             );
             let id = ui.text(s.id.to_string()).font(ui.fonts.mono);
-            let back = text_button(ui, words::ROLL_BACK)
+            let back = text_button(ui, words::roll_back())
                 .small()
                 .icon(Icon::Undo)
                 .on_press(Page::Snapshots(Message::AskRollback(Some(s.id))));
             let delete: Element<'a, Page> = if manual {
                 let ask = Page::Snapshots(Message::AskDelete(s.id));
-                icon_button(ui, Icon::Trash, words::DELETE_SNAPSHOT, true, ask)
+                icon_button(ui, Icon::Trash, words::delete_snapshot_word(), true, ask)
             } else {
                 iced::widget::space().width(ui.size.control_small).into()
             };
@@ -249,7 +251,7 @@ impl InstancePage {
             unfinished,
             bar(
                 env,
-                ui.muted(words::SNAPSHOTS_TEXT),
+                ui.muted(words::snapshots_text()),
                 vec![take.into(), path::folder(ui, &place, Page::Path)]
             ),
             list(ui, rows)
@@ -263,21 +265,21 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
     let ui = &env.ui;
     match open {
         Dialogs::Take(text) => {
-            let field = input::field(ui, FIELD, words::MESSAGE_EXAMPLE, text, false, |t| {
+            let field = input::field(ui, FIELD, words::message_example(), text, false, |t| {
                 Page::Snapshots(Message::Text(t))
             })
             .on_submit(Page::Snapshots(Message::Take));
             let body = column![
-                ui.muted(words::MESSAGE_HELP),
-                labelled(ui, words::MESSAGE, field, None, None)
+                ui.muted(words::message_help()),
+                labelled(ui, words::message(), field, None, None)
             ]
             .spacing(12);
-            let go = (words::TAKE_GO, false, Page::Snapshots(Message::Take));
-            form(env, words::TAKE_TITLE, body, Some(go))
+            let go = (words::take_go(), false, Page::Snapshots(Message::Take));
+            form(env, words::take_title(), body, Some(go))
         }
         Dialogs::Rollback { id, plan } => {
             let changes: Element<'a, Page> = match plan {
-                None => ui.muted(words::CHECKING).into(),
+                None => ui.muted(words::checking()).into(),
                 Some(Err(e)) => ui.text(e.as_str()).color(ui.c.error.text).into(),
                 Some(Ok(plan)) => {
                     let lines = plan.changes.iter().take(200).map(|change| {
@@ -301,9 +303,9 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
             let ready = matches!(plan, Some(Ok(_)));
             let go = ready.then(|| {
                 let message = Page::Snapshots(Message::Rollback(*id));
-                (words::ROLL_GO, false, message)
+                (words::roll_go(), false, message)
             });
-            let body = column![changes, ui.muted(words::ROLL_NOTE)].spacing(12);
+            let body = column![changes, ui.muted(words::roll_note())].spacing(12);
             form(env, words::roll_title(*id), body, go)
         }
     }

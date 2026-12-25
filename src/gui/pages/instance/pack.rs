@@ -131,9 +131,9 @@ impl InstancePage {
             return Effect::none();
         }
         let word = if open.repair {
-            words::PACK_REPAIR
+            words::pack_repair()
         } else {
-            words::PACK_UPDATE
+            words::pack_update()
         };
         let title = format!("{word} {}", sanitize(&self.name));
         let (planned, instances) = (planned.clone(), env.instances());
@@ -173,12 +173,12 @@ impl InstancePage {
 pub(super) fn dialog<'a>(env: &'a Env, open: &'a Asked) -> Dialog<'a, Page> {
     let ui = &env.ui;
     let title = if open.repair {
-        words::PACK_REPAIR
+        words::pack_repair()
     } else {
-        words::PACK_UPDATE
+        words::pack_update()
     };
     let planned = match &open.plan {
-        None => return form(env, title, ui.muted(words::CHECKING), None),
+        None => return form(env, title, ui.muted(words::checking()), None),
         Some(Err(e)) => {
             let text = ui.text(clean(e)).color(ui.c.error.text);
             return form(env, title, text, None);
@@ -188,9 +188,9 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Asked) -> Dialog<'a, Page> {
     let later = planned.later.as_deref().map(|text| ui.muted(text));
     let Some(plan) = planned.plan.as_ref().filter(|plan| !plan.is_empty()) else {
         let text = if open.repair {
-            words::PACK_WHOLE
+            words::pack_whole()
         } else {
-            words::UP_TO_DATE
+            words::up_to_date()
         };
         return form(env, title, column![ui.text(text), later].spacing(12), None);
     };
@@ -238,7 +238,7 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Asked) -> Dialog<'a, Page> {
         later,
         column(drawn).spacing(6),
         (more > 0).then(|| ui.muted(words::pack_more(more))),
-        ui.muted(words::PACK_NOTE),
+        ui.muted(words::pack_note()),
     ]
     .spacing(12);
     let go = (title, false, Page::Pack(Message::Apply));

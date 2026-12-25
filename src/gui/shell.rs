@@ -85,11 +85,11 @@ fn over<'a>(app: &'a App, window: Element<'a, Message>) -> Element<'a, Message> 
     let ui = &app.env.ui;
     if app.quitting {
         let words = column![
-            ui.muted(strings::QUITTING_TEXT),
+            ui.muted(strings::quitting_text()),
             feedback::progress(ui, None, 8.0)
         ];
         let dialog = Dialog {
-            title: strings::QUITTING.into(),
+            title: strings::quitting().into(),
             body: words.spacing(16).into(),
             buttons: Vec::new(),
             close: Message::Nothing,
@@ -128,7 +128,7 @@ fn bar(app: &App) -> Element<'_, Message> {
         let off = icon(Icon::ArrowLeft, 18.0, ui.c.line_strong);
         container(off).center(ui.size.control_small + 2.0).into()
     } else {
-        icon_button(ui, Icon::ArrowLeft, strings::BACK, true, Message::Back)
+        icon_button(ui, Icon::ArrowLeft, strings::back(), true, Message::Back)
     };
     let left = row![logo, back].spacing(12).align_y(Center).width(Fill);
     let right = row![space().width(Fill), account(app), running(app)]
@@ -147,7 +147,7 @@ fn bar(app: &App) -> Element<'_, Message> {
 fn quick(ui: &Ui) -> Element<'_, Message> {
     let content = row![
         icon(Icon::Search, 16.0, ui.c.text_quiet),
-        container(ui.text(strings::palette::OPEN).color(ui.c.text_quiet)).width(Fill),
+        container(ui.text(strings::palette::open()).color(ui.c.text_quiet)).width(Fill),
         super::widgets::input::key(ui, "Ctrl K")
     ]
     .spacing(10)
@@ -174,7 +174,7 @@ fn quick(ui: &Ui) -> Element<'_, Message> {
 fn account(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
     let current = app.default_account.as_ref();
-    let name = current.map_or_else(|| strings::account::NONE.into(), |a| sanitize(a));
+    let name = current.map_or_else(|| strings::account::none().into(), |a| sanitize(a));
     let button = text_button(ui, name)
         .icon(Icon::User)
         .small()
@@ -206,12 +206,12 @@ fn account(app: &App) -> Element<'_, Message> {
         }
         let go = |section| Message::Go(Route::Section(section));
         items.push(item(
-            strings::account::ACCOUNTS.into(),
+            strings::account::accounts().into(),
             Icon::User,
             go(Section::Accounts),
         ));
         items.push(item(
-            strings::account::SKINS.into(),
+            strings::account::skins().into(),
             Icon::Shirt,
             go(Section::Skins),
         ));
@@ -264,7 +264,7 @@ fn running(app: &App) -> Element<'_, Message> {
             border: rounded(radius),
             ..button::Style::default()
         });
-    let button = tip(ui, button, strings::TASKS, tooltip::Position::Left);
+    let button = tip(ui, button, strings::tasks(), tooltip::Position::Left);
     let tray = app.tray.then(|| tray(app, &games));
     popup(button, tray, Place::End, Message::Tray(false))
         .stays()
@@ -275,13 +275,13 @@ fn tray<'a>(app: &'a App, games: &[&'a super::games::Game]) -> Element<'a, Messa
     let ui = &app.env.ui;
     let ended = app.env.tasks.entries().any(|e| !e.active());
     let clear = ended.then(|| {
-        text_button(ui, strings::TASKS_CLEAR)
+        text_button(ui, strings::tasks_clear())
             .ghost()
             .small()
             .on_press(Message::ClearTasks)
     });
     let head = row![
-        ui.text(strings::TASKS).font(ui.fonts.bold),
+        ui.text(strings::tasks()).font(ui.fonts.bold),
         space().width(Fill),
         clear
     ]
@@ -292,10 +292,10 @@ fn tray<'a>(app: &'a App, games: &[&'a super::games::Game]) -> Element<'a, Messa
     let games = games.iter().map(|game| {
         let since = game.since.unwrap_or(app.env.now);
         let time = app.env.now.saturating_duration_since(since).as_secs();
-        let detail = format!("{} · {}", strings::GAME_RUNNING, strings::clock(time));
+        let detail = format!("{} · {}", strings::game_running(), strings::clock(time));
         let show = Message::Go(Route::Game(game.spec.key.clone()));
         let title = game.spec.title.as_str();
-        let end = link(ui, strings::SHOW_LOG, ui.sm(), ui.c.accent_text, show);
+        let end = link(ui, strings::show_log(), ui.sm(), ui.c.accent_text, show);
         line(
             ui,
             Icon::Gamepad,
@@ -312,8 +312,8 @@ fn tray<'a>(app: &'a App, games: &[&'a super::games::Game]) -> Element<'a, Messa
         lines.push(
             container(
                 column![
-                    ui.strong(strings::TASKS_EMPTY),
-                    ui.small(strings::TASKS_EMPTY_TEXT)
+                    ui.strong(strings::tasks_empty()),
+                    ui.small(strings::tasks_empty_text())
                 ]
                 .spacing(4),
             )
@@ -336,7 +336,7 @@ fn task<'a>(ui: &'a Ui, entry: &'a Entry) -> Element<'a, Message> {
     };
     let button = if entry.can_stop() {
         let stop = Message::StopTask(entry.id);
-        Some(icon_button(ui, Icon::Close, strings::STOP, true, stop))
+        Some(icon_button(ui, Icon::Close, strings::stop(), true, stop))
     } else if entry.active() {
         None
     } else {
@@ -344,14 +344,14 @@ fn task<'a>(ui: &'a Ui, entry: &'a Entry) -> Element<'a, Message> {
         Some(icon_button(
             ui,
             Icon::Close,
-            strings::DISMISS,
+            strings::dismiss(),
             true,
             dismiss,
         ))
     };
     let share = (entry.state == State::Running).then(|| entry.share());
     let detail = match &entry.state {
-        State::Failed(e) => format!("{}. {e}", strings::TASK_FAILED),
+        State::Failed(e) => format!("{}. {e}", strings::task_failed_word()),
         _ => entry.detail(),
     };
     line(ui, shape, &entry.title, detail, ink, share, button)

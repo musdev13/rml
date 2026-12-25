@@ -92,7 +92,7 @@ impl Loader {
 
     fn word(self) -> &'static str {
         match self {
-            Self::All => strings::ALL,
+            Self::All => strings::all(),
             _ => strings::loader_name(self.id()),
         }
     }
@@ -114,10 +114,10 @@ impl Sort {
 impl std::fmt::Display for Sort {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Recent => strings::SORT_RECENT,
-            Self::Name => strings::SORT_NAME,
-            Self::Time => strings::SORT_TIME,
-            Self::Version => strings::SORT_VERSION,
+            Self::Recent => strings::sort_recent(),
+            Self::Name => strings::sort_name(),
+            Self::Time => strings::sort_time(),
+            Self::Version => strings::sort_version(),
         })
     }
 }
@@ -160,7 +160,7 @@ fn load(env: &Env, asked: u64) -> Task<Message> {
         let read = move || library::rows(&instances()?, Vec::new(), only_instances);
         let rows = tokio::task::spawn_blocking(read)
             .await
-            .unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+            .unwrap_or_else(|_| Err(strings::internal_error().into()));
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
         let now = now.map_or(0, |d| d.as_secs());
         let rows = rows.map(|rows| rows.into_iter().map(Arc::new).collect());
@@ -219,7 +219,7 @@ impl Library {
 
     fn played(&self, row: &LibraryRow) -> String {
         row.last_played
-            .map_or_else(|| strings::NEVER.into(), |at| strings::ago(self.now, at))
+            .map_or_else(|| strings::never().into(), |at| strings::ago(self.now, at))
     }
 
     fn add_folder(&mut self, env: &Env) -> Effect<Message> {
@@ -228,11 +228,11 @@ impl Library {
         let path = musutils::fs::expand(text);
         let known = |row: &Row| row.target.kind == TargetKind::Directory && row.target.dir == path;
         self.folder_error = if text.is_empty() {
-            Some(strings::FOLDER_NONE)
+            Some(strings::folder_none())
         } else if !super::is_full(text) {
-            Some(strings::FOLDER_RELATIVE)
+            Some(strings::folder_relative())
         } else if self.rows.iter().any(known) {
-            Some(strings::FOLDER_KNOWN)
+            Some(strings::folder_known())
         } else {
             None
         };
@@ -310,13 +310,13 @@ impl Page for Library {
             Message::Open(path) => return Do::Open(path).into(),
             Message::AskDelete(row) => {
                 if env.games.is_active(&key(&row)) {
-                    return Effect::toast(Kind::Warning, strings::DELETE_RUNNING);
+                    return Effect::toast(Kind::Warning, strings::delete_running());
                 }
                 let name = sanitize(&row.target.name);
                 return Do::Confirm(Confirm {
                     title: strings::delete_what(&name),
-                    text: strings::DELETE_TEXT.into(),
-                    button: strings::DELETE_INSTANCE,
+                    text: strings::delete_text().into(),
+                    button: strings::delete_instance(),
                     danger: true,
                     word: Some(name),
                     yes: Message::Delete(row),
@@ -338,8 +338,8 @@ impl Page for Library {
             Message::AskForget(row) => {
                 return Do::Confirm(Confirm {
                     title: strings::forget_what(&folder_name(&row)),
-                    text: strings::FORGET_TEXT.into(),
-                    button: strings::REMOVE,
+                    text: strings::forget_text().into(),
+                    button: strings::remove(),
                     danger: false,
                     word: None,
                     yes: Message::Forget(row),
@@ -355,7 +355,7 @@ impl Page for Library {
                 self.folder = Some(String::new());
                 self.folder_error = None;
                 self.folder = None;
-                return pick::ask(env, Ask::folder(strings::FOLDER_TITLE), Message::Picked);
+                return pick::ask(env, Ask::folder(strings::folder_title()), Message::Picked);
             }
             Message::Picked(Ok(Some(path))) => {
                 self.folder = Some(path.display().to_string());
@@ -367,7 +367,7 @@ impl Page for Library {
                 self.folder = Some(String::new());
                 let focus = iced::widget::operation::focus(Id::new(FOLDER));
                 return Effect::from(Do::Run(focus))
-                    .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
+                    .and_all(Effect::toast(Kind::Warning, paths::no_picker()));
             }
             Message::Folder(text) => {
                 self.folder = Some(text);
@@ -393,16 +393,16 @@ impl Page for Library {
         let ui = &env.ui;
         Header {
             actions: vec![
-                text_button(ui, strings::ADD_FOLDER)
+                text_button(ui, strings::add_folder())
                     .icon(Icon::Folder)
                     .ghost()
                     .on_press(Message::AskFolder)
                     .into(),
-                text_button(ui, strings::IMPORT)
+                text_button(ui, strings::import())
                     .icon(Icon::Import)
                     .on_press(Message::Go(Route::InstanceImport))
                     .into(),
-                text_button(ui, strings::NEW_INSTANCE)
+                text_button(ui, strings::new_instance())
                     .icon(Icon::Plus)
                     .primary()
                     .on_press(Message::Go(Route::InstanceNew))
@@ -417,15 +417,15 @@ impl Page for Library {
         let ui = &env.ui;
         if let Some(error) = &self.error {
             let buttons = vec![
-                text_button(ui, strings::TRY_AGAIN)
+                text_button(ui, strings::try_again())
                     .icon(Icon::Refresh)
                     .on_press(Message::Reload)
                     .into(),
-                text_button(ui, strings::OPEN_SETTINGS)
+                text_button(ui, strings::open_settings())
                     .on_press(Message::Go(Route::Section(Section::Settings)))
                     .into(),
             ];
-            return feedback::failed(ui, strings::LIBRARY_FAILED, error, buttons);
+            return feedback::failed(ui, strings::library_failed(), error, buttons);
         }
         if !self.loaded {
             return feedback::loading_tiles(ui, columns(ui, TILE), 6);
@@ -437,17 +437,17 @@ impl Page for Library {
         let folders = self.shown(TargetKind::Directory);
         let versions = self.shown(TargetKind::Version);
         if instances.is_empty() && folders.is_empty() && versions.is_empty() {
-            let clear = text_button(ui, strings::CLEAR_FILTER)
+            let clear = text_button(ui, strings::clear_filter())
                 .small()
                 .on_press(Message::ClearFilter);
-            return row![ui.muted(strings::NOTHING_MATCHES), clear]
+            return row![ui.muted(strings::nothing_matches()), clear]
                 .spacing(8)
                 .align_y(Center)
                 .into();
         }
         let count = instances.len();
         let content = if instances.is_empty() {
-            ui.muted(strings::NO_INSTANCE_MATCHES).into()
+            ui.muted(strings::no_instance_matches()).into()
         } else if env.prefs.library_view == LibraryView::Grid {
             let all = instances.into_iter().map(|row| self.tile(env, row));
             tiles(ui, columns(ui, TILE), all)
@@ -455,25 +455,25 @@ impl Page for Library {
             self.table(env, instances)
         };
         column![
-            section(ui, strings::INSTANCES, Some(count), None, content),
+            section(ui, strings::instances(), Some(count), None, content),
             (!folders.is_empty()).then(|| {
                 let rows = folders.into_iter().map(|row| self.folder(env, row));
-                section(ui, strings::FOLDERS, None, None, list(ui, rows))
+                section(ui, strings::folders(), None, None, list(ui, rows))
             }),
             (!versions.is_empty()).then(|| {
                 let rows = versions.into_iter().map(|row| self.version(env, row));
-                let content = column![ui.muted(strings::INSTALLED_TEXT), list(ui, rows)];
+                let content = column![ui.muted(strings::installed_text()), list(ui, rows)];
                 let versions = Message::Go(Route::Section(Section::Versions));
                 let manage = link(
                     ui,
-                    strings::MANAGE_VERSIONS,
+                    strings::manage_versions(),
                     ui.md(),
                     ui.c.accent_text,
                     versions,
                 );
                 section(
                     ui,
-                    strings::INSTALLED,
+                    strings::installed(),
                     None,
                     Some(manage),
                     content.spacing(8),
@@ -491,18 +491,18 @@ impl Page for Library {
             let field = input::field(
                 ui,
                 FOLDER,
-                strings::FOLDER_EXAMPLE,
+                strings::folder_example(),
                 path,
                 wrong.is_some(),
                 Message::Folder,
             );
             return Some(dialog::form(
                 ui,
-                strings::FOLDER_TITLE,
-                (strings::FOLDER, field.font(ui.fonts.mono)),
-                strings::FOLDER_HELP,
+                strings::folder_title(),
+                (strings::folder(), field.font(ui.fonts.mono)),
+                strings::folder_help(),
                 wrong,
-                (strings::ADD_FOLDER, Message::AddFolder),
+                (strings::add_folder(), Message::AddFolder),
                 Message::CloseFolder,
             ));
         }
@@ -520,7 +520,7 @@ const TILE: f32 = 288.0;
 /// The version and what is on top of it.
 fn about(row: &LibraryRow) -> String {
     let version = row.target.version.as_deref().map(sanitize);
-    let mut text = version.unwrap_or_else(|| strings::NOTHING.into());
+    let mut text = version.unwrap_or_else(|| strings::nothing().into());
     text.push_str(" · ");
     text.push_str(strings::loader_name(row.target.loader));
     text
@@ -544,16 +544,16 @@ fn icon_of<'a>(env: &'a Env, row: &LibraryRow) -> &'a Picture {
 fn empty(env: &Env) -> Element<'_, Message> {
     let ui = &env.ui;
     let buttons = vec![
-        text_button(ui, strings::NEW_INSTANCE)
+        text_button(ui, strings::new_instance())
             .icon(Icon::Plus)
             .primary()
             .on_press(Message::Go(Route::InstanceNew))
             .into(),
-        text_button(ui, strings::IMPORT)
+        text_button(ui, strings::import())
             .icon(Icon::Import)
             .on_press(Message::Go(Route::InstanceImport))
             .into(),
-        text_button(ui, strings::FIND_PACKS)
+        text_button(ui, strings::find_packs())
             .icon(Icon::Compass)
             .on_press(Message::Go(Route::Find {
                 into: None,
@@ -561,7 +561,7 @@ fn empty(env: &Env) -> Element<'_, Message> {
             }))
             .into(),
     ];
-    let (title, text) = (strings::LIBRARY_EMPTY, strings::LIBRARY_EMPTY_TEXT);
+    let (title, text) = (strings::library_empty(), strings::library_empty_text());
     feedback::empty(ui, block("chest"), title, text, buttons)
 }
 
@@ -571,7 +571,7 @@ impl Library {
         let find = input::search(
             ui,
             FIND,
-            strings::LIBRARY_FIND,
+            strings::library_find(),
             &self.find,
             288.0,
             Message::Find,
@@ -580,11 +580,17 @@ impl Library {
         let loaders = segments(ui, loaders, self.loader, Message::Loader);
         let sort = select(ui, Sort::ALL.to_vec(), Some(self.sort), Message::Sort);
         let views = [
-            (LibraryView::Grid, Segment::Icon(Icon::Grid, strings::GRID)),
-            (LibraryView::List, Segment::Icon(Icon::List, strings::LIST)),
+            (
+                LibraryView::Grid,
+                Segment::Icon(Icon::Grid, strings::grid()),
+            ),
+            (
+                LibraryView::List,
+                Segment::Icon(Icon::List, strings::list()),
+            ),
         ];
         let views = segments(ui, views, env.prefs.library_view, Message::View);
-        let reload = icon_button(ui, Icon::Refresh, strings::RELOAD, false, Message::Reload);
+        let reload = icon_button(ui, Icon::Refresh, strings::reload(), false, Message::Reload);
         let left = row![find, loaders].spacing(12).align_y(Center);
         let right = row![sort, views, reload].spacing(12).align_y(Center);
         if ui.page_width() < 25.0 * ui.size.control {
@@ -598,10 +604,10 @@ impl Library {
 
     fn play<'a>(&self, env: &'a Env, row: &'a Row) -> Element<'a, Message> {
         if env.games.is_active(&key(row)) {
-            play_button(&env.ui, true, strings::STOP, Message::Stop(row.clone()))
+            play_button(&env.ui, true, strings::stop(), Message::Stop(row.clone()))
         } else {
             let play = Message::Play(row.clone(), false);
-            play_button(&env.ui, false, strings::PLAY, play)
+            play_button(&env.ui, false, strings::play(), play)
         }
     }
 
@@ -626,7 +632,7 @@ impl Library {
     /// The button with the menu of `row`.
     fn more<'a>(&self, env: &'a Env, row: &'a Row) -> Element<'a, Message> {
         let open = Message::Menu(row.clone(), Place::End);
-        let button = icon_button(&env.ui, Icon::More, strings::MORE, true, open);
+        let button = icon_button(&env.ui, Icon::More, strings::more(), true, open);
         let menu = self.menu_at(env, row, false);
         popup(button, menu, Place::End, Message::CloseMenu).into()
     }
@@ -653,21 +659,26 @@ impl Library {
         let (body, actions) = if row.broken {
             let body = column![
                 name,
-                badge(ui, Some(ui.c.error), Some(Icon::Error), strings::UNREADABLE),
+                badge(
+                    ui,
+                    Some(ui.c.error),
+                    Some(Icon::Error),
+                    strings::unreadable()
+                ),
                 line(problem(row).to_string())
             ];
             let open = Message::Open(row.target.dir.clone());
-            let folder = icon_button(ui, Icon::Folder, strings::OPEN_FOLDER, true, open);
+            let folder = icon_button(ui, Icon::Folder, strings::open_folder(), true, open);
             let copy = Message::Path(Act::Copy(row.target.dir.clone()));
-            let copy = icon_button(ui, Icon::Copy, paths::COPY, true, copy);
+            let copy = icon_button(ui, Icon::Copy, paths::copy(), true, copy);
             (body, column![folder, copy])
         } else {
             let mut about = about(row);
             if !row.pack.is_empty() {
-                about.push_str(strings::IS_PACK);
+                about.push_str(strings::is_pack());
             }
             let last = if env.games.is_active(&key(row)) {
-                line(strings::GAME_RUNNING.into()).color(ui.c.success.text)
+                line(strings::game_running().into()).color(ui.c.success.text)
             } else if row.seconds == 0 {
                 line(self.played(row))
             } else {
@@ -721,18 +732,18 @@ impl Library {
                 .into()
         };
         let head = line([
-            head(strings::COLUMN_NAME),
-            head(strings::COLUMN_VERSION),
-            head(strings::COLUMN_LOADER),
-            head(strings::COLUMN_PLAYED),
-            head(strings::COLUMN_TIME),
+            head(strings::column_name()),
+            head(strings::column_version()),
+            head(strings::column_loader()),
+            head(strings::column_played()),
+            head(strings::column_time()),
             space().into(),
         ]);
         let head = container(head).padding([8, 12]).into();
         let rows = rows.into_iter().map(|row| {
             let broken = row.broken.then(|| {
                 let mark = Some(ui.c.error);
-                badge(ui, mark, Some(Icon::Error), strings::UNREADABLE)
+                badge(ui, mark, Some(Icon::Error), strings::unreadable())
             });
             let name = clamp(ui, sanitize(&row.target.name), 1).font(ui.fonts.medium);
             let name = row![
@@ -742,11 +753,11 @@ impl Library {
             .spacing(12)
             .align_y(Center);
             let text = |text: String| clamp(ui, text, 1).into();
-            let nothing = || strings::NOTHING.to_string();
+            let nothing = || strings::nothing().to_string();
             let version = row.target.version.as_deref().map(sanitize);
             let actions = if row.broken {
                 let open = Message::Open(row.target.dir.clone());
-                icon_button(ui, Icon::Folder, strings::OPEN_FOLDER, true, open)
+                icon_button(ui, Icon::Folder, strings::open_folder(), true, open)
             } else {
                 row![self.play(env, row), self.more(env, row)]
                     .spacing(4)
@@ -781,9 +792,9 @@ impl Library {
         let usual = row.target.dir == library::usual();
         let mark = if row.broken {
             let tone = Some(ui.c.warning);
-            Some(badge(ui, tone, None, strings::FOLDER_MISSING))
+            Some(badge(ui, tone, None, strings::folder_missing()))
         } else {
-            usual.then(|| badge(ui, None, None, strings::FOUND))
+            usual.then(|| badge(ui, None, None, strings::found()))
         };
         let title = row![
             clamp(ui, folder_name(row), 1)
@@ -798,16 +809,16 @@ impl Library {
             .font(ui.fonts.mono)
             .color(ui.c.text_muted);
         let launch = Route::Launch(row.target.dir.display().to_string());
-        let play = text_button(ui, strings::PLAY_WITH)
+        let play = text_button(ui, strings::play_with())
             .small()
             .on_press_maybe((!row.broken).then_some(Message::Go(launch)));
         let details = Message::Details(row.clone());
-        let details = icon_button(ui, Icon::Info, strings::DETAILS, true, details);
+        let details = icon_button(ui, Icon::Info, strings::details(), true, details);
         let place = Act::Open(row.target.dir.clone());
         let place = path::small(ui, place, Message::Path);
         let remove = (!usual).then(|| {
             let ask = Message::AskForget(row.clone());
-            icon_button(ui, Icon::Close, strings::FORGET_FOLDER, true, ask)
+            icon_button(ui, Icon::Close, strings::forget_folder(), true, ask)
         });
         let mark = icon(Icon::Folder, 18.0, ui.c.text_muted).into();
         let actions = row![play, details, place, remove]
@@ -857,17 +868,17 @@ fn instance(row: &LibraryRow, tab: InstanceTab) -> Route {
 fn instance_menu<'a>(env: &Env, row: &Row) -> Vec<Item<'a, Message>> {
     let open = Item::Do(
         Icon::Folder,
-        strings::OPEN_FOLDER,
+        strings::open_folder(),
         Message::Open(row.target.dir.clone()),
     );
     let copy = Item::Do(
         Icon::Copy,
-        paths::COPY,
+        paths::copy(),
         Message::Path(Act::Copy(row.target.dir.clone())),
     );
     let delete = Item::Danger(
         Icon::Trash,
-        strings::DELETE,
+        strings::delete(),
         Message::AskDelete(row.clone()),
     );
     if row.broken {
@@ -878,34 +889,42 @@ fn instance_menu<'a>(env: &Env, row: &Row) -> Vec<Item<'a, Message>> {
     let mut items = if env.games.is_active(&key) {
         vec![Item::Do(
             Icon::Stop,
-            strings::STOP,
+            strings::stop(),
             Message::Stop(row.clone()),
         )]
     } else {
         vec![
-            Item::Do(Icon::Play, strings::PLAY, Message::Play(row.clone(), false)),
+            Item::Do(
+                Icon::Play,
+                strings::play(),
+                Message::Play(row.clone(), false),
+            ),
             Item::Do(
                 Icon::Offline,
-                strings::PLAY_OFFLINE,
+                strings::play_offline(),
                 Message::Play(row.clone(), true),
             ),
             Item::Do(
                 Icon::Sliders,
-                strings::PLAY_OPTIONS,
+                strings::play_options(),
                 Message::Go(Route::Launch(row.target.name.clone())),
             ),
         ]
     };
     if env.games.get(&key).is_some() {
         let log = Message::Go(Route::Game(key));
-        items.push(Item::Do(Icon::Log, strings::SHOW_LOG, log));
+        items.push(Item::Do(Icon::Log, strings::show_log(), log));
     }
     items.extend([
         Item::Line,
-        Item::Do(Icon::Info, strings::DETAILS, Message::Details(row.clone())),
-        go(Icon::Mod, strings::CONTENTS, InstanceTab::Mods),
-        go(Icon::Edit, strings::EDIT_SETTINGS, InstanceTab::Settings),
-        go(Icon::Snapshot, strings::SNAPSHOTS, InstanceTab::Snapshots),
+        Item::Do(
+            Icon::Info,
+            strings::details(),
+            Message::Details(row.clone()),
+        ),
+        go(Icon::Mod, strings::contents(), InstanceTab::Mods),
+        go(Icon::Edit, strings::edit_settings(), InstanceTab::Settings),
+        go(Icon::Snapshot, strings::snapshots(), InstanceTab::Snapshots),
         open,
         copy,
         Item::Line,
@@ -918,9 +937,17 @@ fn version_menu<'a>(row: &Row) -> Vec<Item<'a, Message>> {
     // Told from an instance of the same name, which cannot hold a colon
     let launch = Route::Launch(format!("version:{}", row.target.name));
     vec![
-        Item::Do(Icon::Play, strings::PLAY, Message::Play(row.clone(), false)),
-        Item::Do(Icon::Sliders, strings::PLAY_OPTIONS, Message::Go(launch)),
-        Item::Do(Icon::Info, strings::DETAILS, Message::Details(row.clone())),
+        Item::Do(
+            Icon::Play,
+            strings::play(),
+            Message::Play(row.clone(), false),
+        ),
+        Item::Do(Icon::Sliders, strings::play_options(), Message::Go(launch)),
+        Item::Do(
+            Icon::Info,
+            strings::details(),
+            Message::Details(row.clone()),
+        ),
     ]
 }
 
@@ -933,19 +960,19 @@ fn details<'a>(env: &'a Env, row: &'a Row) -> Dialog<'a, Message> {
     let (title, buttons) = match row.target.kind {
         TargetKind::Directory => {
             let launch = Route::Launch(row.target.dir.display().to_string());
-            let play = text_button(ui, strings::PLAY_WITH)
+            let play = text_button(ui, strings::play_with())
                 .primary()
                 .on_press_maybe((!row.broken).then_some(Message::Go(launch)));
             (folder_name(row), vec![play.into()])
         }
         kind => {
-            let play = text_button(ui, strings::PLAY)
+            let play = text_button(ui, strings::play())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Message::Play(row.clone(), false));
             let mut buttons = vec![play.into()];
             if kind == TargetKind::Instance {
-                let open = text_button(ui, strings::OPEN_INSTANCE)
+                let open = text_button(ui, strings::open_instance())
                     .on_press(Message::Go(instance(row, InstanceTab::Overview)));
                 buttons.insert(0, open.into());
             }

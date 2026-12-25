@@ -67,7 +67,7 @@ pub enum Loader {
 impl std::fmt::Display for Loader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Vanilla => words::VANILLA,
+            Self::Vanilla => words::vanilla(),
             Self::Fabric => "Fabric",
             Self::Quilt => "Quilt",
             Self::NeoForge => "NeoForge",
@@ -166,12 +166,12 @@ fn check_computer(root: &Path) -> Outcome<Vec<String>> {
         });
     Ok(vec![
         if writable {
-            words::WRITABLE
+            words::writable()
         } else {
-            words::NOT_WRITABLE
+            words::not_writable()
         }
         .to_string(),
-        java.map_or_else(|| words::NO_JAVA.to_string(), |java| words::java(&java)),
+        java.map_or_else(|| words::no_java().to_string(), |java| words::java(&java)),
     ])
 }
 
@@ -258,7 +258,7 @@ impl Welcome {
             create(&plan, &auth, &instances)?;
             Ok(String::new())
         };
-        let job = Job::files(words::SETTING_UP, Changed::Library, work);
+        let job = Job::files(words::setting_up(), Changed::Library, work);
         let next = if self.microsoft {
             Route::AddAccount
         } else {
@@ -322,7 +322,7 @@ impl Page for Welcome {
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
         match message {
             Message::BrowseRoot => {
-                let ask = Ask::folder(words::ROOT).from(&self.root);
+                let ask = Ask::folder(words::root()).from(&self.root);
                 return pick::ask(env, ask, Message::PickedRoot);
             }
             Message::PickedRoot(picked) => {
@@ -366,7 +366,7 @@ impl Page for Welcome {
                 self.step = Step::ALL[at.saturating_sub(1)];
             }
             Message::CopyCompletions => {
-                let line = words::COMPLETIONS.to_string();
+                let line = words::completions().to_string();
                 return Do::Run(iced::clipboard::write(line)).into();
             }
             Message::Next => return self.advance(env, true),
@@ -393,19 +393,19 @@ impl Page for Welcome {
     }
 
     fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
-        let skip = text_button(&env.ui, words::SKIP_ALL)
+        let skip = text_button(&env.ui, words::skip_all())
             .ghost()
             .on_press(Message::SkipAll);
         Header {
-            subtitle: words::ABOUT.into(),
+            subtitle: words::about().into(),
             actions: vec![skip.into()],
-            ..Header::new(words::TITLE)
+            ..Header::new(words::title())
         }
     }
 
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
-        let steps = Step::ALL.iter().zip(words::STEPS).enumerate();
+        let steps = Step::ALL.iter().zip(words::steps()).enumerate();
         let steps = steps.map(|(n, (step, name))| {
             let text = ui.text(format!("{}  {name}", n + 1));
             if *step == self.step {
@@ -420,19 +420,22 @@ impl Page for Welcome {
             Step::Instance => self.version.is_some() && !self.name.trim().is_empty(),
             _ => true,
         };
-        let back = (self.step != Step::Folders)
-            .then(|| text_button(ui, words::BACK).ghost().on_press(Message::Back));
+        let back = (self.step != Step::Folders).then(|| {
+            text_button(ui, words::back())
+                .ghost()
+                .on_press(Message::Back)
+        });
         let skip = text_button(
             ui,
             if last {
-                words::SKIP_FINISH
+                words::skip_finish()
             } else {
-                words::SKIP
+                words::skip()
             },
         )
         .ghost()
         .on_press(Message::Skip);
-        let next = text_button(ui, if last { words::FINISH } else { words::NEXT })
+        let next = text_button(ui, if last { words::finish() } else { words::next() })
             .primary()
             .on_press_maybe(ready.then_some(Message::Next));
         let foot = row![back, space().width(Fill), skip, next]
@@ -458,7 +461,7 @@ impl Welcome {
         };
         match self.step {
             Step::Folders => {
-                let wrong = full(&self.root).is_none().then_some(words::ROOT_WRONG);
+                let wrong = full(&self.root).is_none().then_some(words::root_wrong());
                 let input = field(
                     ui,
                     "welcome-root",
@@ -475,21 +478,21 @@ impl Welcome {
                 });
                 let checked = self.checked.iter().map(|l| ui.small(l.as_str()).into());
                 column![
-                    head(words::FOLDERS, words::FOLDERS_ABOUT),
+                    head(words::folders(), words::folders_about()),
                     labelled(
                         ui,
-                        words::ROOT,
+                        words::root(),
                         path::with_browse(ui, input, Message::BrowseRoot),
-                        Some(words::ROOT_HELP),
+                        Some(words::root_help()),
                         wrong
                     ),
                     column(folders),
-                    text_button(ui, words::CHECK)
+                    text_button(ui, words::check())
                         .small()
                         .on_press(Message::Check),
                     column(checked),
-                    ui.small(words::COMPLETIONS_ABOUT),
-                    command(ui, words::COMPLETIONS.into(), Message::CopyCompletions)
+                    ui.small(words::completions_about()),
+                    command(ui, words::completions().into(), Message::CopyCompletions)
                 ]
             }
             Step::Account => {
@@ -502,9 +505,9 @@ impl Welcome {
                     Message::Offline,
                 );
                 column![
-                    head(words::ACCOUNT, words::ACCOUNT_ABOUT),
-                    check(ui, words::MICROSOFT, self.microsoft, Message::Microsoft),
-                    labelled(ui, words::NAME, input, Some(words::NAME_HELP), None)
+                    head(words::account(), words::account_about()),
+                    check(ui, words::microsoft(), self.microsoft, Message::Microsoft),
+                    labelled(ui, words::name(), input, Some(words::name_help()), None)
                 ]
             }
             Step::Look => {
@@ -518,25 +521,25 @@ impl Welcome {
                     }
                 });
                 let modes = [
-                    (Mode::Dark, Segment::Word(words::DARK)),
-                    (Mode::Light, Segment::Word(words::LIGHT)),
-                    (Mode::System, Segment::Word(words::SYSTEM)),
+                    (Mode::Dark, Segment::Word(words::dark())),
+                    (Mode::Light, Segment::Word(words::light())),
+                    (Mode::System, Segment::Word(words::system())),
                 ];
                 column![
-                    head(words::LOOK, words::LOOK_ABOUT),
+                    head(words::look(), words::look_about()),
                     row(themes).spacing(8).wrap(),
                     segments(ui, modes, env.prefs.mode, Message::Mode)
                 ]
             }
             Step::Instance => {
-                let content = column![head(words::INSTANCE, words::INSTANCE_ABOUT)];
+                let content = column![head(words::instance(), words::instance_about())];
                 match &self.versions {
-                    None => content.push(ui.muted(words::LOADING)),
+                    None => content.push(ui.muted(words::loading())),
                     Some(Err(e)) => content
-                        .push(ui.text(words::NO_VERSIONS))
+                        .push(ui.text(words::no_versions()))
                         .push(ui.small(e.as_str()).color(ui.c.error.text))
                         .push(
-                            text_button(ui, strings::TRY_AGAIN)
+                            text_button(ui, strings::try_again())
                                 .small()
                                 .on_press(Message::Fetch),
                         ),
@@ -553,11 +556,11 @@ impl Welcome {
                         ];
                         let loaders = select(ui, loaders, Some(self.loader), Message::Loader);
                         content
-                            .push(labelled(ui, words::INSTANCE_NAME, name, None, None))
+                            .push(labelled(ui, words::instance_name(), name, None, None))
                             .push(
                                 row![
-                                    labelled(ui, words::VERSION, versions, None, None),
-                                    labelled(ui, words::LOADER, loaders, None, None)
+                                    labelled(ui, words::version(), versions, None, None),
+                                    labelled(ui, words::loader(), loaders, None, None)
                                 ]
                                 .spacing(12),
                             )

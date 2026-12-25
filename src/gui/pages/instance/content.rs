@@ -164,8 +164,8 @@ async fn look_up(path: PathBuf) -> Outcome<Vec<(&'static str, String)>> {
         return Ok(Vec::new());
     };
     let fields = [
-        (words::NAME, found.name),
-        (words::VERSION, found.version),
+        (words::name(), found.name),
+        (words::version(), found.version),
         ("Description", found.description),
         ("Authors", found.authors.map(|a| a.join(", "))),
         ("License", found.license),
@@ -203,9 +203,9 @@ impl InstancePage {
             Message::Toggle(kind, row) => {
                 let name = sanitize(&row.file);
                 let title = if row.enabled {
-                    format!("{} {name}", words::DISABLE)
+                    format!("{} {name}", words::disable())
                 } else {
-                    format!("{} {name}", words::ENABLE)
+                    format!("{} {name}", words::enable())
                 };
                 return self.job(env, title, move |_| content::toggle(kind, &row.path));
             }
@@ -219,7 +219,11 @@ impl InstancePage {
                 if paths.is_empty() {
                     return Effect::none();
                 }
-                let title = if on { words::ENABLE } else { words::DISABLE };
+                let title = if on {
+                    words::enable()
+                } else {
+                    words::disable()
+                };
                 return self.job(env, title, move |_| {
                     for path in &paths {
                         content::toggle(kind, path)?;
@@ -239,15 +243,15 @@ impl InstancePage {
                     _ => words::remove_many(chosen.len()),
                 };
                 let text = if kind == ContentKind::Mods {
-                    words::REMOVE_MOD_TEXT
+                    words::remove_mod_text()
                 } else {
-                    words::REMOVE_FILE_TEXT
+                    words::remove_file_text()
                 };
                 let paths = chosen.iter().map(|row| row.path.clone()).collect();
                 return Do::Confirm(Confirm {
                     title,
                     text: text.into(),
-                    button: words::REMOVE,
+                    button: words::remove(),
                     danger: true,
                     word: None,
                     yes: Page::Content(Message::Remove(kind, paths)),
@@ -255,7 +259,7 @@ impl InstancePage {
                 .into();
             }
             Message::Remove(kind, paths) => {
-                return self.job(env, words::REMOVE, move |_| {
+                return self.job(env, words::remove(), move |_| {
                     let mut done = String::new();
                     for path in &paths {
                         done = remove(kind, path)?;
@@ -298,9 +302,9 @@ impl InstancePage {
                 }));
                 let ask = match kind {
                     ContentKind::Mods => {
-                        Ask::file(words::ADD_FILE_TITLE).filter((paths::JARS, &["jar"]))
+                        Ask::file(words::add_file_title()).filter((paths::jars(), &["jar"]))
                     }
-                    _ => Ask::file(words::ADD_FILE_TITLE).filter((paths::ZIPS, &["zip"])),
+                    _ => Ask::file(words::add_file_title()).filter((paths::zips(), &["zip"])),
                 };
                 self.open = None;
                 return pick::ask(env, ask, move |picked| {
@@ -324,7 +328,7 @@ impl InstancePage {
                     Err(NoPicker) => {
                         typed(String::new());
                         return Self::focus(PATH)
-                            .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
+                            .and_all(Effect::toast(Kind::Warning, paths::no_picker()));
                     }
                 }
             }
@@ -372,13 +376,13 @@ impl InstancePage {
             }
             Message::Apply => return self.apply(env),
             Message::Lock => {
-                return self.job(env, words::LOCK_FILE, {
+                return self.job(env, words::lock_file(), {
                     let name = self.name.clone();
                     move |instances| {
                         let dir = rm::mods_dir(&instances.get(&name).map_err(error)?.dir);
                         let lock = rm::create_lock(&dir).map_err(error)?;
                         rm::save_lock(&lock_file(&dir), &lock).map_err(error)?;
-                        Ok(words::LOCK_WRITTEN.into())
+                        Ok(words::lock_written().into())
                     }
                 });
             }
@@ -392,7 +396,7 @@ impl InstancePage {
                         let lock = rm::load_lock(&lock_file(&dir)).map_err(error)?;
                         let found = rm::verify_lock(&dir, &lock).map_err(error)?;
                         Ok(if found.is_clean() {
-                            words::LOCK_CLEAN.into()
+                            words::lock_clean().into()
                         } else {
                             words::lock_report(
                                 found.missing.len(),
@@ -403,7 +407,7 @@ impl InstancePage {
                     };
                     let found = tokio::task::spawn_blocking(read)
                         .await
-                        .unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+                        .unwrap_or_else(|_| Err(strings::internal_error().into()));
                     Page::Content(Message::Verified(found))
                 }))
                 .into();
@@ -435,9 +439,9 @@ impl InstancePage {
         let text = path.trim();
         let source = musutils::fs::expand(text);
         *wrong = if text.is_empty() {
-            Some(words::PATH_NONE)
+            Some(words::path_none())
         } else if !super::super::is_full(text) {
-            Some(words::PATH_RELATIVE)
+            Some(words::path_relative())
         } else {
             None
         };
@@ -447,7 +451,7 @@ impl InstancePage {
         let name = self.name.clone();
         let title = format!(
             "{} {}",
-            words::ADD_FILE,
+            words::add_file(),
             clean(&crate::shared::file_name(&source))
         );
         self.job(env, title, move |instances| {
@@ -503,7 +507,7 @@ impl InstancePage {
             return Effect::none();
         }
         let instances = env.instances();
-        let title = format!("{} {}", words::UPGRADE, sanitize(&self.name));
+        let title = format!("{} {}", words::upgrade(), sanitize(&self.name));
         self.open = None;
         let job = Job::online(title, Changed::Library, move |progress| async move {
             let told = progress.clone();
@@ -554,56 +558,56 @@ impl InstancePage {
         let add = Page::Content(Message::AskAdd(kind));
         if rows.is_empty() {
             if kind == ContentKind::Mods && data.instance.loader().is_none() {
-                let choose = text_button(ui, words::CHOOSE_LOADER)
+                let choose = text_button(ui, words::choose_loader())
                     .primary()
                     .on_press(Page::Tab(InstanceTab::Settings));
                 return feedback::empty(
                     ui,
                     block("grass"),
-                    words::VANILLA,
-                    words::VANILLA_TEXT,
+                    words::vanilla(),
+                    words::vanilla_text(),
                     vec![choose.into()],
                 );
             }
             let title = match project {
-                "resourcepack" => words::NO_PACKS,
-                "shader" => words::NO_SHADERS,
-                _ => words::NO_MODS,
+                "resourcepack" => words::no_packs(),
+                "shader" => words::no_shaders(),
+                _ => words::no_mods(),
             };
             let buttons = vec![
-                text_button(ui, words::FIND)
+                text_button(ui, words::find())
                     .icon(Icon::Search)
                     .primary()
                     .on_press(find)
                     .into(),
-                text_button(ui, words::ADD_FILE)
+                text_button(ui, words::add_file())
                     .icon(Icon::Plus)
                     .on_press(add)
                     .into(),
                 path::folder(ui, &dir, Page::Path),
             ];
-            return feedback::empty(ui, block("chest"), title, words::EMPTY_CONTENT, buttons);
+            return feedback::empty(ui, block("chest"), title, words::empty_content(), buttons);
         }
         let shown = self.content.shown(rows);
         let search = input::search(
             ui,
             FILTER,
-            words::FILTER,
+            words::filter(),
             &self.content.filter,
             256.0,
             |t| Page::Content(Message::Filter(t)),
         );
         let buttons = vec![
-            text_button(ui, words::ADD_FILE)
+            text_button(ui, words::add_file())
                 .icon(Icon::Plus)
                 .ghost()
                 .on_press(add)
                 .into(),
-            text_button(ui, words::FIND)
+            text_button(ui, words::find())
                 .icon(Icon::Search)
                 .on_press(find)
                 .into(),
-            text_button(ui, words::CHECK)
+            text_button(ui, words::check())
                 .icon(Icon::Refresh)
                 .on_press(Page::Content(Message::Check(kind, Vec::new())))
                 .into(),
@@ -622,16 +626,16 @@ impl InstancePage {
             row![
                 ui.muted(words::selected(picked.len())),
                 iced::widget::space().width(Fill),
-                small(words::ENABLE, Message::SetPicked(kind, true)),
-                small(words::DISABLE, Message::SetPicked(kind, false)),
-                small(words::UPGRADE, Message::Check(kind, picked.clone())),
-                small(words::REMOVE, Message::AskRemove(kind, picked.clone())),
+                small(words::enable(), Message::SetPicked(kind, true)),
+                small(words::disable(), Message::SetPicked(kind, false)),
+                small(words::upgrade(), Message::Check(kind, picked.clone())),
+                small(words::remove(), Message::AskRemove(kind, picked.clone())),
             ]
             .spacing(8)
             .align_y(Center)
         });
         let table: Element<'a, Page> = if shown.is_empty() {
-            ui.muted(words::NOTHING_MATCHES).into()
+            ui.muted(words::nothing_matches()).into()
         } else {
             let all = picked.len() == shown.len();
             let head = |word| {
@@ -644,10 +648,10 @@ impl InstancePage {
                 check(ui, "", all, move |on| {
                     Page::Content(Message::PickAll(kind, on))
                 }),
-                head(words::NAME).into(),
-                head(words::VERSION).into(),
-                head(words::SIZE).into(),
-                head(words::ENABLED).into(),
+                head(words::name()).into(),
+                head(words::version()).into(),
+                head(words::size()).into(),
+                head(words::enabled()).into(),
                 iced::widget::space().into(),
             );
             let count = PART + self.content.extra;
@@ -710,11 +714,15 @@ impl InstancePage {
         let version = match (&row.version, row.badges.first()) {
             (version, _) if !version.is_empty() => version.clone(),
             (_, Some(badge)) if kind == ContentKind::Packs => badge.clone(),
-            _ => strings::NOTHING.into(),
+            _ => strings::nothing().into(),
         };
         let size = row.details.iter().find(|(label, _)| *label == "Size");
         let size = size.map_or_else(String::new, |(_, size)| size.clone());
-        let label = if row.enabled { words::ON } else { words::OFF };
+        let label = if row.enabled {
+            words::on()
+        } else {
+            words::off()
+        };
         let toggle = switch(ui, label, row.enabled, move |_| {
             Page::Content(Message::Toggle(kind, row.clone()))
         });
@@ -722,14 +730,14 @@ impl InstancePage {
             icon_button(
                 ui,
                 Icon::Info,
-                words::DETAILS,
+                words::details(),
                 true,
                 Page::Content(Message::Info(row.clone()))
             ),
             icon_button(
                 ui,
                 Icon::Trash,
-                words::REMOVE,
+                words::remove(),
                 true,
                 Page::Content(Message::AskRemove(kind, vec![row.file.clone()]))
             ),
@@ -750,22 +758,24 @@ impl InstancePage {
     fn lock<'a>(&'a self, env: &'a Env, data: &'a Data) -> Element<'a, Page> {
         let ui = &env.ui;
         let text = if data.locked {
-            words::LOCKED_TEXT
+            words::locked_text()
         } else {
-            words::LOCK_TEXT
+            words::lock_text()
         };
         let button = |word, message| {
             let button = text_button(ui, word).small();
             Element::from(button.on_press(Page::Content(message)))
         };
-        let verify = data.locked.then(|| button(words::VERIFY, Message::Verify));
+        let verify = data
+            .locked
+            .then(|| button(words::verify(), Message::Verify));
         let write = if data.locked {
-            words::LOCK_AGAIN
+            words::lock_again()
         } else {
-            words::LOCK
+            words::lock()
         };
         let words = column![
-            ui.text(words::LOCK_FILE).font(ui.fonts.medium),
+            ui.text(words::lock_file()).font(ui.fonts.medium),
             ui.muted(text)
         ]
         .width(Fill);
@@ -811,18 +821,18 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
     match open {
         Dialogs::Info { row, online, busy } => {
             let state = if row.enabled {
-                words::ENABLED
+                words::enabled()
             } else {
-                words::DISABLED
+                words::disabled()
             };
             let mut rows: Vec<(&str, &str)> = row
                 .details
                 .iter()
                 .map(|(label, value)| (*label, value.as_str()))
                 .collect();
-            rows.push((words::STATE, state));
+            rows.push((words::state(), state));
             if !row.version.is_empty() {
-                rows.push((words::VERSION, &row.version));
+                rows.push((words::version(), &row.version));
             }
             if !row.about.is_empty() {
                 rows.push(("About", &row.about));
@@ -837,9 +847,9 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
                 text_button(
                     ui,
                     if *busy {
-                        words::CHECKING
+                        words::checking()
                     } else {
-                        words::LOOK_UP
+                        words::look_up()
                     },
                 )
                 .small()
@@ -860,9 +870,15 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
             })
             .font(ui.fonts.mono)
             .on_submit(Page::Content(Message::Add));
-            let body = labelled(ui, words::PATH, field, Some(words::ADD_FILE_HELP), *wrong);
-            let add = (words::ADD_FILE, false, Page::Content(Message::Add));
-            form(env, words::ADD_FILE_TITLE, body, Some(add))
+            let body = labelled(
+                ui,
+                words::path(),
+                field,
+                Some(words::add_file_help()),
+                *wrong,
+            );
+            let add = (words::add_file(), false, Page::Content(Message::Add));
+            form(env, words::add_file_title(), body, Some(add))
         }
         Dialogs::Upgrade(upgrade) => upgrade_dialog(env, upgrade),
     }
@@ -871,9 +887,9 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
 fn upgrade_dialog<'a>(env: &'a Env, upgrade: &'a Upgrade) -> Dialog<'a, Page> {
     let ui = &env.ui;
     let channels = [
-        (VersionType::Release, words::CHANNEL_RELEASE),
-        (VersionType::Beta, words::CHANNEL_BETA),
-        (VersionType::Alpha, words::CHANNEL_ALPHA),
+        (VersionType::Release, words::channel_release()),
+        (VersionType::Beta, words::channel_beta()),
+        (VersionType::Alpha, words::channel_alpha()),
     ];
     let channel = channels.iter().position(|(c, _)| *c == upgrade.channel);
     let choices = channels
@@ -884,24 +900,24 @@ fn upgrade_dialog<'a>(env: &'a Env, upgrade: &'a Upgrade) -> Dialog<'a, Page> {
         Page::Content(Message::Channel(channels[n].0))
     });
     let allow = (upgrade.kind == ContentKind::Mods).then(|| {
-        check(ui, words::ALLOW, upgrade.allow, |on| {
+        check(ui, words::allow(), upgrade.allow, |on| {
             Page::Content(Message::Allow(on))
         })
     });
     let plan: Element<'a, Page> = match &upgrade.plan {
-        None => ui.muted(words::CHECKING).into(),
+        None => ui.muted(words::checking()).into(),
         Some(Err(e)) => ui.text(e.as_str()).color(ui.c.error.text).into(),
         Some(Ok(plan)) => plan_view(env, plan),
     };
     let title = match &upgrade.plan {
-        Some(Ok(plan)) if plan.is_empty() => words::UP_TO_DATE.into(),
+        Some(Ok(plan)) if plan.is_empty() => words::up_to_date().into(),
         Some(Ok(plan)) => words::upgrade_count(plan.upgrades.len() + plan.added.len()),
-        _ => words::CHECK.into(),
+        _ => words::check().into(),
     };
     let ready = matches!(&upgrade.plan, Some(Ok(plan))
         if !plan.is_empty() && (plan.problems.is_empty() || upgrade.allow));
-    let action = ready.then_some((words::UPGRADE, false, Page::Content(Message::Apply)));
-    let note = ready.then(|| ui.muted(words::UPGRADE_NOTE));
+    let action = ready.then_some((words::upgrade(), false, Page::Content(Message::Apply)));
+    let note = ready.then(|| ui.muted(words::upgrade_note()));
     let body = column![channel, plan, allow, note].spacing(12);
     form(env, title, body, action)
 }
@@ -950,7 +966,7 @@ fn plan_view<'a>(env: &'a Env, plan: &'a UpgradePlan) -> Element<'a, Page> {
         lines.push(ui.muted(format!("{count} up to date")).into());
     }
     if !plan.problems.is_empty() {
-        lines.push(ui.muted(words::BLOCKED).into());
+        lines.push(ui.muted(words::blocked()).into());
     }
     column(lines).spacing(6).into()
 }

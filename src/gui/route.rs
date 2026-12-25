@@ -29,18 +29,18 @@ choice!(
 impl Section {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Home => strings::NAV_HOME,
-            Self::Library => strings::NAV_LIBRARY,
-            Self::Modrinth => strings::NAV_MODRINTH,
-            Self::Versions => strings::NAV_VERSIONS,
-            Self::Servers => strings::NAV_SERVERS,
-            Self::Accounts => strings::NAV_ACCOUNTS,
-            Self::Skins => strings::NAV_SKINS,
-            Self::Logs => strings::NAV_LOGS,
-            Self::Commands => strings::NAV_COMMANDS,
-            Self::Clean => strings::NAV_CLEAN,
-            Self::Appearance => strings::NAV_APPEARANCE,
-            Self::Settings => strings::NAV_SETTINGS,
+            Self::Home => strings::nav_home(),
+            Self::Library => strings::nav_library(),
+            Self::Modrinth => strings::nav_modrinth(),
+            Self::Versions => strings::nav_versions(),
+            Self::Servers => strings::nav_servers(),
+            Self::Accounts => strings::nav_accounts(),
+            Self::Skins => strings::nav_skins(),
+            Self::Logs => strings::nav_logs(),
+            Self::Commands => strings::nav_commands(),
+            Self::Clean => strings::nav_clean(),
+            Self::Appearance => strings::nav_appearance(),
+            Self::Settings => strings::nav_settings(),
         }
     }
 

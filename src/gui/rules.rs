@@ -10,7 +10,7 @@ use crate::shared::text::sanitize;
 /// What is wrong with a name for a new instance; `taken` are those there are.
 pub fn name_error(name: &str, taken: &[String]) -> Option<String> {
     if name.trim().is_empty() {
-        return Some(strings::NAME_EMPTY.into());
+        return Some(strings::name_empty().into());
     }
     if let Err(e) = validate_name(name) {
         return Some(match e {
@@ -33,7 +33,7 @@ pub fn window(text: &str) -> Result<Option<(u32, u32)>, &'static str> {
     let size = text
         .split_once(['x', 'X'])
         .and_then(|(width, height)| Some((side(width)?, side(height)?)));
-    size.map(Some).ok_or(strings::WINDOW_WRONG)
+    size.map(Some).ok_or(strings::window_wrong())
 }
 
 /// One `KEY=VALUE` on each line.

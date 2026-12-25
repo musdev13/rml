@@ -89,7 +89,7 @@ pub fn command<'a, M: Clone + 'a>(ui: &'a Ui, line: String, copy: M) -> Element<
         .font(ui.fonts.mono)
         .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
         .width(Fill);
-    let copy = icon_button(ui, Icon::Copy, strings::COPY_COMMAND, true, copy);
+    let copy = icon_button(ui, Icon::Copy, strings::copy_command(), true, copy);
     let boxed = container(row![text, copy].spacing(8).align_y(Center))
         .padding([8, 12])
         .style(move |_| container::Style {
@@ -98,7 +98,7 @@ pub fn command<'a, M: Clone + 'a>(ui: &'a Ui, line: String, copy: M) -> Element<
             ..container::Style::default()
         });
     let name = ui
-        .sized(strings::IN_TERMINAL, ui.sm())
+        .sized(strings::in_terminal(), ui.sm())
         .font(ui.fonts.medium);
     column![name, boxed].spacing(6).into()
 }

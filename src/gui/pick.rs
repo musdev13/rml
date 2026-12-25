@@ -153,6 +153,6 @@ pub fn then<M: Send + 'static>(
     match picked {
         Ok(Some(path)) => with(path.display().to_string()),
         Ok(None) => Effect::none(),
-        Err(NoPicker) => Effect::toast(Kind::Warning, words::NO_PICKER),
+        Err(NoPicker) => Effect::toast(Kind::Warning, words::no_picker()),
     }
 }

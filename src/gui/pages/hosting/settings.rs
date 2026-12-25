@@ -179,11 +179,11 @@ impl std::fmt::Display for CoreName {
 fn check_draft(draft: &BTreeMap<Key, String>) -> Result<(), &'static str> {
     let port = draft.get(&Key::Property("server-port".into()));
     if port.is_some_and(|p| !p.is_empty() && !p.parse::<u16>().is_ok_and(|p| p > 0)) {
-        return Err(words::BAD_PORT);
+        return Err(words::bad_port());
     }
     let keep = draft.get(&Key::Keep);
     if keep.is_some_and(|k| !k.is_empty() && !k.parse::<u32>().is_ok_and(|n| n > 0)) {
-        return Err(words::BAD_KEEP);
+        return Err(words::bad_keep());
     }
     Ok(())
 }
@@ -234,7 +234,7 @@ pub(super) fn store(
         }
         servers.set_icon(name, icon.as_deref()).map_err(error)?;
     }
-    Ok(words::SAVED.into())
+    Ok(words::saved().into())
 }
 
 impl ServerPage {
@@ -270,7 +270,7 @@ impl ServerPage {
         };
         match message {
             Message::BrowseJava => {
-                return pick::ask(env, Ask::file(words::JAVA), |picked| {
+                return pick::ask(env, Ask::file(words::java()), |picked| {
                     Page::Settings(Message::PickedJava(picked))
                 });
             }
@@ -302,7 +302,7 @@ impl ServerPage {
                     self.settings.draft.insert(key, value.to_string());
                     self.settings.line.clear();
                 } else {
-                    return Effect::toast(Kind::Warning, words::BAD_LINE);
+                    return Effect::toast(Kind::Warning, words::bad_line());
                 }
             }
             Message::Default(key) => {
@@ -394,7 +394,7 @@ impl ServerPage {
                 let mut change = ServerChange::default();
                 change.version = Some(wanted.version.trim().to_string());
                 change.core = Some(wanted.core);
-                let newest = wanted.build.is_empty() || wanted.build == words::NEWEST;
+                let newest = wanted.build.is_empty() || wanted.build == words::newest();
                 change.build = (!newest).then_some(wanted.build);
                 change.allow_downgrade = wanted.downgrade;
                 let (servers, name) = (servers(env), self.name.clone());
@@ -445,20 +445,20 @@ impl ServerPage {
             build.unwrap_or_default(),
             sanitize(&stored.version)
         );
-        let change = text_button(ui, words::CHANGE)
+        let change = text_button(ui, words::change())
             .icon(Icon::Loader)
             .on_press_maybe(server.off().then(|| page(Message::AskChange)));
         let program = column![
             row![container(ui.text(runs)).width(Fill), change]
                 .spacing(8)
                 .align_y(Center),
-            (!server.off()).then(|| ui.small(words::NEEDS_STOP).color(ui.c.text_quiet))
+            (!server.off()).then(|| ui.small(words::needs_stop()).color(ui.c.text_quiet))
         ]
         .spacing(6);
 
         let auto = switch(
             ui,
-            words::AUTO_RESTART,
+            words::auto_restart(),
             value(&Key::AutoRestart) == "true",
             move |on| {
                 let text = if on { "true" } else { "" };
@@ -472,28 +472,28 @@ impl ServerPage {
         let launch = column![
             labelled(
                 ui,
-                words::RAM,
+                words::ram(),
                 field(Key::Ram, "ram", "4G"),
-                Some(words::RAM_HELP),
+                Some(words::ram_help()),
                 None
             ),
             auto,
             labelled(
                 ui,
-                words::KEEP,
+                words::keep(),
                 field(Key::Keep, "keep-before", ""),
-                Some(words::KEEP_HELP),
+                Some(words::keep_help()),
                 None
             ),
             labelled(
                 ui,
-                words::JAVA,
+                words::java(),
                 path::with_browse(ui, field(Key::Java, "java", ""), page(Message::BrowseJava)),
-                Some(words::JAVA_HELP),
+                Some(words::java_help()),
                 None
             ),
-            labelled(ui, words::JVM, field(Key::Jvm, "jvm", ""), None, None),
-            labelled(ui, words::ICON, icon, None, None),
+            labelled(ui, words::jvm(), field(Key::Jvm, "jvm", ""), None, None),
+            labelled(ui, words::icon(), icon, None, None),
         ]
         .spacing(12);
 
@@ -523,7 +523,7 @@ impl ServerPage {
             } else if secret {
                 let set = stored.secrets.contains(name);
                 let hint = if set {
-                    format!("{}. {}", words::HIDDEN, words::NEW_SECRET)
+                    format!("{}. {}", words::hidden(), words::new_secret())
                 } else {
                     String::new()
                 };
@@ -539,16 +539,16 @@ impl ServerPage {
             };
             let reveal = stored.secrets.contains(name).then(|| {
                 let (label, shape, message) = if shown.is_some() {
-                    (words::HIDE, Icon::EyeOff, Message::Hide)
+                    (words::hide(), Icon::EyeOff, Message::Hide)
                 } else {
-                    (words::SHOW, Icon::Eye, Message::Reveal(name.clone()))
+                    (words::show(), Icon::Eye, Message::Reveal(name.clone()))
                 };
                 icon_button(ui, shape, label, true, page(message))
             });
             let back = icon_button(
                 ui,
                 Icon::Undo,
-                words::DEFAULT,
+                words::default(),
                 true,
                 page(Message::Default(name.clone())),
             );
@@ -567,7 +567,7 @@ impl ServerPage {
         let search = search(
             ui,
             "find-property",
-            words::SEARCH_PROPERTIES,
+            words::search_properties(),
             &state.find,
             280.0,
             move |t| page(Message::Find(t)),
@@ -576,7 +576,7 @@ impl ServerPage {
             page(Message::Line(t))
         })
         .on_submit(page(Message::AddLine));
-        let add = text_button(ui, words::ADD).on_press(page(Message::AddLine));
+        let add = text_button(ui, words::add()).on_press(page(Message::AddLine));
         let all = column![
             search,
             list(ui, lines),
@@ -586,20 +586,20 @@ impl ServerPage {
 
         let dirty = !state.draft.is_empty();
         let save = row![
-            text_button(ui, words::SAVE)
+            text_button(ui, words::save())
                 .icon(Icon::Save)
                 .primary()
                 .on_press_maybe(dirty.then(|| page(Message::Save))),
-            text_button(ui, words::DISCARD)
+            text_button(ui, words::discard())
                 .ghost()
                 .on_press_maybe(dirty.then(|| page(Message::Discard))),
         ]
         .spacing(8);
         let content = column![
             save,
-            section(ui, words::PROGRAM, None, None, program),
-            section(ui, words::LAUNCH_SETTINGS, None, None, launch),
-            section(ui, words::PROPERTIES, None, None, all),
+            section(ui, words::program(), None, None, program),
+            section(ui, words::launch_settings(), None, None, launch),
+            section(ui, words::properties(), None, None, all),
         ]
         .spacing(24);
         container(content).max_width(900).into()
@@ -618,16 +618,16 @@ pub(super) fn dialog<'a>(env: &'a Env, change: &'a Change) -> Dialog<'a, Page> {
     });
     let build: Option<Element<_>> =
         (change.core != ServerCore::Vanilla).then(|| match &change.builds {
-            None => ui.muted(words::BUILDS_LOADING).into(),
+            None => ui.muted(words::builds_loading()).into(),
             Some(Err(e)) => ui.muted(e.as_str()).color(ui.c.error.text).into(),
             Some(Ok(all)) if all.is_empty() => {
-                ui.muted(words::NO_BUILD).color(ui.c.warning.text).into()
+                ui.muted(words::no_build()).color(ui.c.warning.text).into()
             }
             Some(Ok(all)) => {
-                let mut ids = vec![words::NEWEST.to_string()];
+                let mut ids = vec![words::newest().to_string()];
                 ids.extend(all.iter().map(|b| b.id.clone()));
                 let chosen = if change.build.is_empty() {
-                    words::NEWEST.to_string()
+                    words::newest().to_string()
                 } else {
                     change.build.clone()
                 };
@@ -637,18 +637,18 @@ pub(super) fn dialog<'a>(env: &'a Env, change: &'a Change) -> Dialog<'a, Page> {
     let found = change.core == ServerCore::Vanilla
         || matches!(&change.builds, Some(Ok(all)) if !all.is_empty());
     let body = column![
-        labelled(ui, words::CORE, core, None, None),
-        labelled(ui, words::VERSION, version, None, None),
-        build.map(|b| labelled(ui, words::BUILD, b, None, None)),
-        check(ui, words::DOWNGRADE, change.downgrade, move |on| page(
+        labelled(ui, words::core(), core, None, None),
+        labelled(ui, words::version(), version, None, None),
+        build.map(|b| labelled(ui, words::build(), b, None, None)),
+        check(ui, words::downgrade(), change.downgrade, move |on| page(
             Message::Downgrade(on)
         )),
-        ui.small(words::CHANGE_TEXT).color(ui.c.text_quiet),
+        ui.small(words::change_text()).color(ui.c.text_quiet),
     ]
     .spacing(12);
     let ready = found && !change.version.trim().is_empty();
-    let button = text_button(ui, words::CHANGE_BUTTON)
+    let button = text_button(ui, words::change_button())
         .primary()
         .on_press_maybe(ready.then(|| page(Message::Change)));
-    form(env, words::CHANGE_TITLE, body, vec![button.into()])
+    form(env, words::change_title(), body, vec![button.into()])
 }

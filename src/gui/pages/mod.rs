@@ -99,7 +99,7 @@ pub fn blocking<T: Send + 'static, M: Send + 'static>(
 ) -> Effect<M> {
     super::effect::Do::Run(iced::Task::future(async move {
         let result = tokio::task::spawn_blocking(work).await;
-        done(result.unwrap_or_else(|_| Err(super::strings::INTERNAL_ERROR.into())))
+        done(result.unwrap_or_else(|_| Err(super::strings::internal_error().into())))
     }))
     .into()
 }
@@ -112,7 +112,7 @@ impl std::fmt::Display for SiteChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.0 {
             Some(name) => f.write_str(&super::strings::site_name(name)),
-            None => f.write_str(super::strings::accounts::NO_SITE),
+            None => f.write_str(super::strings::accounts::no_site()),
         }
     }
 }

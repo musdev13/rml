@@ -270,9 +270,9 @@ impl Logs {
                 c.title,
                 words::confidence(c.confidence),
                 c.summary,
-                words::EVIDENCE,
+                words::evidence(),
                 c.evidence,
-                words::FIX,
+                words::fix(),
                 c.fix
             )
         });
@@ -429,11 +429,11 @@ impl Page for Logs {
             self.chosen.clone(),
             Message::Choose,
         );
-        let reload = icon_button(ui, Icon::Refresh, words::RELOAD, false, Message::Reload);
+        let reload = icon_button(ui, Icon::Refresh, words::reload(), false, Message::Reload);
         let more = icon_button(
             ui,
             Icon::More,
-            words::ANALYSE_FILE,
+            words::analyse_file(),
             false,
             Message::Menu(!self.menu),
         );
@@ -441,24 +441,24 @@ impl Page for Logs {
             menu(
                 ui,
                 [
-                    Item::Do(Icon::File, words::ANALYSE_FILE, Message::AskFile),
-                    Item::Do(Icon::Copy, words::COPY, Message::Copy),
-                    Item::Do(Icon::Folder, words::OPEN_FOLDER, Message::OpenFolder),
-                    Item::Do(Icon::Copy, paths::COPY, Message::CopyFolder),
+                    Item::Do(Icon::File, words::analyse_file(), Message::AskFile),
+                    Item::Do(Icon::Copy, words::copy(), Message::Copy),
+                    Item::Do(Icon::Folder, words::open_folder(), Message::OpenFolder),
+                    Item::Do(Icon::Copy, paths::copy(), Message::CopyFolder),
                 ],
             )
         });
         let names = [
-            (Tab::Analysis, words::ANALYSIS, None),
-            (Tab::Launcher, words::LAUNCHER, None),
-            (Tab::Game, words::GAME, None),
-            (Tab::Report, words::REPORT, None),
+            (Tab::Analysis, words::analysis(), None),
+            (Tab::Launcher, words::launcher(), None),
+            (Tab::Game, words::game(), None),
+            (Tab::Report, words::report(), None),
         ];
         let toolbar = (self.tab != Tab::Analysis).then(|| {
-            let find = search(ui, FIND, words::SEARCH, &self.find, 288.0, Message::Find);
+            let find = search(ui, FIND, words::search(), &self.find, 288.0, Message::Find);
             let count = (!self.find.is_empty()).then(|| {
                 ui.small(if self.matches.is_empty() {
-                    words::NO_MATCH.to_string()
+                    words::no_match().to_string()
                 } else {
                     words::matched(self.at + 1, self.matches.len())
                 })
@@ -467,17 +467,17 @@ impl Page for Logs {
             row![
                 find,
                 count,
-                arrow(Icon::ChevronUp, words::PREVIOUS, Message::Previous),
-                arrow(Icon::ChevronDown, words::NEXT, Message::Next),
+                arrow(Icon::ChevronUp, words::previous(), Message::Previous),
+                arrow(Icon::ChevronDown, words::next(), Message::Next),
                 space().width(Fill),
-                check(ui, words::FOLLOW, self.follow, Message::Follow)
+                check(ui, words::follow(), self.follow, Message::Follow)
             ]
             .spacing(10)
             .align_y(Center)
             .into()
         });
         Header {
-            subtitle: words::SUBTITLE.into(),
+            subtitle: words::subtitle().into(),
             actions: vec![
                 places,
                 reload,
@@ -493,10 +493,10 @@ impl Page for Logs {
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         let failed = |error: &'a str| {
-            let again = text_button(ui, strings::TRY_AGAIN)
+            let again = text_button(ui, strings::try_again())
                 .icon(Icon::Refresh)
                 .on_press(Message::Reload);
-            feedback::failed(ui, words::FAILED, error, vec![again.into()])
+            feedback::failed(ui, words::failed(), error, vec![again.into()])
         };
         if let Some(error) = &self.error {
             return failed(error);
@@ -505,7 +505,13 @@ impl Page for Logs {
             return feedback::loading_tiles(ui, 1, 3);
         }
         if self.chosen.is_none() {
-            return feedback::empty(ui, block("chest"), words::NONE, words::NONE_TEXT, vec![]);
+            return feedback::empty(
+                ui,
+                block("chest"),
+                words::none(),
+                words::none_text(),
+                vec![],
+            );
         }
         if self.tab != Tab::Analysis {
             let at = self.matches.get(self.at);
@@ -533,13 +539,13 @@ impl Page for Logs {
         let path = self.asking.as_ref()?;
         let input = field(ui, FILE, "", path, false, Message::File).on_submit(Message::AnalyseFile);
         Some(Dialog {
-            title: words::ANALYSE_FILE.into(),
-            body: labelled(ui, words::FILE, input, Some(words::FILE_HELP), None),
+            title: words::analyse_file().into(),
+            body: labelled(ui, words::file(), input, Some(words::file_help()), None),
             buttons: vec![
-                text_button(ui, strings::CANCEL)
+                text_button(ui, strings::cancel())
                     .on_press(Message::Close)
                     .into(),
-                text_button(ui, words::ANALYSE)
+                text_button(ui, words::analyse())
                     .primary()
                     .on_press(Message::AnalyseFile)
                     .into(),
@@ -554,30 +560,30 @@ impl Logs {
     fn analysis<'a>(&'a self, env: &'a Env, verdict: &'a Verdict) -> Element<'a, Message> {
         let ui = &env.ui;
         if verdict.read.is_empty() {
-            return feedback::empty(ui, block("chest"), words::NONE, words::NEVER, vec![]);
+            return feedback::empty(ui, block("chest"), words::none(), words::never(), vec![]);
         }
         let mono = move |text: &'a str| ui.sized(text, ui.sm()).font(ui.fonts.mono);
         let read = verdict
             .read
             .iter()
-            .map(|p| ui.small(format!("{}: {p}", words::READ)).into());
+            .map(|p| ui.small(format!("{}: {p}", words::read())).into());
         let mut content: Vec<Element<'a, Message>> = vec![column(read).into()];
         if verdict.unknown {
             let exceptions = verdict.exceptions.iter().map(|e| mono(e).into());
             let suspects = (!verdict.suspects.is_empty())
-                .then(|| ui.muted(format!("{}: {}", words::SUSPECTS, verdict.suspects)));
+                .then(|| ui.muted(format!("{}: {}", words::suspects(), verdict.suspects)));
             content.push(card(
                 ui,
                 column![
-                    ui.heading(words::UNKNOWN, crate::gui::theme::LG),
-                    ui.muted(words::UNKNOWN_TEXT),
+                    ui.heading(words::unknown(), crate::gui::theme::LG),
+                    ui.muted(words::unknown_text()),
                     column(exceptions).spacing(2),
                     suspects
                 ]
                 .spacing(8),
             ));
             if !verdict.causes.is_empty() {
-                content.push(ui.strong(words::HINTS).into());
+                content.push(ui.strong(words::hints()).into());
             }
         }
         for cause in &verdict.causes {
@@ -600,10 +606,10 @@ impl Logs {
                 column![
                     head,
                     ui.text(cause.summary.as_str()),
-                    part(words::EVIDENCE, container(mono(&cause.evidence)).into()),
+                    part(words::evidence(), container(mono(&cause.evidence)).into()),
                     (!cause.mods.is_empty())
-                        .then(|| part(words::MODS, ui.text(cause.mods.as_str()).into())),
-                    part(words::FIX, ui.text(cause.fix.as_str()).into()),
+                        .then(|| part(words::mods(), ui.text(cause.mods.as_str()).into())),
+                    part(words::fix(), ui.text(cause.fix.as_str()).into()),
                     cause
                         .command
                         .as_ref()

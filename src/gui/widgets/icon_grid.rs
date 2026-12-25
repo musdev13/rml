@@ -104,7 +104,7 @@ pub fn icon_grid<'a, M: Clone + 'a>(
     };
     let mut tiles = vec![tile(
         None,
-        strings::ICON_DEFAULT,
+        strings::icon_default(),
         icons.picture(images, None),
     )];
     for (file, _) in crate::icons::DEFAULTS {

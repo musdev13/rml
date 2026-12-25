@@ -37,6 +37,10 @@ pub(super) use choice;
 choice!(Mode { Dark = "dark", Light = "light", System = "system" });
 choice!(Density { Compact = "compact", Cozy = "cozy", Comfortable = "comfortable" });
 choice!(Font { Inter = "inter", Manrope = "manrope", Mono = "mono", System = "system" });
+choice!(
+    /// Of the texts of the window.
+    Language { System = "system", English = "en", Ukrainian = "uk", Russian = "ru" }
+);
 choice!(NavPosition { Left = "left", Top = "top", Icons = "icons" });
 choice!(LibraryView { Grid = "grid", List = "list" });
 choice!(
@@ -63,6 +67,7 @@ pub struct Prefs {
     pub radius: f32,
     pub scale: f32,
     pub font: Font,
+    pub language: Language,
     pub nav_position: NavPosition,
     /// Every section once.
     pub nav_order: Vec<Section>,
@@ -87,6 +92,7 @@ impl Default for Prefs {
             radius: 8.0,
             scale: 1.0,
             font: Font::Inter,
+            language: Language::System,
             nav_position: NavPosition::Left,
             nav_order: Section::ALL.to_vec(),
             nav_hidden: Vec::new(),
@@ -110,6 +116,7 @@ pub enum Change {
     Radius(f32),
     Scale(f32),
     Font(Font),
+    Language(Language),
     NavPosition(NavPosition),
     NavOrder(Vec<Section>),
     NavHidden(Vec<Section>),
@@ -186,6 +193,7 @@ impl Prefs {
             radius = within(RADIUS, get("radius")),
             scale = within(SCALE, get("scale")),
             font = Font::from_id(id("font")),
+            language = Language::from_id(id("language")),
             nav_position = NavPosition::from_id(id("navPosition")),
             nav_order = sections(get("navOrder")),
             nav_hidden = sections(get("navHidden")),
@@ -224,6 +232,7 @@ impl Prefs {
             Change::Radius(v) => self.radius = v.clamp(*RADIUS.start(), *RADIUS.end()),
             Change::Scale(v) => self.scale = v.clamp(*SCALE.start(), *SCALE.end()),
             Change::Font(v) => self.font = v,
+            Change::Language(v) => self.language = v,
             Change::NavPosition(v) => self.nav_position = v,
             Change::NavOrder(v) => self.nav_order = v,
             Change::NavHidden(v) => self.nav_hidden = v,
@@ -258,6 +267,7 @@ impl Change {
         match self {
             Self::Theme(v) => ("theme", json!(v)),
             Self::Mode(v) => ("mode", json!(v.id())),
+            Self::Language(v) => ("language", json!(v.id())),
             Self::Density(v) => ("density", json!(v.id())),
             Self::Radius(v) => ("radius", number(*v)),
             Self::Scale(v) => ("scale", number(*v)),
@@ -321,7 +331,7 @@ impl Store {
     pub fn replace(&self, source: Option<&Path>) -> Outcome<Prefs> {
         let new = match source {
             Some(source) if !source.is_file() => {
-                return Err(strings::appearance::NO_SUCH_FILE.into());
+                return Err(strings::appearance::no_such_file().into());
             }
             Some(source) => read(source)?,
             None => Map::new(),

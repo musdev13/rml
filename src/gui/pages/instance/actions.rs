@@ -78,34 +78,34 @@ pub(super) fn items<'a>(data: &Data) -> Vec<Item<'a, Page>> {
     let mut items = vec![
         Item::Do(
             Icon::FolderOpen,
-            strings::OPEN_FOLDER,
+            strings::open_folder(),
             Page::Folder(data.instance.dir.clone()),
         ),
         Item::Do(
             Icon::Copy,
-            paths::COPY,
+            paths::copy(),
             Page::Path(Act::Copy(data.instance.dir.clone())),
         ),
-        Item::Do(Icon::Copy, words::COPY, action(Message::AskCopy)),
-        Item::Do(Icon::Edit, words::RENAME, action(Message::AskRename)),
+        Item::Do(Icon::Copy, words::copy(), action(Message::AskCopy)),
+        Item::Do(Icon::Edit, words::rename(), action(Message::AskRename)),
         Item::Do(
             Icon::Snapshot,
-            words::TAKE,
+            words::take(),
             Page::Snapshots(snapshots::Message::AskTake),
         ),
         Item::Do(
             Icon::Undo,
-            words::ROLL_BACK,
+            words::roll_back(),
             Page::Snapshots(snapshots::Message::AskRollback(None)),
         ),
-        Item::Do(Icon::Export, words::EXPORT, action(Message::AskExport)),
+        Item::Do(Icon::Export, words::export(), action(Message::AskExport)),
         Item::Line,
     ];
     if data.from_pack {
         let ask = |repair| Page::Pack(pack::Message::Ask(repair));
         items.extend([
-            Item::Do(Icon::Download, words::PACK_UPDATE, ask(false)),
-            Item::Do(Icon::Refresh, words::PACK_REPAIR, ask(true)),
+            Item::Do(Icon::Download, words::pack_update(), ask(false)),
+            Item::Do(Icon::Refresh, words::pack_repair(), ask(true)),
             Item::Line,
         ]);
     }
@@ -113,17 +113,17 @@ pub(super) fn items<'a>(data: &Data) -> Vec<Item<'a, Page>> {
         items.extend([
             Item::Do(
                 Icon::Pin,
-                words::SHORTCUT_ADD,
+                words::shortcut_add(),
                 action(Message::Shortcut(false)),
             ),
             Item::Do(
                 Icon::External,
-                words::SHORTCUT_DESKTOP,
+                words::shortcut_desktop(),
                 action(Message::Shortcut(true)),
             ),
             Item::Do(
                 Icon::Close,
-                words::SHORTCUT_REMOVE,
+                words::shortcut_remove(),
                 action(Message::RemoveShortcut),
             ),
             Item::Line,
@@ -131,7 +131,7 @@ pub(super) fn items<'a>(data: &Data) -> Vec<Item<'a, Page>> {
     }
     items.push(Item::Danger(
         Icon::Trash,
-        words::DELETE,
+        words::delete(),
         action(Message::AskDelete),
     ));
     items
@@ -183,8 +183,8 @@ impl InstancePage {
             Message::BrowseFile => {
                 if let Some(Open::Actions(Dialogs::Export { file, .. })) = &self.open {
                     let name = format!("{}.mrpack", self.name);
-                    let ask = Ask::save(words::EXPORT_FILE, name)
-                        .filter((paths::ARCHIVES, &["mrpack"]))
+                    let ask = Ask::save(words::export_file(), name)
+                        .filter((paths::archives(), &["mrpack"]))
                         .from(file);
                     return pick::ask(env, ask, |picked| {
                         Page::Actions(Message::PickedFile(picked))
@@ -217,7 +217,7 @@ impl InstancePage {
             Message::Export => return self.export(env),
             Message::Shortcut(desktop) => {
                 let (name, instances) = (self.name.clone(), env.instances());
-                let title = format!("{} {}", words::SHORTCUT_ADD, sanitize(&name));
+                let title = format!("{} {}", words::shortcut_add(), sanitize(&name));
                 let work = move || {
                     let launcher = std::env::current_exe().map_err(error)?;
                     instances()?
@@ -229,7 +229,7 @@ impl InstancePage {
             }
             Message::RemoveShortcut => {
                 let (name, instances) = (self.name.clone(), env.instances());
-                let title = format!("{} {}", words::SHORTCUT_REMOVE, sanitize(&name));
+                let title = format!("{} {}", words::shortcut_remove(), sanitize(&name));
                 let work = move || {
                     let removed = instances()?.remove_shortcut(&name).map_err(error)?;
                     Ok(if removed.is_empty() {
@@ -247,8 +247,8 @@ impl InstancePage {
                 let name = sanitize(&self.name);
                 return Do::Confirm(Confirm {
                     title: strings::delete_what(&name),
-                    text: words::DELETE_TEXT.into(),
-                    button: strings::DELETE_INSTANCE,
+                    text: words::delete_text().into(),
+                    button: strings::delete_instance(),
                     danger: true,
                     word: Some(name),
                     yes: Page::Actions(Message::Delete),
@@ -292,9 +292,9 @@ impl InstancePage {
             other.to_lowercase() == new.to_lowercase() && !(rename && *other == old && new != old)
         });
         *wrong = if new.is_empty() {
-            Some(words::NAME_NONE.into())
+            Some(words::name_none().into())
         } else if taken {
-            Some(words::NAME_TAKEN.into())
+            Some(words::name_taken().into())
         } else {
             validate_name(&new).err().map(error)
         };
@@ -302,7 +302,7 @@ impl InstancePage {
             return Effect::none();
         }
         if rename {
-            let title = format!("{} {}", words::RENAME_GO, sanitize(&old));
+            let title = format!("{} {}", words::rename_go(), sanitize(&old));
             self.renaming = Some(new.clone());
             self.job(env, title, move |instances| {
                 let done = instances.rename(&old, &new).map_err(error)?;
@@ -313,7 +313,7 @@ impl InstancePage {
                 Ok(text)
             })
         } else {
-            let title = format!("{} {}", words::COPY_GO, sanitize(&old));
+            let title = format!("{} {}", words::copy_go(), sanitize(&old));
             let instances = env.instances();
             self.open = None;
             let work = move || {
@@ -337,7 +337,7 @@ impl InstancePage {
         };
         let output = musutils::fs::expand(file.trim());
         if !super::super::is_full(file) {
-            *wrong = Some(words::FILE_RELATIVE);
+            *wrong = Some(words::file_relative());
             return Effect::none();
         }
         let mut options = ExportOptions::default();
@@ -352,12 +352,12 @@ impl InstancePage {
             options.include.push("servers.dat".into());
         }
         let (name, instances) = (self.name.clone(), env.instances());
-        let title = format!("{} {}", words::EXPORT_GO, sanitize(&name));
+        let title = format!("{} {}", words::export_go(), sanitize(&name));
         self.open = None;
         let job = Job::online(title, Changed::Library, move |progress| async move {
             // Nothing of the user is written over
             if output.symlink_metadata().is_ok() {
-                return Err(words::FILE_EXISTS.into());
+                return Err(words::file_exists().into());
             }
             progress.stage("Looking up mods on Modrinth");
             let report = instances()?
@@ -434,17 +434,17 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             .on_submit(Page::Actions(Message::Submit));
             let (title, label, help, button) = if *rename {
                 (
-                    words::RENAME_TITLE,
-                    words::NEW_NAME,
-                    words::RENAME_HELP,
-                    words::RENAME_GO,
+                    words::rename_title(),
+                    words::new_name(),
+                    words::rename_help(),
+                    words::rename_go(),
                 )
             } else {
                 (
-                    words::COPY_TITLE,
-                    words::COPY_NAME,
-                    words::COPY_HELP,
-                    words::COPY_GO,
+                    words::copy_title(),
+                    words::copy_name(),
+                    words::copy_help(),
+                    words::copy_go(),
                 )
             };
             let body = labelled(ui, label, field, Some(help), wrong.as_deref());
@@ -477,33 +477,39 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             let body = column![
                 labelled(
                     ui,
-                    words::EXPORT_FILE,
+                    words::export_file(),
                     path::with_browse(ui, file, Page::Actions(Message::BrowseFile)),
                     None,
                     *wrong
                 ),
-                labelled(ui, words::PACK_VERSION, version, None, None),
+                labelled(ui, words::pack_version(), version, None, None),
                 check(
                     ui,
                     "Include the server list (servers.dat)",
                     *servers,
                     |on| { Page::Actions(Message::Servers(on)) }
                 ),
-                labelled(ui, words::INCLUDE, more, Some(words::INCLUDE_HELP), None),
-                ui.muted(words::EXPORT_NOTE),
+                labelled(
+                    ui,
+                    words::include(),
+                    more,
+                    Some(words::include_help()),
+                    None
+                ),
+                ui.muted(words::export_note()),
             ]
             .spacing(12);
-            let go = (words::EXPORT_GO, false, message(Message::Export));
-            form(env, words::EXPORT_TITLE, body, Some(go))
+            let go = (words::export_go(), false, message(Message::Export));
+            form(env, words::export_title(), body, Some(go))
         }
         Dialogs::Show { json } => {
             let choices = [
-                (false, Segment::Word(words::TEXT)),
-                (true, Segment::Word(words::JSON)),
+                (false, Segment::Word(words::text())),
+                (true, Segment::Word(words::json())),
             ];
             let choose = segments(ui, choices, *json, |on| Page::Actions(Message::Json(on)));
             let text = shown(data, *json);
-            let copy = text_button(ui, words::COPY_CLIPBOARD)
+            let copy = text_button(ui, words::copy_clipboard())
                 .small()
                 .icon(Icon::Copy)
                 .on_press(Page::Copy(text.clone()));
@@ -517,7 +523,7 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
                 .padding(12)
                 .style(move |_| container::Style::default().background(background));
             let body = column![top, text].spacing(12);
-            form(env, words::SHOW_TITLE, body, None)
+            form(env, words::show_title(), body, None)
         }
     }
 }

@@ -315,7 +315,7 @@ impl ServerPage {
 
     /// The warning for what needs a stopped server, if it is not.
     pub(super) fn refused(&self) -> Option<Effect<Message>> {
-        (!self.off()).then(|| Effect::toast(Kind::Warning, words::NEEDS_STOP))
+        (!self.off()).then(|| Effect::toast(Kind::Warning, words::needs_stop()))
     }
 
     pub(super) fn load(&mut self, env: &Env) -> Effect<Message> {
@@ -419,31 +419,35 @@ impl ServerPage {
         };
         let mut actions = controls(ui, server, self.pending.of(&self.name), Message::Control);
         if server.state == ServerState::Running {
-            let join = text_button(ui, words::PLAY_JOIN)
+            let join = text_button(ui, words::play_join())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Message::AskJoin);
             actions.push(join.into());
         }
-        let more = icon_button(ui, Icon::More, strings::MORE, false, Message::More);
+        let more = icon_button(ui, Icon::More, strings::more(), false, Message::More);
         let mut items = vec![
-            Item::Do(Icon::Globe, words::FRIENDS, Message::Friends),
-            Item::Do(Icon::Archive, words::BACK_UP_WORLD, Message::Backup),
-            Item::Do(Icon::Folder, words::FOLDER, Message::Folder),
+            Item::Do(Icon::Globe, words::friends(), Message::Friends),
+            Item::Do(Icon::Archive, words::back_up_world(), Message::Backup),
+            Item::Do(Icon::Folder, words::folder(), Message::Folder),
             Item::Do(
                 Icon::Copy,
-                paths::COPY,
+                paths::copy(),
                 Message::Path(Act::Copy(server.dir.clone())),
             ),
         ];
         items.push(Item::Line);
         if server.off() {
-            items.push(Item::Danger(Icon::Trash, words::DELETE, Message::AskDelete));
+            items.push(Item::Danger(
+                Icon::Trash,
+                words::delete(),
+                Message::AskDelete,
+            ));
         } else {
             let kill = Control::Ask(server.clone(), HostAction::Kill);
             items.push(Item::Danger(
                 Icon::Stop,
-                words::KILL,
+                words::kill(),
                 Message::Control(kill),
             ));
         }
@@ -456,14 +460,14 @@ impl ServerPage {
         let players = (server.state == ServerState::Running && !server.players.is_empty())
             .then_some(server.players.len());
         let content = match server.core.content_dir() {
-            Some("plugins") => words::TAB_PLUGINS,
-            _ => words::TAB_MODS,
+            Some("plugins") => words::tab_plugins(),
+            _ => words::tab_mods(),
         };
         let list = [
-            (ServerTab::Console, words::TAB_CONSOLE, None),
-            (ServerTab::Players, words::TAB_PLAYERS, players),
-            (ServerTab::Settings, words::TAB_SETTINGS, None),
-            (ServerTab::World, words::TAB_WORLD, None),
+            (ServerTab::Console, words::tab_console(), None),
+            (ServerTab::Players, words::tab_players(), players),
+            (ServerTab::Settings, words::tab_settings(), None),
+            (ServerTab::World, words::tab_world(), None),
             (ServerTab::Content, content, None),
         ];
         tabs(&env.ui, list, self.tab(), Message::Tab)
@@ -476,7 +480,7 @@ impl ServerPage {
         if server.state == ServerState::Crashed {
             let text = match &server.crash {
                 Some((why, fix)) => format!("{why} {fix}"),
-                None => words::exit(server.exit.as_deref().unwrap_or(strings::NOTHING)),
+                None => words::exit(server.exit.as_deref().unwrap_or(strings::nothing())),
             };
             all.push(note(ui, Icon::Crash, ui.c.error.text, text));
         }
@@ -485,14 +489,14 @@ impl ServerPage {
                 ui,
                 Icon::Warning,
                 ui.c.error.text,
-                words::ORPHAN_TEXT.into(),
+                words::orphan_text().into(),
             ));
         }
         if server.open {
-            let check = text_button(ui, words::CHECK_ACCOUNTS)
+            let check = text_button(ui, words::check_accounts())
                 .small()
                 .on_press(Message::Property("online-mode", "true"));
-            let text = words::OPEN_WARNING.into();
+            let text = words::open_warning().into();
             let text = container(note(ui, Icon::Warning, ui.c.warning.text, text)).width(Fill);
             all.push(row![text, check].spacing(12).align_y(Center).into());
         }
@@ -500,11 +504,11 @@ impl ServerPage {
             let waits = match &server.waiting {
                 Some(changes) if changes.is_empty() => None,
                 Some(changes) => Some(words::waits(&changes.join(", "))),
-                None => Some(words::WAITS_UNKNOWN.into()),
+                None => Some(words::waits_unknown().into()),
             };
             let restart = (server.state == ServerState::Running).then(|| {
                 let restart = Control::Ask(Arc::new(server.clone()), HostAction::Restart);
-                text_button(ui, words::RESTART)
+                text_button(ui, words::restart())
                     .small()
                     .icon(Icon::Refresh)
                     .on_press(Message::Control(restart))
@@ -520,7 +524,7 @@ impl ServerPage {
     fn address<'a>(&'a self, env: &'a Env, address: String) -> Element<'a, Message> {
         let ui = &env.ui;
         let text = container(ui.sized(address.clone(), ui.sm()).font(ui.fonts.mono)).width(Fill);
-        let copy = icon_button(ui, Icon::Copy, words::COPY, true, Message::Copy(address));
+        let copy = icon_button(ui, Icon::Copy, words::copy(), true, Message::Copy(address));
         row![text, copy].spacing(8).align_y(Center).into()
     }
 
@@ -529,9 +533,9 @@ impl ServerPage {
         let title = |text: String| ui.strong(text).color(ui.c.title);
         let running = server.state == ServerState::Running;
         let online: Element<_> = if !running {
-            ui.muted(words::WHILE_RUNNING).into()
+            ui.muted(words::while_running()).into()
         } else if server.players.is_empty() {
-            ui.muted(words::NOBODY).into()
+            ui.muted(words::nobody()).into()
         } else {
             list(
                 ui,
@@ -544,10 +548,10 @@ impl ServerPage {
         let heading = if running {
             words::online(server.players.len(), &server.max_players)
         } else {
-            words::PLAYERS.into()
+            words::players().into()
         };
         let local = server.lan.is_empty();
-        let mut address = column![title(words::ADDRESS.into())].spacing(4);
+        let mut address = column![title(words::address().into())].spacing(4);
         if local {
             address = address.push(self.address(env, server.join_address()));
         }
@@ -555,9 +559,9 @@ impl ServerPage {
             address = address.push(self.address(env, lan.clone()));
         }
         let kind = if local {
-            words::ONLY_HERE
+            words::only_here()
         } else {
-            words::FOR_NETWORK
+            words::for_network()
         };
         address = address.push(ui.small(kind).color(ui.c.text_quiet));
         if !local {
@@ -565,13 +569,13 @@ impl ServerPage {
                 Some(Ok(found)) => {
                     address = address
                         .push(self.address(env, found.clone()))
-                        .push(ui.small(words::PUBLIC_TEXT).color(ui.c.text_quiet));
+                        .push(ui.small(words::public_text()).color(ui.c.text_quiet));
                 }
                 other => {
                     let label = if self.asking_public {
-                        words::PUBLIC_ASKING
+                        words::public_asking()
                     } else {
-                        words::PUBLIC
+                        words::public()
                     };
                     let button: Element<_> = if self.asking_public {
                         ui.small(label).color(ui.c.text_quiet).into()
@@ -585,22 +589,22 @@ impl ServerPage {
                 }
             }
         }
-        let friends = text_button(ui, words::FRIENDS).small();
+        let friends = text_button(ui, words::friends()).small();
         address = address.push(friends.on_press(Message::Friends));
         let pid = server.pid.map(|p| p.to_string());
         let restarts = server.restarts.to_string();
         let ended = server
             .exit
             .clone()
-            .unwrap_or_else(|| strings::NOTHING.into());
+            .unwrap_or_else(|| strings::nothing().into());
         let mut run: Vec<(&str, String)> = Vec::new();
         if let Some(pid) = pid {
-            run.push((words::PROCESS, pid));
-            run.push((words::RESTARTS, restarts));
+            run.push((words::process(), pid));
+            run.push((words::restarts(), restarts));
         } else {
-            run.push((words::STOPPED, ended));
+            run.push((words::stopped(), ended));
         }
-        run.push((words::MEMORY, server.ram.clone()));
+        run.push((words::memory(), server.ram.clone()));
         let run = column(run.into_iter().map(|(name, value)| {
             row![
                 container(ui.small(name).color(ui.c.text_quiet)).width(84),
@@ -612,7 +616,7 @@ impl ServerPage {
         let side = column![
             column![title(heading), online].spacing(6),
             address,
-            column![title(words::THIS_RUN.into()), run].spacing(6),
+            column![title(words::this_run().into()), run].spacing(6),
         ]
         .spacing(20);
         dialog::scroll(ui, container(side).padding(iced::Padding::ZERO.right(10)))
@@ -638,9 +642,9 @@ impl ServerPage {
         let levels = segments(
             ui,
             [
-                (0, Segment::Word(words::ALL)),
-                (1, Segment::Word(words::WARNINGS)),
-                (2, Segment::Word(words::ERRORS)),
+                (0, Segment::Word(words::all())),
+                (1, Segment::Word(words::warnings())),
+                (2, Segment::Word(words::errors())),
             ],
             state.level,
             Message::Level,
@@ -648,8 +652,8 @@ impl ServerPage {
         let which = segments(
             ui,
             [
-                (false, Segment::Word(words::THIS_START)),
-                (true, Segment::Word(words::START_BEFORE)),
+                (false, Segment::Word(words::this_start())),
+                (true, Segment::Word(words::start_before())),
             ],
             state.before,
             Message::Before,
@@ -657,7 +661,7 @@ impl ServerPage {
         let field = search(
             ui,
             FIND,
-            words::FIND_LINES,
+            words::find_lines(),
             &state.find,
             220.0,
             Message::Find,
@@ -667,7 +671,7 @@ impl ServerPage {
             .align_y(Center)
             .wrap();
         let output: Element<_> = if state.log.is_empty() {
-            container(ui.muted(words::NO_OUTPUT)).center(Fill).into()
+            container(ui.muted(words::no_output())).center(Fill).into()
         } else {
             console(
                 ui,
@@ -682,32 +686,32 @@ impl ServerPage {
         let takes = matches!(server.state, ServerState::Running | ServerState::Starting);
         let takes = takes && !state.before;
         let hint = if takes {
-            words::COMMAND
+            words::command()
         } else if state.before {
-            words::COMMAND_BEFORE
+            words::command_before()
         } else {
-            words::COMMAND_OFF
+            words::command_off()
         };
         let command = input::field(ui, COMMAND, hint, &state.command, false, Message::Command)
             .font(ui.fonts.mono)
             .on_input_maybe(takes.then_some(Message::Command))
             .on_submit_maybe(takes.then_some(Message::Send));
-        let send = text_button(ui, words::SEND)
+        let send = text_button(ui, words::send())
             .icon(Icon::Send)
             .on_press_maybe((takes && !state.command.trim().is_empty()).then_some(Message::Send));
         let quick =
-            text_button(ui, words::QUICK).on_press_maybe(takes.then_some(Message::Quick(true)));
+            text_button(ui, words::quick()).on_press_maybe(takes.then_some(Message::Quick(true)));
         let items = (state.quick && takes).then(|| {
             let send = |word, command| Item::Do(Icon::Send, word, Message::SendThis(command));
             let begin = |word, command| Item::Do(Icon::Edit, word, Message::Begin(command));
             let items = [
-                send(words::QUICK_LIST, "list"),
-                send(words::QUICK_SAVE, "save-all"),
-                begin(words::QUICK_SAY, "say "),
-                send(words::QUICK_DAY, "time set day"),
-                send(words::QUICK_CLEAR, "weather clear"),
-                send(words::QUICK_RELOAD, "reload"),
-                send(words::QUICK_HELP, "help"),
+                send(words::quick_list(), "list"),
+                send(words::quick_save(), "save-all"),
+                begin(words::quick_say(), "say "),
+                send(words::quick_day(), "time set day"),
+                send(words::quick_clear(), "weather clear"),
+                send(words::quick_reload(), "reload"),
+                send(words::quick_help(), "help"),
             ];
             menu(ui, items)
         });
@@ -735,42 +739,42 @@ impl ServerPage {
     fn friends_dialog<'a>(&'a self, env: &'a Env, server: &'a Row) -> Dialog<'a, Message> {
         let ui = &env.ui;
         let title = |text| ui.strong(text).color(ui.c.title);
-        let mut home = column![title(words::FRIENDS_HOME)].spacing(6);
+        let mut home = column![title(words::friends_home())].spacing(6);
         if server.lan.is_empty() {
             // Else the next step would let anyone in under any name
-            let open = text_button(ui, words::FRIENDS_OPEN)
+            let open = text_button(ui, words::friends_open())
                 .primary()
                 .small()
                 .on_press(Message::Property("server-ip", "0.0.0.0"));
-            home = home.push(ui.muted(words::FRIENDS_CLOSED)).push(open);
+            home = home.push(ui.muted(words::friends_closed())).push(open);
         } else {
-            home = home.push(ui.muted(words::FRIENDS_FIREWALL));
+            home = home.push(ui.muted(words::friends_firewall()));
             for lan in &server.lan {
                 home = home.push(self.address(env, lan.clone()));
             }
         }
         let mut far = column![
-            title(words::FRIENDS_FAR),
+            title(words::friends_far()),
             ui.muted(words::friends_forward(server.port))
         ]
         .spacing(6);
         far = match &self.public {
             Some(Ok(found)) => far.push(self.address(env, found.clone())),
             Some(Err(e)) => far.push(ui.text(e.as_str()).color(ui.c.error.text)),
-            None if self.asking_public => far.push(ui.muted(words::PUBLIC_ASKING)),
+            None if self.asking_public => far.push(ui.muted(words::public_asking())),
             None => far.push(
-                text_button(ui, words::PUBLIC)
+                text_button(ui, words::public())
                     .small()
                     .on_press(Message::AskPublic),
             ),
         };
-        far = far.push(ui.muted(words::FRIENDS_VPN));
+        far = far.push(ui.muted(words::friends_vpn()));
         let here = column![
-            title(words::FRIENDS_HERE),
+            title(words::friends_here()),
             self.address(env, server.join_address())
         ]
         .spacing(6);
-        let names = ui.muted(words::FRIENDS_ACCOUNTS);
+        let names = ui.muted(words::friends_accounts());
         let body = column![here, home, far, names].spacing(20);
         let body = container(dialog::scroll(ui, body)).max_height(env.ui.window.height - 220.0);
         form(env, words::friends_of(&self.name), body, Vec::new())
@@ -784,8 +788,8 @@ impl ServerPage {
         let ui = &env.ui;
         let version = self.row.as_ref().map(|r| r.version.clone());
         let body: Element<_> = match list_of {
-            None => ui.muted(strings::NOTHING).into(),
-            Some([]) => ui.muted(words::NO_CONTENT).into(),
+            None => ui.muted(strings::nothing()).into(),
+            Some([]) => ui.muted(words::no_content()).into(),
             Some(all) => list(
                 ui,
                 all.iter().map(|one| {
@@ -796,13 +800,13 @@ impl ServerPage {
                         ui.c.text_muted
                     };
                     let its = one.version.as_deref().map(sanitize);
-                    let its = strings::minecraft(its.as_deref().unwrap_or(strings::NOTHING));
+                    let its = strings::minecraft(its.as_deref().unwrap_or(strings::nothing()));
                     let text = column![
                         clamp(ui, sanitize(&one.name), 1),
                         ui.small(its).color(color)
                     ]
                     .width(Fill);
-                    let join = text_button(ui, words::JOIN)
+                    let join = text_button(ui, words::join())
                         .small()
                         .on_press(Message::Join(one.name.clone()));
                     row![text, join]
@@ -814,7 +818,7 @@ impl ServerPage {
             ),
         };
         let body = container(dialog::scroll(ui, body)).max_height(env.ui.window.height - 220.0);
-        form(env, words::PLAY_JOIN, body, Vec::new())
+        form(env, words::play_join(), body, Vec::new())
     }
 }
 
@@ -827,9 +831,9 @@ pub(super) fn form<'a>(
 ) -> Dialog<'a, Message> {
     let ui = &env.ui;
     let word = if actions.is_empty() {
-        strings::CLOSE
+        strings::close()
     } else {
-        strings::CANCEL
+        strings::cancel()
     };
     let close = text_button(ui, word).on_press(Message::Close);
     let mut buttons = vec![close.into()];
@@ -1133,13 +1137,13 @@ impl Page for ServerPage {
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         if let Some(error) = &self.error {
-            let again = text_button(ui, strings::TRY_AGAIN)
+            let again = text_button(ui, strings::try_again())
                 .icon(Icon::Refresh)
                 .on_press(Message::Reload);
-            let back = text_button(ui, strings::BACK)
+            let back = text_button(ui, strings::back())
                 .on_press(Message::Go(Route::Section(Section::Servers)));
             let buttons = vec![again.into(), back.into()];
-            return feedback::failed(ui, words::ONE_UNREADABLE, error, buttons);
+            return feedback::failed(ui, words::one_unreadable(), error, buttons);
         }
         let Some(server) = &self.row else {
             return feedback::loading_tiles(ui, 1, 6);

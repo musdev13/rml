@@ -73,7 +73,7 @@ async fn background<T: Send + 'static>(
     work: impl FnOnce() -> Outcome<T> + Send + 'static,
 ) -> Outcome<T> {
     let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()))
+    done.unwrap_or_else(|_| Err(strings::internal_error().into()))
 }
 
 /// Counts every data directory in the background.
@@ -102,7 +102,7 @@ fn set(env: &Env, key: &'static str, value: Option<String>) -> Effect<Message> {
     let title = words::saving(words::folder(key).0);
     Do::Start(Job::files(title, Changed::Library, move || {
         set_path(key, value.as_deref()).map_err(error)?;
-        Ok(words::SAVED.into())
+        Ok(words::saved().into())
     }))
     .into()
 }
@@ -163,18 +163,18 @@ impl Settings {
             let changed = one.configured != one.default;
             let (mark, note) = if one.overridden {
                 (
-                    Some((ui.c.info, words::ENVIRONMENT)),
+                    Some((ui.c.info, words::environment())),
                     words::overridden(one.key),
                 )
             } else if !one.writable {
                 (
-                    Some((ui.c.error, words::READ_ONLY)),
+                    Some((ui.c.error, words::read_only())),
                     words::default_is(&one.default),
                 )
             } else if changed {
                 (None, words::default_is(&one.default))
             } else if !one.exists {
-                (None, words::MADE_WHEN_NEEDED.into())
+                (None, words::made_when_needed().into())
             } else {
                 (None, about.into())
             };
@@ -186,14 +186,14 @@ impl Settings {
                 .map(|s| size(s.1.bytes));
             // Saved accounts are not counted
             let size = size.unwrap_or_else(|| "—".into());
-            let change = text_button(ui, words::CHANGE)
+            let change = text_button(ui, words::change())
                 .small()
                 .on_press(Message::Change(one.key));
             let back = (changed && !one.overridden).then(|| {
                 icon_button(
                     ui,
                     Icon::Undo,
-                    words::TO_DEFAULT,
+                    words::to_default(),
                     true,
                     Message::Default(one.key),
                 )
@@ -249,7 +249,7 @@ impl Page for Settings {
             Message::Reload => return self.load(env),
             Message::Change(key) => {
                 if let Some(one) = self.directory(key) {
-                    let ask = Ask::folder(paths::FOLDER).from(&one.configured);
+                    let ask = Ask::folder(paths::folder()).from(&one.configured);
                     return pick::ask(env, ask, move |picked| Message::Picked(key, picked));
                 }
             }
@@ -266,7 +266,7 @@ impl Page for Settings {
                     self.wrong = None;
                     let focus = iced::widget::operation::focus(iced::widget::Id::new(FIELD));
                     return Effect::from(Do::Run(focus))
-                        .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
+                        .and_all(Effect::toast(Kind::Warning, paths::no_picker()));
                 }
             }
             Message::Path(act) => return act.effect(),
@@ -283,7 +283,7 @@ impl Page for Settings {
                 let text = text.trim().to_string();
                 // A relative one would depend on where rml is started
                 if !musutils::fs::expand(&text).is_absolute() {
-                    self.wrong = Some(words::NOT_ABSOLUTE);
+                    self.wrong = Some(words::not_absolute());
                     return Effect::none();
                 }
                 let key = *key;
@@ -305,14 +305,14 @@ impl Page for Settings {
                             all.push(Check {
                                 ok: failed.is_none(),
                                 text: match failed {
-                                    None => words::REACHED.into(),
+                                    None => words::reached().into(),
                                     Some(e) => words::not_reached(&clean(&e.to_string())),
                                 },
                             });
                         } else if skipped {
                             all.push(Check {
                                 ok: false,
-                                text: words::NOT_ASKED.into(),
+                                text: words::not_asked().into(),
                             });
                         }
                     }
@@ -326,15 +326,15 @@ impl Page for Settings {
             }
             Message::Offline(on) => return Do::Offline(on).into(),
             Message::Copy(text) => {
-                return Effect::toast(Kind::Success, strings::COPIED)
+                return Effect::toast(Kind::Success, strings::copied())
                     .and(Do::Run(iced::clipboard::write(text)));
             }
             Message::Go(route) => return Do::Go(route).into(),
             Message::AskRestore => {
                 return Do::Confirm(Confirm {
-                    title: words::RESTORE_TITLE.into(),
-                    text: words::RESTORE_TEXT.into(),
-                    button: words::RESTORE_BUTTON,
+                    title: words::restore_title().into(),
+                    text: words::restore_text().into(),
+                    button: words::restore_button(),
                     danger: true,
                     word: None,
                     yes: Message::Restore,
@@ -343,9 +343,9 @@ impl Page for Settings {
             }
             Message::Restore => {
                 if env.fixed.is_none() {
-                    let job = Job::files(words::RESTORING, Changed::Library, || {
+                    let job = Job::files(words::restoring(), Changed::Library, || {
                         setup::restore_defaults()?;
-                        Ok(words::RESTORED.into())
+                        Ok(words::restored().into())
                     });
                     return Effect::from(Do::Start(job)).and(Do::ForgetImages);
                 }
@@ -355,13 +355,13 @@ impl Page for Settings {
     }
 
     fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
-        let reload = text_button(&env.ui, words::RELOAD)
+        let reload = text_button(&env.ui, words::reload())
             .icon(Icon::Refresh)
             .on_press(Message::Reload);
         Header {
-            subtitle: words::SUBTITLE.into(),
+            subtitle: words::subtitle().into(),
             actions: vec![reload.into()],
-            ..Header::new(strings::NAV_SETTINGS)
+            ..Header::new(strings::nav_settings())
         }
     }
 
@@ -370,31 +370,36 @@ impl Page for Settings {
         let folders: Element<'a, Message> = match &self.dirs {
             None => feedback::loading_tiles(ui, 1, 3),
             Some(Err(e)) => {
-                let again = text_button(ui, strings::TRY_AGAIN).on_press(Message::Reload);
-                let restore = text_button(ui, words::RESTORE)
+                let again = text_button(ui, strings::try_again()).on_press(Message::Reload);
+                let restore = text_button(ui, words::restore())
                     .danger()
                     .on_press(Message::AskRestore);
-                feedback::failed(ui, words::UNREADABLE, e, vec![again.into(), restore.into()])
+                feedback::failed(
+                    ui,
+                    words::unreadable(),
+                    e,
+                    vec![again.into(), restore.into()],
+                )
             }
             Some(Ok(dirs)) => self.folders(env, dirs),
         };
-        let note = ui.small(words::NOT_MOVED).color(ui.c.text_quiet);
+        let note = ui.small(words::not_moved()).color(ui.c.text_quiet);
 
-        let run = text_button(ui, words::RUN_CHECK)
+        let run = text_button(ui, words::run_check())
             .icon(Icon::Check)
             .on_press_maybe((!self.checking).then_some(Message::Check));
-        let net = switch(ui, words::NETWORK, self.network, Message::Network);
+        let net = switch(ui, words::network(), self.network, Message::Network);
         let results: Option<Element<'a, Message>> = match &self.checks {
-            _ if self.checking => Some(ui.muted(words::CHECKING).into()),
+            _ if self.checking => Some(ui.muted(words::checking()).into()),
             None => None,
             Some(Err(e)) => Some(ui.muted(e.as_str()).color(ui.c.error.text).into()),
             Some(Ok(all)) => Some(list(
                 ui,
                 all.iter().map(|one| {
                     let (tone, word) = if one.ok {
-                        (ui.c.success, words::OK)
+                        (ui.c.success, words::ok())
                     } else {
-                        (ui.c.warning, words::WARNING)
+                        (ui.c.warning, words::warning())
                     };
                     row![
                         container(badge(ui, Some(tone), None, word)).width(80),
@@ -409,8 +414,8 @@ impl Page for Settings {
         let checks = column![row![run, net].spacing(16).align_y(Center), results].spacing(8);
 
         let offline = column![
-            switch(ui, words::OFFLINE, env.offline, Message::Offline),
-            ui.small(words::OFFLINE_ABOUT).color(ui.c.text_quiet)
+            switch(ui, words::offline(), env.offline, Message::Offline),
+            ui.small(words::offline_about()).color(ui.c.text_quiet)
         ]
         .spacing(4);
         let link =
@@ -418,8 +423,8 @@ impl Page for Settings {
         let other = column![
             offline,
             row![
-                link(words::OPEN_APPEARANCE, Section::Appearance),
-                link(words::OPEN_CLEAN, Section::Clean)
+                link(words::open_appearance(), Section::Appearance),
+                link(words::open_clean(), Section::Clean)
             ]
             .spacing(8)
         ]
@@ -437,12 +442,12 @@ impl Page for Settings {
             icon_button(
                 ui,
                 Icon::Copy,
-                words::COPY,
+                words::copy(),
                 true,
                 Message::Copy(path.display().to_string())
             ),
             space().width(Fill),
-            text_button(ui, words::RESTORE)
+            text_button(ui, words::restore())
                 .ghost()
                 .on_press(Message::AskRestore),
         ]
@@ -450,19 +455,19 @@ impl Page for Settings {
         .align_y(Center);
 
         let copied: Vec<String> = about().iter().map(|(n, v)| format!("{n} {v}")).collect();
-        let copy = text_button(ui, words::COPY)
+        let copy = text_button(ui, words::copy())
             .small()
             .ghost()
             .on_press(Message::Copy(copied.join("\n")));
 
         let content = column![
-            section(ui, words::FOLDERS, None, Some(note.into()), folders),
-            section(ui, words::CHECK_SETUP, None, None, checks),
-            section(ui, words::NETWORK_PART, None, None, other),
-            section(ui, words::FILE, None, None, file),
+            section(ui, words::folders(), None, Some(note.into()), folders),
+            section(ui, words::check_setup(), None, None, checks),
+            section(ui, words::network_part(), None, None, other),
+            section(ui, words::file(), None, None, file),
             section(
                 ui,
-                words::ABOUT,
+                words::about(),
                 None,
                 Some(copy.into()),
                 properties(
@@ -482,10 +487,10 @@ impl Page for Settings {
         Some(dialog::form(
             ui,
             &words::folder_title(words::folder(key).0),
-            (words::FOLDER, field),
-            words::NOT_MOVED_HELP,
+            (words::folder_word(), field),
+            words::not_moved_help(),
             self.wrong,
-            (words::SAVE, Message::Save),
+            (words::save(), Message::Save),
             Message::Close,
         ))
     }
