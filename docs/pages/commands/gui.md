@@ -5,7 +5,7 @@ rml gui [PAGE]
 rml gui library
 ```
 
-`rml` in a window: instances, modpacks, Modrinth, versions, servers, accounts, skins and logs. Commands that ask questions in the terminal have to be run there; the page **Commands** says which.
+`rml` in a window: instances, modpacks, Modrinth, versions, servers, accounts, skins and logs. Commands that ask questions open in a terminal window: that of the variable `TERMINAL`, or one that is installed.
 
 The command is there when `rml` was built with the feature `gui`, which is off by default:
 

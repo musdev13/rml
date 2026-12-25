@@ -926,6 +926,19 @@ pub mod catalog {
     pub const INSTALL: &str = "Install";
     pub const BY_NAME: &str = "Install by name or hash";
     pub const BY_NAME_LABEL: &str = "A slug, a project ID, a version ID or a file hash";
+    pub const BY_NAME_HELP: &str = "Several slugs with spaces between them are installed at once, with \
+        what they need. An instance gets a snapshot first.";
+    pub const SEVERAL_WHERE: &str =
+        "Choose an instance or a server to install several projects into.";
+    pub const SEVERAL_SHOW: &str = "Only one project can be shown.";
+
+    pub fn installing_several(count: usize, into: &str) -> String {
+        format!("Installing {count} projects into {into}")
+    }
+
+    pub fn installed_several(count: usize, into: &str) -> String {
+        format!("{count} projects are installed into {into}")
+    }
     pub const SHOW: &str = "Show";
     pub const COPY_JSON: &str = "Copy as JSON";
     pub const COPY_COMMAND: &str = "Copy as a command";
@@ -2048,6 +2061,10 @@ pub mod commands {
     pub const NOTHING_RAN: &str = "Nothing has run yet";
     pub const BUSY: &str = "A command runs already. Stop it or wait for it.";
     pub const CANNOT_RUN: &str = "Not run";
+    pub const IN_TERMINAL: &str = "The command goes on in a terminal window.";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub const NO_TERMINAL: &str = "No terminal was found. Copy the command line and run it in one, \
+        or name yours in the variable TERMINAL.";
     pub const NEEDS_TERMINAL: &str =
         "This command asks questions. Copy the command line and run it in a terminal.";
     pub const EXPOSES: &str = "A password or token would be visible to every process in the \

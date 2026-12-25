@@ -14,10 +14,12 @@ use rmlib::extra::modrinth::{
 use super::target::{self, Fit, Target};
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::route::{Destination, Route, Section};
 use crate::gui::strings::{self, catalog as words};
+use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, surface, text_button};
 use crate::gui::widgets::clamp::clamp;
 use crate::gui::widgets::data::{badge, list};
@@ -25,6 +27,7 @@ use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, check, segments, select};
 use crate::gui::widgets::{Element, picture, slot};
+use crate::shared::command::{Invocation, run};
 use crate::shared::images::Source;
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
@@ -244,8 +247,54 @@ impl Modrinth {
         format!("{text} --limit {}", LIMITS[self.limit])
     }
 
-    fn look(&mut self, install: bool) -> Effect<Message> {
+    /// Installs all of `names` as `rml modrinth install` does.
+    fn several(&mut self, names: Vec<String>, env: &Env) -> Effect<Message> {
+        let warn = |text| Effect::toast(Kind::Warning, text);
+        let (into, option, changes) = match &self.target {
+            Some(Destination::Instance(name)) => (name, "instance", Changed::Library),
+            Some(Destination::Server(name)) => (name, "server", Changed::Servers),
+            _ => return warn(words::SEVERAL_WHERE),
+        };
+        let key = Spec::instance_key(into);
+        if option == "instance" && env.games.is_active(&key) {
+            return warn(strings::instance::RUNNING);
+        }
+        let mut args = vec!["modrinth".to_string(), "install".into()];
+        args.extend([format!("--{option}={into}"), "--yes".into(), "--".into()]);
+        let count = names.len();
+        args.extend(names);
+        let (invocation, into) = (Invocation::new(args), sanitize(into));
+        let title = words::installing_several(count, &into);
+        // Not to be stopped: it may be in the middle of changing files
+        let mut job = Job::online(title, changes, move |progress| async move {
+            progress.whole(true);
+            let (_stop, stopped) = tokio::sync::watch::channel(false);
+            let told = progress.clone();
+            let show = move |lines: Vec<String>| {
+                if let Some(line) = lines.last() {
+                    told.stage(clean(line));
+                }
+            };
+            run(&invocation, stopped, show).await?;
+            Ok(words::installed_several(count, &into))
+        });
+        if option == "instance" {
+            job = job.holds(key);
+        }
+        self.by_name = None;
+        Do::Start(job).into()
+    }
+
+    fn look(&mut self, install: bool, env: &Env) -> Effect<Message> {
         let text = self.by_name.clone().unwrap_or_default().trim().to_string();
+        let names: Vec<String> = text.split_whitespace().map(str::to_string).collect();
+        if names.len() > 1 {
+            return if install {
+                self.several(names, env)
+            } else {
+                Effect::toast(Kind::Warning, words::SEVERAL_SHOW)
+            };
+        }
         if text.is_empty() || self.looking {
             return Effect::none();
         }
@@ -441,7 +490,7 @@ impl Page for Modrinth {
                 return target::focus(BY_NAME).into();
             }
             Message::Name(text) => self.by_name = Some(text),
-            Message::Look(install) => return self.look(install),
+            Message::Look(install) => return self.look(install, env),
             Message::Looked(install, found) => {
                 if !std::mem::replace(&mut self.looking, false) {
                     return Effect::none();
@@ -560,7 +609,13 @@ impl Page for Modrinth {
         };
         Some(Dialog {
             title: words::BY_NAME.into(),
-            body: input::labelled(ui, words::BY_NAME_LABEL, field, None, None),
+            body: input::labelled(
+                ui,
+                words::BY_NAME_LABEL,
+                field,
+                Some(words::BY_NAME_HELP),
+                None,
+            ),
             buttons: vec![
                 button(strings::CANCEL, Message::Close).into(),
                 button(words::SHOW, Message::Look(false)).into(),
