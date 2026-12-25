@@ -8,7 +8,7 @@ use iced::widget::{column, container, row};
 use rmlib::extra::instances::{ExportOptions, validate_name};
 
 use super::load::Data;
-use super::{InstancePage, Message as Page, Open, form, snapshots};
+use super::{InstancePage, Message as Page, Open, form, pack, snapshots};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
@@ -91,6 +91,14 @@ pub(super) fn items<'a>(data: &Data) -> Vec<Item<'a, Page>> {
         Item::Do(Icon::Export, words::EXPORT, action(Message::AskExport)),
         Item::Line,
     ];
+    if data.from_pack {
+        let ask = |repair| Page::Pack(pack::Message::Ask(repair));
+        items.extend([
+            Item::Do(Icon::Download, words::PACK_UPDATE, ask(false)),
+            Item::Do(Icon::Refresh, words::PACK_REPAIR, ask(true)),
+            Item::Line,
+        ]);
+    }
     if cfg!(any(windows, all(unix, not(target_os = "macos")))) {
         items.extend([
             Item::Do(

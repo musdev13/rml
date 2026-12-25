@@ -563,6 +563,34 @@ pub fn icons_hint(dir: &str) -> String {
 // The page of an instance
 
 pub mod instance {
+    pub const PACK_UPDATE: &str = "Update modpack";
+    pub const PACK_REPAIR: &str = "Repair modpack";
+    pub const PACK_WHOLE: &str = "All files of the modpack are there.";
+    pub const PACK_NOTE: &str = "The worlds are backed up and a snapshot is taken first. \
+        Mods and settings of your own stay unless they are marked as replaced.";
+
+    pub fn pack_later(version: &str, minecraft: &str) -> String {
+        format!(
+            "{version} is there for Minecraft {minecraft}. It is not taken: worlds played in it cannot go back."
+        )
+    }
+
+    pub fn pack_downloading(done: usize, total: usize) -> String {
+        format!("Downloading files: {done} of {total}")
+    }
+
+    pub fn pack_backup(percent: u64) -> String {
+        format!("Backing up the worlds: {percent}%")
+    }
+
+    pub fn pack_done(updated: usize, added: usize, removed: usize) -> String {
+        format!("Modpack: {updated} updated, {added} added, {removed} removed")
+    }
+
+    pub fn pack_more(count: usize) -> String {
+        format!("and {count} more files")
+    }
+
     pub const TAB_OVERVIEW: &str = "Overview";
     pub const TAB_MODS: &str = "Mods";
     pub const TAB_PACKS: &str = "Resource packs";

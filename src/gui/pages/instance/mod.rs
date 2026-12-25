@@ -5,6 +5,7 @@ mod actions;
 mod content;
 mod load;
 mod overview;
+mod pack;
 mod settings;
 mod snapshots;
 mod worlds;
@@ -78,6 +79,7 @@ enum Open {
     Worlds(worlds::Dialogs),
     Snapshots(snapshots::Dialogs),
     Actions(actions::Dialogs),
+    Pack(pack::Asked),
 }
 
 #[derive(Clone, Debug)]
@@ -98,6 +100,7 @@ pub enum Message {
     Join(String),
     Stop,
     Content(content::Message),
+    Pack(pack::Message),
     Worlds(worlds::Message),
     Snapshots(snapshots::Message),
     Actions(actions::Message),
@@ -430,6 +433,7 @@ impl Page for InstancePage {
             Message::Worlds(message) => return self.worlds_update(message, env),
             Message::Snapshots(message) => return self.snapshots_update(message, env),
             Message::Actions(message) => return self.actions_update(message, env),
+            Message::Pack(message) => return self.pack_update(message, env),
             Message::Settings(message) => return self.settings_update(message, env),
             Message::Scrolled(position) => self.position = position,
         }
@@ -498,6 +502,7 @@ impl Page for InstancePage {
             Open::Worlds(open) => worlds::dialog(env, data, open),
             Open::Snapshots(open) => snapshots::dialog(env, open),
             Open::Actions(open) => actions::dialog(env, data, open),
+            Open::Pack(open) => pack::dialog(env, open),
         })
     }
 }

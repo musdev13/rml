@@ -41,6 +41,8 @@ pub struct Data {
     /// Wrapper, variables and window; an error if they cannot be read.
     pub settings: Outcome<LaunchSettings>,
     pub keep: Option<u32>,
+    /// Whether a modpack left its list of files, by which it is updated.
+    pub from_pack: bool,
     pub icon: Option<String>,
     pub icon_path: Option<PathBuf>,
     /// Those that can be chosen.
@@ -185,6 +187,7 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
         playtime: instances.playtime(name).unwrap_or_default(),
         settings: instances.launch_settings(name).map_err(error),
         keep: instances.world_backup_keep(name).unwrap_or_default(),
+        from_pack: instance.dir.join("rml-pack.json").is_file(),
         icon: instances.icon(name).unwrap_or_default(),
         icon_path: instances.icon_path(name).unwrap_or_default(),
         icons: Icons::read(),
