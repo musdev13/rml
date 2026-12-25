@@ -31,6 +31,7 @@ use crate::gui::widgets::dialog::{self, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::tabs;
 use crate::gui::widgets::menu::{Item, menu};
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::popup::{Place, popup};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::Outcome;
@@ -89,6 +90,7 @@ pub enum Message {
     Tab(InstanceTab),
     Go(Route),
     Folder(PathBuf),
+    Path(Act),
     Copy(String),
     Menu(HeaderMenu),
     CloseMenu,
@@ -421,6 +423,10 @@ impl Page for InstancePage {
                 self.menu = None;
                 return Do::Open(path).into();
             }
+            Message::Path(act) => {
+                self.menu = None;
+                return act.effect();
+            }
             Message::Copy(text) => return Do::Run(iced::clipboard::write(text)).into(),
             Message::Menu(menu) => self.menu = Some(menu),
             Message::CloseMenu => self.menu = None,
@@ -531,7 +537,7 @@ fn bar<'a>(
 ) -> Element<'a, Message> {
     let gap = env.ui.size.gap;
     let buttons = row(buttons).spacing(8).align_y(Center);
-    if env.ui.page_width() < 720.0 {
+    if env.ui.page_width() < 1000.0 {
         column![left.into(), buttons.wrap()].spacing(8).into()
     } else {
         row![left.into(), space().width(Fill), buttons]
@@ -547,10 +553,8 @@ fn unreadable<'a>(env: &'a Env, error: &'a str, folder: PathBuf) -> Element<'a, 
     let again = text_button(ui, strings::TRY_AGAIN)
         .icon(Icon::Refresh)
         .on_press(Message::Reload);
-    let open = text_button(ui, strings::OPEN_FOLDER)
-        .icon(Icon::Folder)
-        .on_press(Message::Folder(folder));
-    let buttons = vec![again.into(), open.into()];
+    let copy = path::folder(ui, &folder, Message::Path);
+    let buttons = vec![again.into(), copy];
     feedback::failed(ui, words::PART_FAILED, error, buttons)
 }
 

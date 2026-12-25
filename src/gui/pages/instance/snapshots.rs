@@ -19,6 +19,7 @@ use crate::gui::widgets::data::{badge, list};
 use crate::gui::widgets::dialog::{Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, labelled};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, slot};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, date, error, size};
@@ -173,6 +174,7 @@ impl InstancePage {
                 return unreadable(env, e, data.instance.dir.join(".rml").join("snapshots"));
             }
         };
+        let place = data.instance.dir.join(".rml").join("snapshots");
         let take = text_button(ui, words::TAKE_GO)
             .icon(Icon::Snapshot)
             .primary()
@@ -195,7 +197,7 @@ impl InstancePage {
                 block("chest"),
                 words::NO_SNAPSHOTS,
                 words::NO_SNAPSHOTS_TEXT,
-                vec![take.into()],
+                vec![take.into(), path::folder(ui, &place, Page::Path)],
             );
             return column![unfinished, empty].into();
         }
@@ -245,7 +247,11 @@ impl InstancePage {
         });
         column![
             unfinished,
-            bar(env, ui.muted(words::SNAPSHOTS_TEXT), vec![take.into()]),
+            bar(
+                env,
+                ui.muted(words::SNAPSHOTS_TEXT),
+                vec![take.into(), path::folder(ui, &place, Page::Path)]
+            ),
             list(ui, rows)
         ]
         .spacing(12)

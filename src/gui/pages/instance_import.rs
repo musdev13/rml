@@ -10,14 +10,14 @@ use rmlib::extra::instances::{ImportPreview, Instances, Skipped};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::rules;
 use crate::gui::strings;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::theme::{LG, XL};
 use crate::gui::widgets::button::text_button;
@@ -315,9 +315,9 @@ impl Page for InstanceImport {
                     .icon(Icon::Compass)
                     .ghost()
                     .on_press(Message::Go(Route::Find {
-                into: None,
-                kind: rmlib::extra::modrinth::ProjectType::Modpack,
-            }))
+                        into: None,
+                        kind: rmlib::extra::modrinth::ProjectType::Modpack,
+                    }))
                     .into(),
             ],
             ..Header::new(strings::IMPORT)

@@ -6,9 +6,8 @@ use std::path::{Path, PathBuf};
 use iced::Center;
 use iced::widget::row;
 
-use super::button::{icon_button, text_button};
-use super::menu::Item;
 use super::Element;
+use super::button::{icon_button, text_button};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::strings::path as words;
@@ -42,11 +41,7 @@ impl Act {
 }
 
 /// "Open folder" and "Copy path" for a folder that is managed.
-pub fn folder<'a, M: Clone + 'a>(
-    ui: &'a Ui,
-    dir: &Path,
-    on: impl Fn(Act) -> M,
-) -> Element<'a, M> {
+pub fn folder<'a, M: Clone + 'a>(ui: &'a Ui, dir: &Path, on: impl Fn(Act) -> M) -> Element<'a, M> {
     let open = text_button(ui, words::OPEN)
         .icon(Icon::Folder)
         .ghost()
@@ -73,26 +68,6 @@ pub fn small<'a, M: Clone + 'a>(ui: &'a Ui, act: Act, on: impl Fn(Act) -> M) -> 
     .into()
 }
 
-/// The entries of a menu for a file.
-pub fn file_items<'a, M>(file: &Path, on: impl Fn(Act) -> M) -> [Item<'a, M>; 2] {
-    let show = on(Act::Show(file.to_path_buf()));
-    let copy = on(Act::Copy(file.to_path_buf()));
-    [
-        Item::Do(Icon::Folder, words::SHOW, show),
-        Item::Do(Icon::Copy, words::COPY, copy),
-    ]
-}
-
-/// The entries of a menu for a folder.
-pub fn folder_items<'a, M>(dir: &Path, on: impl Fn(Act) -> M) -> [Item<'a, M>; 2] {
-    let open = on(Act::Open(dir.to_path_buf()));
-    let copy = on(Act::Copy(dir.to_path_buf()));
-    [
-        Item::Do(Icon::Folder, words::OPEN, open),
-        Item::Do(Icon::Copy, words::COPY, copy),
-    ]
-}
-
 /// A field for a path with the button that opens the picker.
 pub fn with_browse<'a, M: Clone + 'a>(
     ui: &'a Ui,
@@ -100,8 +75,5 @@ pub fn with_browse<'a, M: Clone + 'a>(
     browse: M,
 ) -> Element<'a, M> {
     let button = text_button(ui, words::BROWSE).on_press(browse);
-    row![field.into(), button]
-        .spacing(8)
-        .align_y(Center)
-        .into()
+    row![field.into(), button].spacing(8).align_y(Center).into()
 }

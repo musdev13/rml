@@ -12,14 +12,13 @@ use rmlib::extra::server::Servers;
 use super::server::{Message as Page, Open, ServerPage, form};
 use super::{Row, servers};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
-use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Destination, Route};
 use crate::gui::strings::hosting as words;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::clamp::clamp;
@@ -27,6 +26,7 @@ use crate::gui::widgets::data::{list, section};
 use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback;
 use crate::gui::widgets::input::{self, check, switch};
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::content::{self, ContentRow};
 use crate::shared::hosting::{content_rows, restart_note, toggle};
@@ -286,7 +286,8 @@ impl ServerPage {
         let upgrade = text_button(ui, words::UPGRADE)
             .icon(Icon::ArrowUp)
             .on_press_maybe((!rows.is_empty()).then_some(page(Message::Upgrade)));
-        let bar = row![field, add, upgrade, find]
+        let folder = path::folder(ui, &server.dir.join(dir), Page::Path);
+        let bar = row![field, add, upgrade, find, folder]
             .spacing(8)
             .align_y(Center)
             .wrap();
@@ -323,7 +324,8 @@ impl ServerPage {
                         true,
                         page(Message::AskRemove(one.path.clone())),
                     );
-                    row![lead, text, toggle, remove]
+                    let place = path::small(ui, Act::Show(one.path.clone()), Page::Path);
+                    row![lead, text, toggle, remove, place]
                         .spacing(12)
                         .padding([8, 0])
                         .align_y(Center)

@@ -22,6 +22,7 @@ use crate::gui::widgets::clamp::clamp;
 use crate::gui::widgets::data::{list, section, section_with_field};
 use crate::gui::widgets::feedback;
 use crate::gui::widgets::input::search;
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::Outcome;
 use crate::shared::content::{self, ContentKind};
@@ -92,6 +93,7 @@ pub enum Message {
     New,
     Control(Control),
     Play(String, String),
+    Path(Act),
 }
 
 impl Servers {
@@ -154,7 +156,15 @@ impl Servers {
         let open = text_button(ui, words::OPEN)
             .ghost()
             .on_press(Message::Open(server.name.clone(), ServerTab::Console));
-        let buttons = row(buttons).push(open).spacing(8).align_y(Center);
+        let buttons = row(buttons)
+            .push(open)
+            .push(path::small(
+                ui,
+                Act::Open(server.dir.clone()),
+                Message::Path,
+            ))
+            .spacing(8)
+            .align_y(Center);
         let state = container(server.state(ui)).width(96);
         let top: Element<_> = if wide {
             row![
@@ -264,6 +274,7 @@ impl Page for Servers {
 
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
         match message {
+            Message::Path(act) => return act.effect(),
             Message::Loaded(asked, _) if asked != self.asked => {}
             Message::Loaded(_, Ok(rows)) => {
                 let new = self.rows.as_ref().is_none_or(|old| {

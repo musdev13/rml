@@ -8,12 +8,11 @@ use rmlib::extra::server::{SAVE_TIMEOUT, Servers};
 use super::server::{Message as Page, ServerPage};
 use super::{Row, background, servers};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
-use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
+use crate::gui::pick::{self, Ask};
 use crate::gui::strings::hosting as words;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
@@ -22,6 +21,7 @@ use crate::gui::widgets::data::{columns, list, section};
 use crate::gui::widgets::dialog::Confirm;
 use crate::gui::widgets::feedback::Kind;
 use crate::gui::widgets::input::{self, switch};
+use crate::gui::widgets::path;
 use crate::gui::widgets::tiles::tiles;
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, date_of, error, size};
@@ -37,6 +37,8 @@ pub struct World {
     backups: Outcome<Vec<Backup>>,
     /// `None` if the version has none.
     packs: Option<Outcome<Vec<(String, bool)>>>,
+    /// The folder of the data packs, in the folder of the world.
+    datapacks: Option<std::path::PathBuf>,
 }
 
 pub(super) fn read(servers: &Servers, name: &str) -> World {
@@ -66,7 +68,13 @@ pub(super) fn read(servers: &Servers, name: &str) -> World {
         }
         _ => None,
     };
-    World { backups, packs }
+    let server = servers.get(name).ok();
+    let datapacks = server.and_then(|s| s.datapacks_dir().ok());
+    World {
+        backups,
+        packs,
+        datapacks,
+    }
 }
 
 #[derive(Default)]
@@ -314,7 +322,10 @@ impl ServerPage {
             backups
         ]
         .spacing(8);
-        let backups = section(ui, words::BACKUPS, count, None, backups);
+        // The world itself is above its data packs
+        let open = world.datapacks.as_deref().and_then(std::path::Path::parent);
+        let open = open.map(|dir| path::folder(ui, dir, Page::Path));
+        let backups = section(ui, words::BACKUPS, count, open, backups);
 
         let packs: Element<_> = match &world.packs {
             None => ui.muted(words::NO_DATAPACKS_HERE).into(),
@@ -370,7 +381,9 @@ impl ServerPage {
                 .into()
             }
         };
-        let packs = section(ui, words::DATAPACKS, None, None, packs);
+        let open = world.datapacks.as_deref();
+        let open = open.map(|dir| path::folder(ui, dir, Page::Path));
+        let packs = section(ui, words::DATAPACKS, None, open, packs);
         tiles(
             ui,
             columns(ui, 380.0).min(2),

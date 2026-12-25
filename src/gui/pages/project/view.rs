@@ -164,10 +164,7 @@ impl ProjectPage {
             actions,
             toolbar: Some(
                 column![
-                    row![target, have, fits]
-                        .spacing(12)
-                        .align_y(Center)
-                        .wrap(),
+                    row![target, have, fits].spacing(12).align_y(Center).wrap(),
                     self.job(env, &project.id)
                 ]
                 .spacing(8)

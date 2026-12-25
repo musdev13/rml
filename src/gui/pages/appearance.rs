@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask, NoPicker, Picked};
 use crate::gui::icons::Icon;
+use crate::gui::pick::{self, Ask, NoPicker, Picked};
 use crate::gui::prefs::{Backdrop, Change, Density, Font, LibraryView, Mode, NavPosition, Prefs};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, appearance as words, path as paths};
@@ -121,9 +121,8 @@ pub enum File {
 fn picker(file: &File) -> Ask {
     let json = (paths::JSON, &["json"][..]);
     match file {
-        File::Picture => {
-            Ask::file(words::CHOOSE_PICTURE).filter((paths::IMAGES, &["png", "jpg", "jpeg", "webp", "gif"]))
-        }
+        File::Picture => Ask::file(words::CHOOSE_PICTURE)
+            .filter((paths::IMAGES, &["png", "jpg", "jpeg", "webp", "gif"])),
         File::ImportTheme => Ask::file(words::IMPORT_THEME).filter(json),
         File::ExportTheme(name) => {
             let name = format!("{}.json", name.replace(['/', '\\'], "-"));

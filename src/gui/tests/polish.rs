@@ -21,9 +21,24 @@ fn targets(bench: &Bench) -> Vec<Target> {
         loaders: vec![loader.into()],
     };
     vec![
-        target(Destination::Instance("Last".into()), "Last", "1.21.1", "fabric"),
-        target(Destination::Instance("Other".into()), "Other", "1.20.1", "forge"),
-        target(Destination::Server("Friends".into()), "Friends", "1.20.4", "paper"),
+        target(
+            Destination::Instance("Last".into()),
+            "Last",
+            "1.21.1",
+            "fabric",
+        ),
+        target(
+            Destination::Instance("Other".into()),
+            "Other",
+            "1.20.1",
+            "forge",
+        ),
+        target(
+            Destination::Server("Friends".into()),
+            "Friends",
+            "1.20.4",
+            "paper",
+        ),
     ]
 }
 
@@ -32,10 +47,30 @@ async fn the_search_opens_for_what_one_came_from() {
     let mut bench = Bench::new("{}");
     let all = targets(&bench);
     let cases = [
-        (Destination::Instance("Other".into()), ProjectType::Mod, "1.20.1", Some("forge")),
-        (Destination::Instance("Other".into()), ProjectType::Shader, "1.20.1", None),
-        (Destination::Server("Friends".into()), ProjectType::Plugin, "1.20.4", Some("paper")),
-        (Destination::Instance("Last".into()), ProjectType::Resourcepack, "1.21.1", None),
+        (
+            Destination::Instance("Other".into()),
+            ProjectType::Mod,
+            "1.20.1",
+            Some("forge"),
+        ),
+        (
+            Destination::Instance("Other".into()),
+            ProjectType::Shader,
+            "1.20.1",
+            None,
+        ),
+        (
+            Destination::Server("Friends".into()),
+            ProjectType::Plugin,
+            "1.20.4",
+            Some("paper"),
+        ),
+        (
+            Destination::Instance("Last".into()),
+            ProjectType::Resourcepack,
+            "1.21.1",
+            None,
+        ),
     ];
     // The same page, one visit after another: nothing stays of the one before
     for (into, kind, game, loader) in cases {
@@ -127,17 +162,25 @@ async fn the_page_shows_the_install_and_can_stop_it() {
     let mut bench = Bench::new(r#"{ "mode": "dark" }"#);
     open_project(&mut bench).await;
     let env = &bench.app.env;
-    bench.app.pages.project().have(vec![file("P", "old", 5)], env);
+    bench
+        .app
+        .pages
+        .project()
+        .have(vec![file("P", "old", 5)], env);
     let size = iced::Size::new(1280.0, 800.0);
     let before = bench.picture(size).await;
     super::save(&before, "polish/installed");
 
     // Another project's job is not of this page
-    let job = Job::online("Installing Sodium", Changed::Library, |progress| async move {
-        progress.stage("sodium-new.jar");
-        progress.files(1, 3);
-        std::future::pending().await
-    });
+    let job = Job::online(
+        "Installing Sodium",
+        Changed::Library,
+        |progress| async move {
+            progress.stage("sodium-new.jar");
+            progress.files(1, 3);
+            std::future::pending().await
+        },
+    );
     let id = bench.app.env.tasks.add(job.about("P"));
     let _running = bench.app.env.tasks.next();
     tokio::task::yield_now().await;

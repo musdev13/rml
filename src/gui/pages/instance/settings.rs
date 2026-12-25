@@ -12,11 +12,10 @@ use rmlib::extra::profiles::InstanceConfig;
 use super::load::Data;
 use super::{InstancePage, Message as Page, actions};
 use crate::gui::effect::Effect;
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
-use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::data::{list, section};
@@ -24,6 +23,7 @@ use crate::gui::widgets::dialog;
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::icon_grid::{ensure, icon_grid};
 use crate::gui::widgets::input::{self, Segment, segments, select, switch};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, border};
 use crate::shared::command::Invocation;
 use crate::shared::text::sanitize;
@@ -702,7 +702,11 @@ impl InstancePage {
                 let field = input::field(ui, key.id(), default, value, false, set)
                     .on_submit(Page::Settings(Message::Save));
                 match key {
-                    Key::Java | Key::Spawn | Key::Versions | Key::Assets | Key::Libs
+                    Key::Java
+                    | Key::Spawn
+                    | Key::Versions
+                    | Key::Assets
+                    | Key::Libs
                     | Key::Auth => {
                         path::with_browse(ui, field, Page::Settings(Message::Browse(key)))
                     }

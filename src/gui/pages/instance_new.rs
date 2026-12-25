@@ -9,13 +9,12 @@ use rmlib::extra::profiles::InstanceConfig;
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
-use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
 use crate::gui::rules;
 use crate::gui::strings;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::data::badge;
@@ -23,6 +22,7 @@ use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::forms;
 use crate::gui::widgets::icon_grid::{Icons, ensure, icon_grid};
 use crate::gui::widgets::input::{self, Segment, segments, select};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, picture, rule, slot};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error, versions};
@@ -1030,8 +1030,7 @@ impl InstanceNew {
             .spacing(6);
             column![
                 column![
-                    ui.sized(strings::JAVA_FIELD, ui.sm())
-                        .font(ui.fonts.medium),
+                    ui.sized(strings::JAVA_FIELD, ui.sm()).font(ui.fonts.medium),
                     path::with_browse(
                         ui,
                         input::field(

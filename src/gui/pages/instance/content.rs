@@ -13,13 +13,13 @@ use rmlib::extra::resman::{mods as rm, resourcepacks, shaders};
 use super::load::{Data, Row, lock_file};
 use super::{InstancePage, Message as Page, Open, PART, bar, form, more, unreadable};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
-use crate::gui::pick::NoPicker;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
+use crate::gui::pick::NoPicker;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Destination, InstanceTab, Route};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, text_button};
@@ -28,6 +28,7 @@ use crate::gui::widgets::data::{badge, list, properties};
 use crate::gui::widgets::dialog::{Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, check, labelled, segments, switch};
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::content::{self, ContentKind};
 use crate::shared::images::Source;
@@ -296,8 +297,9 @@ impl InstancePage {
                     wrong: None,
                 }));
                 let ask = match kind {
-                    ContentKind::Mods => Ask::file(words::ADD_FILE_TITLE)
-                        .filter((paths::JARS, &["jar"])),
+                    ContentKind::Mods => {
+                        Ask::file(words::ADD_FILE_TITLE).filter((paths::JARS, &["jar"]))
+                    }
                     _ => Ask::file(words::ADD_FILE_TITLE).filter((paths::ZIPS, &["zip"])),
                 };
                 self.open = None;
@@ -578,6 +580,7 @@ impl InstancePage {
                     .icon(Icon::Plus)
                     .on_press(add)
                     .into(),
+                path::folder(ui, &dir, Page::Path),
             ];
             return feedback::empty(ui, block("chest"), title, words::EMPTY_CONTENT, buttons);
         }
@@ -604,6 +607,7 @@ impl InstancePage {
                 .icon(Icon::Refresh)
                 .on_press(Page::Content(Message::Check(kind, Vec::new())))
                 .into(),
+            path::folder(ui, &dir, Page::Path),
         ];
         let picked: Vec<String> = self
             .picked_rows(kind)
@@ -846,7 +850,8 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
             } else {
                 &row.name
             };
-            let body = column![properties(ui, rows), look, found].spacing(12);
+            let place = path::small(ui, Act::Show(row.path.clone()), Page::Path);
+            let body = column![properties(ui, rows), place, look, found].spacing(12);
             form(env, sanitize(title), body, None)
         }
         Dialogs::Add { path, wrong, .. } => {

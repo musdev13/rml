@@ -4,7 +4,6 @@
 use iced::Size;
 
 use super::Bench;
-use crate::gui::pick::NoPicker;
 use crate::gui::app::Message;
 use crate::gui::games::Spec;
 use crate::gui::pages::testing::LibraryMessage;
@@ -216,8 +215,8 @@ async fn what_lies_over_the_library() {
         assert!(plain != bench.shoot(&name("details"), WIDE).await);
         bench.page(LibraryMessage::CloseDetails).await;
 
-        bench.page(LibraryMessage::AskFolder).await;
-        bench.page(LibraryMessage::Picked(Err(NoPicker))).await;
+        // The dialog that stands in for the picker
+        bench.page(LibraryMessage::Folder(String::new())).await;
         bench.page(LibraryMessage::AddFolder).await;
         assert!(plain != bench.shoot(&name("folder"), WIDE).await);
         bench.page(LibraryMessage::CloseFolder).await;

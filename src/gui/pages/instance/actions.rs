@@ -10,12 +10,11 @@ use rmlib::extra::instances::{ExportOptions, validate_name};
 use super::load::Data;
 use super::{InstancePage, Message as Page, Open, form, pack, snapshots};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
-use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
@@ -23,6 +22,7 @@ use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::dialog::{Confirm, Dialog};
 use crate::gui::widgets::input::{self, Segment, check, labelled, segments};
 use crate::gui::widgets::menu::Item;
+use crate::gui::widgets::path::{self, Act};
 use crate::shared::text::sanitize;
 use crate::shared::{error, file_name};
 
@@ -80,6 +80,11 @@ pub(super) fn items<'a>(data: &Data) -> Vec<Item<'a, Page>> {
             Icon::FolderOpen,
             strings::OPEN_FOLDER,
             Page::Folder(data.instance.dir.clone()),
+        ),
+        Item::Do(
+            Icon::Copy,
+            paths::COPY,
+            Page::Path(Act::Copy(data.instance.dir.clone())),
         ),
         Item::Do(Icon::Copy, words::COPY, action(Message::AskCopy)),
         Item::Do(Icon::Edit, words::RENAME, action(Message::AskRename)),
@@ -187,9 +192,7 @@ impl InstancePage {
                 }
             }
             Message::PickedFile(picked) => {
-                return pick::then(picked, |path| {
-                    self.actions_update(Message::File(path), env)
-                });
+                return pick::then(picked, |path| self.actions_update(Message::File(path), env));
             }
             Message::File(text) => {
                 if let Some(Open::Actions(Dialogs::Export { file, wrong, .. })) = &mut self.open {

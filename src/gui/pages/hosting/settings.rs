@@ -11,10 +11,9 @@ use rmlib::extra::server::{
 use super::server::{Message as Page, Open, ServerPage, form};
 use super::{Row, background, report, servers};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::widgets::path;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
+use crate::gui::pick::{self, Ask};
 use crate::gui::strings::hosting as words;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
@@ -24,6 +23,7 @@ use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback::Kind;
 use crate::gui::widgets::icon_grid::{Icons, ensure, icon_grid};
 use crate::gui::widgets::input::{self, check, labelled, search, select, switch};
+use crate::gui::widgets::path;
 use crate::shared::text::sanitize;
 use crate::shared::{Outcome, error};
 

@@ -10,15 +10,15 @@ use iced::{Center, Fill, FillPortion, Length, Task};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
-use crate::gui::pick::{self, Ask};
-use crate::gui::strings::path as paths;
-use crate::gui::pick::NoPicker;
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::{Picture, block};
+use crate::gui::pick::NoPicker;
+use crate::gui::pick::{self, Ask};
 use crate::gui::prefs::{Change, LibraryView};
 use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::strings;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, link, play_button, surface, text_button};
 use crate::gui::widgets::clamp::clamp;
@@ -27,6 +27,7 @@ use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, Segment, segments, select};
 use crate::gui::widgets::menu::{Item, menu};
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::popup::{Place, popup};
 use crate::gui::widgets::tiles::tiles;
 use crate::gui::widgets::{Element, icon, picture, slot};
@@ -139,6 +140,7 @@ pub enum Message {
     Play(Row, bool),
     Stop(Row),
     Open(PathBuf),
+    Path(Act),
     AskDelete(Row),
     Delete(Row),
     AskForget(Row),
@@ -301,6 +303,10 @@ impl Page for Library {
                 .into();
             }
             Message::Stop(row) => return Do::StopGame(key(&row)).into(),
+            Message::Path(act) => {
+                self.menu = None;
+                return act.effect();
+            }
             Message::Open(path) => return Do::Open(path).into(),
             Message::AskDelete(row) => {
                 if env.games.is_active(&key(&row)) {
@@ -652,7 +658,9 @@ impl Library {
             ];
             let open = Message::Open(row.target.dir.clone());
             let folder = icon_button(ui, Icon::Folder, strings::OPEN_FOLDER, true, open);
-            (body, column![folder])
+            let copy = Message::Path(Act::Copy(row.target.dir.clone()));
+            let copy = icon_button(ui, Icon::Copy, paths::COPY, true, copy);
+            (body, column![folder, copy])
         } else {
             let mut about = about(row);
             if !row.pack.is_empty() {
@@ -795,12 +803,16 @@ impl Library {
             .on_press_maybe((!row.broken).then_some(Message::Go(launch)));
         let details = Message::Details(row.clone());
         let details = icon_button(ui, Icon::Info, strings::DETAILS, true, details);
+        let place = Act::Open(row.target.dir.clone());
+        let place = path::small(ui, place, Message::Path);
         let remove = (!usual).then(|| {
             let ask = Message::AskForget(row.clone());
             icon_button(ui, Icon::Close, strings::FORGET_FOLDER, true, ask)
         });
         let mark = icon(Icon::Folder, 18.0, ui.c.text_muted).into();
-        let actions = row![play, details, remove].spacing(8).align_y(Center);
+        let actions = row![play, details, place, remove]
+            .spacing(8)
+            .align_y(Center);
         item(env, mark, column![title, path], actions.into())
     }
 
@@ -848,13 +860,18 @@ fn instance_menu<'a>(env: &Env, row: &Row) -> Vec<Item<'a, Message>> {
         strings::OPEN_FOLDER,
         Message::Open(row.target.dir.clone()),
     );
+    let copy = Item::Do(
+        Icon::Copy,
+        paths::COPY,
+        Message::Path(Act::Copy(row.target.dir.clone())),
+    );
     let delete = Item::Danger(
         Icon::Trash,
         strings::DELETE,
         Message::AskDelete(row.clone()),
     );
     if row.broken {
-        return vec![open, Item::Line, delete];
+        return vec![open, copy, Item::Line, delete];
     }
     let go = |shape, word, tab| Item::Do(shape, word, Message::Go(instance(row, tab)));
     let key = key(row);
@@ -890,6 +907,7 @@ fn instance_menu<'a>(env: &Env, row: &Row) -> Vec<Item<'a, Message>> {
         go(Icon::Edit, strings::EDIT_SETTINGS, InstanceTab::Settings),
         go(Icon::Snapshot, strings::SNAPSHOTS, InstanceTab::Snapshots),
         open,
+        copy,
         Item::Line,
         delete,
     ]);

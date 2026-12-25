@@ -19,6 +19,7 @@ use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::{Env, Header, Page};
 use crate::gui::route::{Route, Section, ServerTab};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, hosting as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, link, text_button};
@@ -29,6 +30,7 @@ use crate::gui::widgets::dialog::{self, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, Segment, search, segments, tabs};
 use crate::gui::widgets::menu::{Item, menu};
+use crate::gui::widgets::path::Act;
 use crate::gui::widgets::popup::{Place, popup};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::Outcome;
@@ -267,6 +269,7 @@ pub enum Message {
     Go(Route),
     Copy(String),
     Folder,
+    Path(Act),
     More,
     CloseMore,
     Close,
@@ -427,6 +430,11 @@ impl ServerPage {
             Item::Do(Icon::Globe, words::FRIENDS, Message::Friends),
             Item::Do(Icon::Archive, words::BACK_UP_WORLD, Message::Backup),
             Item::Do(Icon::Folder, words::FOLDER, Message::Folder),
+            Item::Do(
+                Icon::Copy,
+                paths::COPY,
+                Message::Path(Act::Copy(server.dir.clone())),
+            ),
         ];
         items.push(Item::Line);
         if server.off() {
@@ -941,6 +949,10 @@ impl Page for ServerPage {
                 return Do::Go(route).into();
             }
             Message::Copy(text) => return Do::Run(iced::clipboard::write(text)).into(),
+            Message::Path(act) => {
+                self.more = false;
+                return act.effect();
+            }
             Message::Folder => {
                 self.more = false;
                 if let Some(row) = &self.row {

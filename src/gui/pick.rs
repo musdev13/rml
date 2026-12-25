@@ -146,7 +146,10 @@ pub fn ask<M: Send + 'static>(
 }
 
 /// Goes on with what was chosen, or says that there is no picker.
-pub fn then<M: Send + 'static>(picked: Picked, with: impl FnOnce(String) -> Effect<M>) -> Effect<M> {
+pub fn then<M: Send + 'static>(
+    picked: Picked,
+    with: impl FnOnce(String) -> Effect<M>,
+) -> Effect<M> {
     match picked {
         Ok(Some(path)) => with(path.display().to_string()),
         Ok(None) => Effect::none(),

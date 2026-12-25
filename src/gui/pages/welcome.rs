@@ -13,7 +13,6 @@ use rmlib::extra::profiles::{
 use super::{Env, Header, Page, blocking};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::pick::{self, Ask};
-use crate::gui::widgets::path;
 use crate::gui::prefs::{Change, Mode};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, welcome as words};
@@ -23,6 +22,7 @@ use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::forms::{card, check, command};
 use crate::gui::widgets::input::{Segment, field, labelled, segments, select};
+use crate::gui::widgets::path;
 use crate::shared::{Outcome, error};
 
 /// Whether nothing is set up yet.

@@ -846,7 +846,14 @@ impl Modrinth {
     }
 
     /// The type, the target and the filters of game and loader.
-    pub fn chosen(&self) -> (Option<ProjectType>, Option<Destination>, &[String], &[String]) {
+    pub fn chosen(
+        &self,
+    ) -> (
+        Option<ProjectType>,
+        Option<Destination>,
+        &[String],
+        &[String],
+    ) {
         (
             TYPES[self.kind],
             self.target.clone(),

@@ -25,6 +25,7 @@ use crate::gui::widgets::data::{columns, list};
 use crate::gui::widgets::dialog::{Confirm, Dialog};
 use crate::gui::widgets::feedback;
 use crate::gui::widgets::input::{self, Segment, check, labelled, segments};
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::tiles::tiles;
 use crate::gui::widgets::{Element, icon, picture, slot};
 use crate::shared::content::{self, ServerRow};
@@ -443,7 +444,10 @@ impl InstancePage {
                 block("grass"),
                 words::NO_WORLDS,
                 words::NO_WORLDS_TEXT,
-                vec![play.into()],
+                vec![
+                    play.into(),
+                    path::folder(ui, &data.instance.dir.join("saves"), Page::Path),
+                ],
             );
         }
         let kept = data
@@ -463,7 +467,8 @@ impl InstancePage {
         let version = data.instance.config.version_id.as_deref();
         let modern = version.is_some_and(quick_play);
         let rows = worlds.iter().map(|world| self.world(env, world, modern));
-        column![bar(env, left, vec![all.into()]), list(ui, rows)]
+        let folder = path::folder(ui, &data.instance.dir.join("saves"), Page::Path);
+        column![bar(env, left, vec![all.into(), folder]), list(ui, rows)]
             .spacing(12)
             .into()
     }
@@ -517,7 +522,9 @@ impl InstancePage {
             let message = Page::PlayWorld(world.name.clone());
             small(words::PLAY_GO, Icon::Play, message)
         });
-        let head = row![slot(ui, 36.0, mark), name, backups, back_up, play]
+        let place = world.path.clone();
+        let place = place.map(|dir| path::small(ui, Act::Open(dir), Page::Path));
+        let head = row![slot(ui, 36.0, mark), name, backups, back_up, play, place]
             .spacing(8)
             .align_y(Center);
         let backups = shown.then(|| {
@@ -608,7 +615,11 @@ impl InstancePage {
                 block("chest"),
                 words::NO_SHOTS,
                 words::NO_SHOTS_TEXT,
-                Vec::new(),
+                vec![path::folder(
+                    ui,
+                    &data.instance.dir.join("screenshots"),
+                    Page::Path,
+                )],
             );
         };
         let open = text_button(ui, words::OPEN_NEWEST)
@@ -622,7 +633,10 @@ impl InstancePage {
             bar(
                 env,
                 ui.muted(words::pictures(shots.len())),
-                vec![open.into()]
+                vec![
+                    open.into(),
+                    path::folder(ui, &data.instance.dir.join("screenshots"), Page::Path)
+                ]
             ),
             tiles(ui, across, all),
             more(
@@ -679,6 +693,7 @@ fn shot<'a>(env: &'a Env, row: &'a Row, width: f32) -> Element<'a, Page> {
         container(caption).width(Fill),
         icon_button(ui, Icon::External, words::OPEN_VIEWER, true, open),
         icon_button(ui, Icon::Trash, words::DELETE_SHOT, true, delete),
+        path::small(ui, Act::Show(row.path.clone()), Page::Path),
     ]
     .spacing(4)
     .align_y(Center);
