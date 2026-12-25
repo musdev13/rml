@@ -15,6 +15,7 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::route::Route;
 use crate::gui::strings::{self, commands as words};
+use crate::gui::terminal;
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::{icon_button, surface, text_button};
 use crate::gui::widgets::console::{Log, Position, console, to_end};
@@ -150,6 +151,12 @@ impl Commands {
     }
 
     fn start(&mut self, invocation: Invocation) -> Effect<Message> {
+        if invocation.terminal {
+            return match terminal::open(&invocation) {
+                Ok(()) => Effect::toast(Tone::Info, words::IN_TERMINAL),
+                Err(e) => Effect::toast(Tone::Error, e),
+            };
+        }
         self.run += 1;
         let number = self.run;
         self.log = Log::default();
@@ -194,7 +201,7 @@ impl Commands {
             wanted.set("offline", "true");
         }
         let question = wanted.confirm();
-        let invocation = match wanted.build() {
+        let mut invocation = match wanted.build() {
             Ok(invocation) => invocation,
             Err(e) => {
                 form.error = Some(e);
@@ -202,9 +209,11 @@ impl Commands {
             }
         };
         form.error = None;
+        // The game is started without questions
+        invocation.terminal &= wanted.spec.path.first().is_none_or(|p| p != "run");
         let refused = if wanted.exposes() {
             Some(words::EXPOSES)
-        } else if invocation.terminal && wanted.spec.path.first().is_none_or(|p| p != "run") {
+        } else if invocation.terminal && !terminal::takes(&invocation) {
             Some(words::NEEDS_TERMINAL)
         } else if env.offline && wanted.spec.title() == "server status" && wanted.flag("public_ip")
         {

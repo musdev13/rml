@@ -15,6 +15,7 @@ mod secret;
 mod shell;
 mod strings;
 mod tasks;
+mod terminal;
 #[cfg(test)]
 mod tests;
 mod theme;
