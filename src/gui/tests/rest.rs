@@ -7,7 +7,9 @@ use iced::Size;
 
 use super::Bench;
 use crate::gui::app::Message;
-use crate::gui::pages::testing_rest::{AccountsLoaded, Cause, Entry, LogsTab, SkinDetail, Verdict};
+use crate::gui::pages::testing_rest::{
+    AccountsLoaded, Cause, CleanItem, Entry, LogsTab, Plan, SkinDetail, Verdict,
+};
 use crate::gui::route::{Route, Section};
 use crate::shared::accounts::{AccountRow, SiteRow, SkinRow};
 use crate::shared::library::Target;
@@ -117,4 +119,29 @@ async fn logs() {
     let page = bench.app.pages.logs();
     page.show(target, LogsTab::Game, verdict, lines);
     shoot(&mut bench, "logs-game").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn clean() {
+    let mut bench = go(Route::Section(Section::Clean)).await;
+    let item = |category, path: &str, bytes| CleanItem {
+        category,
+        path: path.into(),
+        bytes,
+    };
+    bench.app.pages.clean().show(Plan {
+        items: vec![
+            item(
+                "libraries",
+                "~/rml/libs/org/lwjgl/3.3.1/lwjgl.jar",
+                41 << 20,
+            ),
+            item("libraries", "~/rml/libs/com/mojang/brigadier.jar", 3 << 20),
+            item("assets", "~/rml/assets/indexes/5.json", 190 << 20),
+            item("java", "~/rml/runtime/java-runtime-gamma", 120 << 20),
+        ],
+        refused: vec![("natives", "another launcher uses the directory".into())],
+        versions: 412 << 20,
+    });
+    shoot(&mut bench, "clean").await;
 }

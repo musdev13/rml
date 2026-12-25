@@ -1366,3 +1366,80 @@ pub mod logs {
         format!("{word} confidence")
     }
 }
+
+// Clean up
+pub mod clean {
+    pub const SUBTITLE: &str = "Remove shared files that nothing needs";
+    pub const COPY_JSON: &str = "Copy as JSON";
+    pub const AGAIN: &str = "Look again";
+    pub const BUSY: &str = "Something is being installed or changed.";
+    pub const BUSY_TEXT: &str = "Cleaning waits until it is finished.";
+    pub const CAN_BE_FREED: &str = "Can be freed";
+    pub const PREVIEW: &str = "This is a preview. Nothing has been removed.";
+    pub const WOULD: &str = "Would be removed";
+    pub const KEPT: &str = "Kept, and why";
+    pub const LEFT: &str = "Left alone";
+    pub const NOTHING: &str = "Nothing to remove";
+    pub const NOTHING_TEXT: &str = "Every shared file is in use.";
+    pub const FAILED: &str = "Nothing could be planned";
+    pub const CLEANING: &str = "Removing unused files";
+    pub const FAILED_ITEMS: &str = "Could not be removed";
+    pub const BUTTON: &str = "Remove";
+    pub const KEPT_ROWS: [(&str, &str); 3] = [
+        (
+            "Forge, OptiFine and other custom versions",
+            "They cannot be downloaded again.",
+        ),
+        (
+            "Java runtimes in use",
+            "A version, instance or server needs them.",
+        ),
+        (
+            "Instances, servers, worlds, accounts, snapshots and ~/.minecraft",
+            "They are never touched.",
+        ),
+    ];
+
+    pub fn category(id: &str) -> &'static str {
+        match id {
+            "versions" => "Versions",
+            "loader_profiles" => "Loader profiles",
+            "libraries" => "Libraries",
+            "natives" => "Natives",
+            "assets" => "Assets",
+            "java" => "Java runtimes",
+            _ => "Unfinished downloads",
+        }
+    }
+    pub fn also_versions(size: &str) -> String {
+        format!(
+            "Also remove versions and loaders that no instance uses ({size} more). You may still start them by hand."
+        )
+    }
+    pub fn items(count: usize) -> String {
+        match count {
+            1 => "1 item".into(),
+            n => format!("{n} items"),
+        }
+    }
+    pub fn more(count: usize) -> String {
+        format!("and {count} more")
+    }
+    pub fn remove(size: &str) -> String {
+        format!("Remove {size}…")
+    }
+    pub fn title(size: &str) -> String {
+        format!("Remove {size}?")
+    }
+    pub fn text(count: usize, list: &str) -> String {
+        format!(
+            "Unused shared files and folders are deleted: {count} of them ({list}). They are downloaded again if a version needs them later."
+        )
+    }
+    pub fn freed(size: &str, count: usize) -> String {
+        format!("{size} freed, {count} items removed")
+    }
+    pub fn failures(count: usize) -> String {
+        format!("{count} items could not be removed")
+    }
+}

@@ -4,6 +4,7 @@
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
 mod accounts;
+mod clean;
 mod game;
 mod home;
 mod instance;
@@ -253,6 +254,7 @@ pages! {
         Route::Section(Section::Accounts) | Route::AddAccount,
     Skins(skins: skins::Skins) = Route::Section(Section::Skins),
     Logs(logs: logs::Logs) = Route::Section(Section::Logs),
+    Clean(clean: clean::Clean) = Route::Section(Section::Clean),
     Soon(soon: soon::Soon) = _,
 }
 
@@ -312,6 +314,7 @@ pub mod testing {
 #[cfg(test)]
 pub mod testing_rest {
     pub use super::accounts::{Entry, Loaded as AccountsLoaded};
+    pub use super::clean::{Item as CleanItem, Plan};
     pub use super::logs::{Cause, Tab as LogsTab, Verdict};
     pub use super::skins::Detail as SkinDetail;
 
@@ -322,6 +325,10 @@ pub mod testing_rest {
 
         pub fn logs(&mut self) -> &mut super::logs::Logs {
             &mut self.logs
+        }
+
+        pub fn clean(&mut self) -> &mut super::clean::Clean {
+            &mut self.clean
         }
 
         pub fn skins(&mut self) -> &mut super::skins::Skins {
