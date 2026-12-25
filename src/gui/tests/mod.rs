@@ -2,6 +2,7 @@
 
 mod catalog;
 mod flow;
+mod forms;
 mod gallery;
 mod hosting;
 mod instance;

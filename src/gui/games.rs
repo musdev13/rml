@@ -45,14 +45,40 @@ impl Spec {
         }
     }
 
-    /// With more arguments of `rml run`, such as a world to open.
-    pub fn with(mut self, args: [&str; 2]) -> Self {
-        self.args.extend(args.map(str::to_string));
+    pub fn instance_key(name: &str) -> String {
+        format!("instance {name}")
+    }
+
+    /// `rml run` with choices of the user. `prepare` names an instance to be
+    /// installed and checked first.
+    pub fn custom(
+        key: String,
+        title: String,
+        subtitle: String,
+        prepare: Option<String>,
+        args: Vec<String>,
+    ) -> Self {
+        Self {
+            key,
+            title,
+            subtitle,
+            instance: prepare,
+            args,
+        }
+    }
+
+    /// The same with more options of `rml run`.
+    pub fn with(mut self, args: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        // Before what ends the options
+        let at = self.args.iter().position(|a| a == "--");
+        let at = at.unwrap_or(self.args.len());
+        self.args.splice(at..at, args.into_iter().map(Into::into));
         self
     }
 
-    pub fn instance_key(name: &str) -> String {
-        format!("instance {name}")
+    #[cfg(test)]
+    pub fn args(&self) -> &[String] {
+        &self.args
     }
 
     /// An installed version, played in the usual game directory.

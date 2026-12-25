@@ -7,6 +7,8 @@ pub mod console;
 pub mod data;
 pub mod dialog;
 pub mod feedback;
+pub mod forms;
+pub mod icon_grid;
 pub mod input;
 pub mod menu;
 pub mod popup;

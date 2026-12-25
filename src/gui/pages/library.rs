@@ -877,7 +877,8 @@ fn instance_menu<'a>(env: &Env, row: &Row) -> Vec<Item<'a, Message>> {
 }
 
 fn version_menu<'a>(row: &Row) -> Vec<Item<'a, Message>> {
-    let launch = Route::Launch(row.target.name.clone());
+    // Told from an instance of the same name, which cannot hold a colon
+    let launch = Route::Launch(format!("version:{}", row.target.name));
     vec![
         Item::Do(Icon::Play, strings::PLAY, Message::Play(row.clone(), false)),
         Item::Do(Icon::Sliders, strings::PLAY_OPTIONS, Message::Go(launch)),

@@ -9,6 +9,7 @@ mod images;
 mod pages;
 mod prefs;
 mod route;
+mod rules;
 mod shell;
 mod strings;
 mod tasks;
@@ -39,7 +40,7 @@ pub fn run(args: &GuiArgs) -> crate::shared::Outcome<()> {
     {
         return Err(strings::NO_DISPLAY.into());
     }
-    let start = args.page.unwrap_or(Section::Library);
+    let start = args.page.unwrap_or(Section::Home);
     let boot = move || App::new(Services::of_user(), start);
     let mut window = iced::application(boot, App::update, shell::view)
         .title(App::title)
