@@ -495,7 +495,9 @@ fn page(app: &App) -> Element<'_, Message> {
         .font(ui.fonts.bold)
         .tight();
     let subtitle = (!header.subtitle.is_empty()).then(|| ui.muted(header.subtitle));
-    let actions = row(header.actions.into_iter().map(|a| a.map(Message::Page))).spacing(8);
+    let actions = row(header.actions.into_iter().map(|a| a.map(Message::Page)))
+        .spacing(8)
+        .align_y(Center);
     let title = container(
         row![
             header.lead.map(|lead| lead.map(Message::Page)),

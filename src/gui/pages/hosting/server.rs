@@ -818,7 +818,12 @@ pub(super) fn form<'a>(
     actions: Vec<Element<'a, Message>>,
 ) -> Dialog<'a, Message> {
     let ui = &env.ui;
-    let close = text_button(ui, strings::CANCEL).on_press(Message::Close);
+    let word = if actions.is_empty() {
+        strings::CLOSE
+    } else {
+        strings::CANCEL
+    };
+    let close = text_button(ui, word).on_press(Message::Close);
     let mut buttons = vec![close.into()];
     buttons.extend(actions);
     Dialog {
@@ -1165,9 +1170,7 @@ impl ServerPage {
             return Effect::none();
         }
         self.console.remember(&command);
-        self.console
-            .log
-            .extend([format!("> {}", sanitize(&command))]);
+        // Its echo comes with the output
         let (servers, name) = (servers(env), self.name.clone());
         Do::Run(Task::future(async move {
             let sent = background(move || {
