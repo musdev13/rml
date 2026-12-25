@@ -614,3 +614,11 @@ async fn appearance_commands_and_settings_are_drawn() {
     bench.run(go(Section::Settings)).await;
     assert!(drawn(&bench.shoot("settings", WIDE).await));
 }
+
+/// The font of the system, whichever it is here.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_system_font() {
+    let mut bench = Bench::new(r#"{ "font": "system" }"#);
+    bench.go(Route::Section(Section::Appearance)).await;
+    assert!(drawn(&bench.shoot("system-font", WIDE).await));
+}
