@@ -394,7 +394,7 @@ impl Tasks {
                     page,
                     ..filter_of(&words).unwrap_or_default()
                 };
-                let found = accounts::skins(source, filter);
+                let found = accounts::skins(source, filter, None);
                 self.online(move |r| Reply::Skins(n, r), found);
             }
             #[cfg(not(feature = "ely"))]

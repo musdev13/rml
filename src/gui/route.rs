@@ -126,6 +126,8 @@ pub enum Route {
     },
     /// Accounts, with the sign-in with Microsoft open.
     AddAccount,
+    /// Skins, with this account of the skin site chosen.
+    SkinsOf(String),
     /// The first run.
     Welcome,
     /// A server of one's own.
@@ -150,6 +152,7 @@ impl Route {
             | Self::Game(_) => Section::Library,
             Self::Project { .. } => Section::Modrinth,
             Self::AddAccount => Section::Accounts,
+            Self::SkinsOf(_) => Section::Skins,
             Self::Welcome => Section::Home,
             Self::Server { .. } | Self::ServerNew => Section::Servers,
         }

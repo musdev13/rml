@@ -9,11 +9,14 @@ use iced::widget::{Id, column, container, row, space};
 use iced::{Center, Fill, Task};
 use rmlib::core::auth::{self, DeviceCode};
 use rmlib::extra::ely;
-use rmlib::extra::ely::skins::{ElySession, ElySkins, delete_session_at, save_session_at};
+use rmlib::extra::ely::skins::{
+    ElySession, ElySkins, SiteAccounts, add_site_at, forget_site_at, is_unnamed_site, link_site_at,
+    name_current_site_at, select_site_at, site_accounts_at,
+};
 use rmlib::extra::instances::Instances;
 use rmlib::extra::profiles::{self, DefaultAccount, Profile, ProfileKind};
 
-use super::{Env, Header, Page, blocking};
+use super::{Env, Header, Page, SiteChoice, blocking};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
@@ -51,6 +54,8 @@ pub struct Loaded {
     pub instances: Vec<String>,
     /// The Microsoft session of the login commands is there.
     pub machine: bool,
+    /// The saved accounts of the skin site.
+    pub sites: SiteAccounts,
 }
 
 /// Reads everything; to be called in the background.
@@ -88,6 +93,7 @@ fn load(dir: Option<&Path>, instances: Outcome<Instances>) -> Outcome<Loaded> {
         entries: entries.collect(),
         instances: configs.into_iter().map(|(name, _)| name).collect(),
         machine: auth::load_tokens_at(dir).ok().flatten().is_some(),
+        sites: site_accounts_at(dir).map_err(error)?,
     })
 }
 
@@ -224,8 +230,11 @@ pub enum Message {
     Key(Secret),
     AskImport,
     Import,
-    AskForgetSite,
-    ForgetSite,
+    SelectSite(String),
+    AskForgetSite(String),
+    ForgetSite(String),
+    /// The game profile of Ely.by and the site account that is to be its.
+    LinkSite(String, Option<String>),
     UseFor(Arc<Entry>),
     UseInstance(String),
     Default(Arc<Entry>),
@@ -376,6 +385,25 @@ impl Accounts {
         }
     }
 
+    /// A session saved by an older version gets its user name, once both are known.
+    fn name_current(&self, env: &Env) -> Effect<Message> {
+        let current = self.data.sites.current.as_deref();
+        let Some(Ok(Some(site))) = &self.site else {
+            return Effect::none();
+        };
+        if !current.is_some_and(is_unnamed_site) || site.variable || site.nickname.is_empty() {
+            return Effect::none();
+        }
+        let (dir, name) = (env.auth(), site.nickname.clone());
+        blocking(
+            move || {
+                name_current_site_at(dir.as_deref(), &name).map_err(error)?;
+                Ok(String::new())
+            },
+            Message::Done,
+        )
+    }
+
     fn entry(&self) -> Option<&Arc<Entry>> {
         let chosen = self.chosen.as_ref();
         let found = self.data.entries.iter().find(|e| {
@@ -398,8 +426,8 @@ fn use_for(instances: &Instances, name: &str, row: &AccountRow) -> Outcome<Strin
 
 async fn verify_and_save(dir: Option<PathBuf>, session: ElySession) -> Outcome<String> {
     let site = ElySkins::new(session.clone());
-    site.whoami().await.map_err(error)?;
-    save_session_at(dir.as_deref(), &session).map_err(error)?;
+    let account = site.whoami().await.map_err(error)?;
+    add_site_at(dir.as_deref(), &account.nickname, &session).map_err(error)?;
     Ok(words::SITE_SAVED.into())
 }
 
@@ -464,13 +492,15 @@ impl Page for Accounts {
                 (self.data, self.loaded, self.error) = (data, true, None);
                 let icons = self.data.entries.iter();
                 let icons = icons.filter_map(|e| e.row.icon.clone());
-                return Effect(icons.map(Do::Image).collect());
+                let icons = Effect(icons.map(Do::Image).collect());
+                return self.name_current(env).and_all(icons);
             }
             Message::Loaded(_, Err(e)) => (self.loaded, self.error) = (true, Some(e)),
             Message::Site(_, site) => {
                 let icon = site.as_ref().ok().and_then(|s| s.as_ref()?.icon.clone());
                 self.site = Some(site);
-                return Effect(icon.map(Do::Image).into_iter().collect());
+                let icon = Effect(icon.map(Do::Image).into_iter().collect());
+                return self.name_current(env).and_all(icon);
             }
             Message::Reload => return self.load(env),
             Message::Choose(entry) => {
@@ -639,23 +669,43 @@ impl Page for Accounts {
                 }))
                 .into();
             }
-            Message::AskForgetSite => {
-                return Do::Confirm(Confirm {
-                    title: words::FORGET_TITLE.into(),
-                    text: words::FORGET_TEXT.into(),
-                    button: words::FORGET,
-                    danger: true,
-                    word: None,
-                    yes: Message::ForgetSite,
-                })
-                .into();
-            }
-            Message::ForgetSite => {
+            Message::SelectSite(name) => {
                 let dir = env.auth();
                 return blocking(
                     move || {
-                        delete_session_at(dir.as_deref()).map_err(error)?;
+                        select_site_at(dir.as_deref(), &name).map_err(error)?;
+                        Ok(String::new())
+                    },
+                    Message::Done,
+                );
+            }
+            Message::AskForgetSite(name) => {
+                return Do::Confirm(Confirm {
+                    title: words::FORGET_TITLE.into(),
+                    text: words::forget_site(&strings::site_name(&name)),
+                    button: words::FORGET,
+                    danger: true,
+                    word: None,
+                    yes: Message::ForgetSite(name),
+                })
+                .into();
+            }
+            Message::ForgetSite(name) => {
+                let dir = env.auth();
+                return blocking(
+                    move || {
+                        forget_site_at(dir.as_deref(), &name).map_err(error)?;
                         Ok(words::SITE_FORGOTTEN.to_string())
+                    },
+                    Message::Done,
+                );
+            }
+            Message::LinkSite(profile, site) => {
+                let dir = env.auth();
+                return blocking(
+                    move || {
+                        link_site_at(dir.as_deref(), &profile, site.as_deref()).map_err(error)?;
+                        Ok(String::new())
                     },
                     Message::Done,
                 );
@@ -793,6 +843,9 @@ impl Page for Accounts {
             Message::Done(Ok(text)) => {
                 self.site = None;
                 let effect = self.load(env);
+                if text.is_empty() {
+                    return effect;
+                }
                 return effect.and(Do::Toast(feedback::Toast::new(Kind::Success, text)));
             }
             Message::Done(Err(e)) => return Effect::toast(Kind::Error, e),
@@ -1091,14 +1144,6 @@ impl Accounts {
                     .into(),
             );
         }
-        if account.provider == "ely" {
-            actions.push(
-                text_button(ui, words::SKINS)
-                    .icon(Icon::Shirt)
-                    .on_press(Message::Go(Route::Section(Section::Skins)))
-                    .into(),
-            );
-        }
         actions.push(
             text_button(ui, words::DELETE)
                 .icon(Icon::Trash)
@@ -1111,21 +1156,54 @@ impl Accounts {
             used
         ]
         .spacing(16);
+        let site = (account.provider == "ely").then(|| self.linked(env, &account.name));
         card(
             ui,
             column![
                 head,
                 properties(ui, facts),
                 used,
+                site,
                 row(actions).spacing(8).wrap()
             ]
             .spacing(14),
         )
     }
 
-    fn site<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
+    /// Which account of the site belongs to the game account `profile`.
+    fn linked<'a>(&'a self, env: &'a Env, profile: &str) -> Element<'a, Message> {
         let ui = &env.ui;
-        let state: Element<'a, Message> = match &self.site {
+        let sites = &self.data.sites;
+        let linked = sites.links.get(profile);
+        let names = sites.names.iter().cloned().map(Some);
+        let options: Vec<SiteChoice> = std::iter::once(None).chain(names).map(SiteChoice).collect();
+        let profile = profile.to_string();
+        let chosen = SiteChoice(linked.cloned());
+        let choose: Element<'a, Message> = if sites.names.is_empty() {
+            ui.small(words::NO_SITES).into()
+        } else {
+            select(ui, options, Some(chosen), move |c| {
+                Message::LinkSite(profile.clone(), c.0)
+            })
+        };
+        let skins = linked.map(|name| {
+            text_button(ui, words::OPEN_SKINS)
+                .icon(Icon::Shirt)
+                .on_press(Message::Go(Route::SkinsOf(name.clone())))
+        });
+        row![
+            container(ui.text(words::SITE_ACCOUNT).color(ui.c.text_quiet)).width(112),
+            row![choose, skins].spacing(8).align_y(Center).wrap()
+        ]
+        .spacing(16)
+        .align_y(Center)
+        .into()
+    }
+
+    /// What the site says about the current account.
+    fn site_state<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
+        let ui = &env.ui;
+        match &self.site {
             None => ui.muted(words::SITE_LOADING).into(),
             Some(Err(e)) => ui.text(e.as_str()).color(ui.c.error.text).into(),
             Some(Ok(None)) => ui.muted(words::SITE_NONE).into(),
@@ -1144,8 +1222,35 @@ impl Accounts {
                 ];
                 row![face, lines].spacing(10).align_y(Center).into()
             }
-        };
-        let signed = matches!(self.site, Some(Ok(Some(_))));
+        }
+    }
+
+    fn site<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let sites = &self.data.sites;
+        let rows = sites.names.iter().map(|name| {
+            let current = sites.current.as_deref() == Some(name.as_str());
+            let mark = current.then(|| badge(ui, Some(ui.c.info), None, words::CURRENT));
+            let choose = (!current).then(|| {
+                text_button(ui, words::MAKE_CURRENT)
+                    .small()
+                    .on_press(Message::SelectSite(name.clone()))
+            });
+            let forget = text_button(ui, words::FORGET)
+                .small()
+                .ghost()
+                .on_press(Message::AskForgetSite(name.clone()));
+            row![
+                ui.strong(strings::site_name(name)),
+                mark,
+                space().width(Fill),
+                choose,
+                forget
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into()
+        });
         let buttons = row![
             text_button(ui, words::FROM_BROWSER)
                 .icon(Icon::Import)
@@ -1155,16 +1260,17 @@ impl Accounts {
                 .icon(Icon::Key)
                 .small()
                 .on_press(Message::AskKey),
-            space().width(Fill),
-            signed.then(|| text_button(ui, words::FORGET)
-                .small()
-                .ghost()
-                .on_press(Message::AskForgetSite))
         ]
         .spacing(8);
         card(
             ui,
-            column![ui.muted(words::SITE_ABOUT), state, buttons].spacing(12),
+            column![
+                ui.muted(words::SITE_ABOUT),
+                (!sites.names.is_empty()).then(|| column(rows).spacing(6)),
+                self.site_state(env),
+                buttons
+            ]
+            .spacing(12),
         )
     }
 
@@ -1221,6 +1327,10 @@ impl Accounts {
     pub fn show(&mut self, data: Loaded, site: Outcome<Option<SiteRow>>) {
         (self.data, self.loaded, self.error) = (data, true, None);
         self.site = Some(site);
+    }
+
+    pub fn choose(&mut self, provider: &'static str, name: &str) {
+        self.chosen = Some((provider, name.into()));
     }
 }
 
