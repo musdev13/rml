@@ -22,6 +22,7 @@ use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::data::section;
 use crate::gui::widgets::feedback::Kind;
+use crate::gui::widgets::icon_grid::{Icons, ensure, icon_grid};
 use crate::gui::widgets::input::{self, Segment, check, labelled, segments, select, switch};
 use crate::shared::text::sanitize;
 use crate::shared::{Outcome, error};
@@ -69,8 +70,8 @@ pub enum Message {
     Versions(Outcome<Vec<String>>),
     Build(String),
     Builds(u64, Outcome<Vec<CoreBuild>>),
-    Icon(String),
-    Icons(Vec<String>),
+    Icon(Option<String>),
+    Icons(Icons),
     Who(Who),
     GameMode(Mode),
     Difficulty(Level),
@@ -134,7 +135,7 @@ pub struct ServerNew {
     other: text_editor::Content,
     versions: Option<Outcome<Vec<String>>>,
     builds: Option<Outcome<Vec<CoreBuild>>>,
-    icons: Vec<String>,
+    icons: Icons,
     asked: u64,
     advanced: bool,
     /// What is missing, after Create was pressed.
@@ -301,6 +302,8 @@ async fn create(servers: Servers, order: Order, progress: Progress) -> Outcome<S
         .await
         .map_err(error)?;
     if let Some(icon) = icon {
+        // A failure shows below, as that of the icon itself
+        let _ = ensure(&icon);
         servers.set_icon(&server.name, Some(&icon)).map_err(error)?;
     }
     unfinished.name = None;
@@ -355,8 +358,8 @@ impl Page for ServerNew {
     fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
         // What was typed stays while the user looks elsewhere
         let icons = Do::Run(Task::future(async {
-            let names = tokio::task::spawn_blocking(rmlib::core::icons::names).await;
-            Message::Icons(names.unwrap_or_default())
+            let icons = tokio::task::spawn_blocking(Icons::read).await;
+            Message::Icons(icons.unwrap_or_default())
         }));
         let effect: Effect<Message> = icons.into();
         let have = matches!(self.versions, Some(Ok(_)));
@@ -405,14 +408,12 @@ impl Page for ServerNew {
             Message::Build(build) => self.form.build = build,
             Message::Builds(asked, found) if asked == self.asked => self.builds = Some(found),
             Message::Builds(..) => {}
-            Message::Icon(icon) => {
-                self.form.icon = if icon == words::NO_ICON {
-                    String::new()
-                } else {
-                    icon
-                };
+            Message::Icon(icon) => self.form.icon = icon.unwrap_or_default(),
+            Message::Icons(icons) => {
+                let pictures = icons.pictures().map(Do::Image).collect();
+                self.icons = icons;
+                return Effect(pictures);
             }
-            Message::Icons(icons) => self.icons = icons,
             Message::Who(who) => self.form.who = who,
             Message::GameMode(mode) => self.form.mode = Some(mode),
             Message::Difficulty(level) => self.form.difficulty = Some(level),
@@ -548,11 +549,8 @@ impl Page for ServerNew {
 
         let name_help = (form.want == Want::Pack).then_some(words::PACK_NAME_HELP);
         let name = field(Field::Name, "name", "");
-        let mut icons = vec![words::NO_ICON.to_string()];
-        icons.extend(self.icons.iter().cloned());
-        let chosen = Some(form.icon.clone()).filter(|i| !i.is_empty());
-        let chosen = chosen.unwrap_or_else(|| words::NO_ICON.into());
-        let icon = select(ui, icons, Some(chosen), Message::Icon);
+        let chosen = Some(form.icon.as_str()).filter(|name| !name.is_empty());
+        let icon = icon_grid(ui, &env.images, &self.icons, chosen, Message::Icon);
         let named = pair(
             labelled(ui, words::NAME, name, name_help, None),
             labelled(ui, words::ICON, icon, None, None),

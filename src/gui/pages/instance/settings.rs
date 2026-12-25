@@ -19,6 +19,7 @@ use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::data::{list, section};
 use crate::gui::widgets::dialog;
 use crate::gui::widgets::feedback::{self, Kind};
+use crate::gui::widgets::icon_grid::{ensure, icon_grid};
 use crate::gui::widgets::input::{self, Segment, segments, select, switch};
 use crate::gui::widgets::{Element, border};
 use crate::shared::command::Invocation;
@@ -384,6 +385,10 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
     let mut done = words::SAVED.to_string();
     if changed(Key::Icon) {
         let icon = text(Key::Icon);
+        if let Some(icon) = &icon {
+            // A failure shows below, as that of the icon itself
+            let _ = ensure(icon);
+        }
         let changed = instances.set_icon(name, icon.as_deref()).map_err(error)?;
         if let Some(e) = changed.shortcut_error {
             done.push_str(&format!("; a menu entry keeps the old icon: {}", error(e)));
@@ -616,14 +621,13 @@ impl InstancePage {
             )
         };
         let control: Element<'a, Page> = match key {
-            Key::Icon => choose(&[
-                ("", "Default"),
-                ("grass", "Grass"),
-                ("chest", "Chest"),
-                ("sword", "Sword"),
-                ("server", "Server"),
-                ("unknown", "Block"),
-            ]),
+            Key::Icon => icon_grid(
+                ui,
+                &env.images,
+                &data.icons,
+                Some(value).filter(|name| !name.is_empty()),
+                move |name: Option<String>| set(name.unwrap_or_default()),
+            ),
             Key::Loader => choose(&[
                 ("", words::NO_LOADER),
                 ("fabric", "Fabric"),

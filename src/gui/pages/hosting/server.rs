@@ -344,6 +344,9 @@ impl ServerPage {
         if let Some(Part::Content(rows)) = &self.part {
             all.extend(rows.iter().filter_map(|r| r.icon.clone()));
         }
+        if let Some(Part::Settings(stored)) = &self.part {
+            all.extend(stored.icons.pictures());
+        }
         Effect(all.into_iter().map(Do::Image).collect())
     }
 

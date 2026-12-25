@@ -19,7 +19,7 @@ use crate::gui::strings::{self, hosting as words};
 use crate::gui::tasks::Changed;
 use crate::gui::widgets::button::{link, text_button};
 use crate::gui::widgets::clamp::clamp;
-use crate::gui::widgets::data::{list, section};
+use crate::gui::widgets::data::{list, section, section_with_field};
 use crate::gui::widgets::feedback;
 use crate::gui::widgets::input::search;
 use crate::gui::widgets::{Element, picture, slot};
@@ -389,7 +389,7 @@ impl Page for Servers {
                 note(ui, Icon::Info, ui.c.text_quiet, words::GOES_ON.into())
             ]
             .spacing(12);
-            section(ui, words::YOURS, Some(rows.len()), Some(field), content)
+            section_with_field(ui, words::YOURS, Some(rows.len()), field, content)
         };
         column![own, self.joined(env)].spacing(32).into()
     }

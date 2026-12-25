@@ -20,6 +20,7 @@ use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::data::{list, section};
 use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback::Kind;
+use crate::gui::widgets::icon_grid::{Icons, ensure, icon_grid};
 use crate::gui::widgets::input::{self, check, labelled, search, select, switch};
 use crate::shared::text::sanitize;
 use crate::shared::{Outcome, error};
@@ -57,7 +58,7 @@ pub struct Stored {
     values: BTreeMap<Key, String>,
     /// Keys of server.properties whose value was not read into the window.
     secrets: Vec<String>,
-    icons: Vec<String>,
+    pub(super) icons: Icons,
     version: String,
     core: ServerCore,
     build: Option<String>,
@@ -103,7 +104,7 @@ pub(super) fn read(servers: &Servers, name: &str) -> Outcome<Stored> {
     Ok(Stored {
         values,
         secrets,
-        icons: rmlib::core::icons::names(),
+        icons: Icons::read(),
         version: config.version_id.clone(),
         core: choice.core,
         build: choice.build,
@@ -223,6 +224,10 @@ pub(super) fn store(
     }
     server.save_properties(&properties).map_err(error)?;
     if let Some(icon) = icon {
+        if let Some(icon) = &icon {
+            // A failure shows below, as that of the icon itself
+            let _ = ensure(icon);
+        }
         servers.set_icon(name, icon.as_deref()).map_err(error)?;
     }
     Ok(words::SAVED.into())
@@ -446,21 +451,9 @@ impl ServerPage {
                 page(Message::Set(Key::AutoRestart, Typed(text.into())))
             },
         );
-        let mut icons = vec![words::NO_ICON.to_string()];
-        icons.extend(stored.icons.iter().cloned());
-        let icon = value(&Key::Icon);
-        let chosen = if icon.is_empty() {
-            words::NO_ICON.to_string()
-        } else {
-            icon.to_string()
-        };
-        let icon = select(ui, icons, Some(chosen), move |name| {
-            let name = if name == words::NO_ICON {
-                String::new()
-            } else {
-                name
-            };
-            page(Message::Set(Key::Icon, Typed(name)))
+        let chosen = Some(value(&Key::Icon)).filter(|name| !name.is_empty());
+        let icon = icon_grid(ui, &env.images, &stored.icons, chosen, move |name| {
+            page(Message::Set(Key::Icon, Typed(name.unwrap_or_default())))
         });
         let launch = column![
             labelled(

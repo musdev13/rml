@@ -1257,7 +1257,6 @@ pub mod hosting {
     pub const KEEP: &str = "Back up before each start, keep";
     pub const KEEP_HELP: &str = "How many of these backups to keep. Empty is off.";
     pub const ICON: &str = "Icon";
-    pub const NO_ICON: &str = "No icon";
     pub const SEARCH_PROPERTIES: &str = "Search server.properties";
     pub const HIDDEN: &str = "hidden";
     pub const SHOW: &str = "Show";
