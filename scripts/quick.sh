@@ -13,6 +13,9 @@ case $t in
     ;;
 esac
 
+# The interfaces are not in the default build
+[ $# -gt 0 ] || set -- --all-features
+
 cargo fmt --check
 cargo clippy --all-targets "$@" -- -D warnings
 
@@ -51,6 +54,6 @@ if [ -n "$whole" ]; then run "" "$@" $whole; fi
 if [ -n "$named" ]; then run "$t" "$@" $named; fi
 
 if [ "$total" -eq 0 ]; then
-    echo "quick: no tests match T=$t (feature-gated tests may need F=\"--features ...\")" >&2
+    echo "quick: no tests match T=$t" >&2
     exit 1
 fi
