@@ -2729,6 +2729,30 @@ pub mod appearance {
     use crate::gui::lang;
     super::texts! {
         "appearance";
+        role_tabs,
+        role_brand,
+        role_hints,
+        role_components,
+        role_panel_title,
+        role_panel_border,
+        role_selection,
+        role_background_effects,
+        role_accent,
+        role_info,
+        role_warning,
+        role_error,
+        role_success,
+        role_special,
+        role_quiet,
+        role_background,
+        role_surface,
+        role_raised,
+        role_overlay,
+        role_sunken,
+        role_text,
+        role_muted,
+        role_line,
+        role_primary,
         language,
         language_text,
         language_system,
@@ -2827,6 +2851,37 @@ pub mod appearance {
         ender_rain,
         fireflies,
         snow,
+    }
+
+    /// The name of a colour of a theme.
+    pub fn role(key: &str) -> &str {
+        match key {
+            "tabs" => role_tabs(),
+            "brand" => role_brand(),
+            "hints" => role_hints(),
+            "components" => role_components(),
+            "panel_title" => role_panel_title(),
+            "panel_border" => role_panel_border(),
+            "selection" => role_selection(),
+            "background_effects" => role_background_effects(),
+            "accent" => role_accent(),
+            "info" => role_info(),
+            "warning" => role_warning(),
+            "error" => role_error(),
+            "success" => role_success(),
+            "special" => role_special(),
+            "quiet" => role_quiet(),
+            "background" => role_background(),
+            "surface" => role_surface(),
+            "raised" => role_raised(),
+            "overlay" => role_overlay(),
+            "sunken" => role_sunken(),
+            "text" => role_text(),
+            "muted" => role_muted(),
+            "line" => role_line(),
+            "primary" => role_primary(),
+            other => other,
+        }
     }
     use crate::gui::prefs::{Font, HomeBlock};
 

@@ -634,11 +634,19 @@ async fn the_palette_finds_and_steps() {
         Message::Key(key, iced::keyboard::Modifiers::empty())
     };
     bench.run(down()).await;
-    bench.run(Message::PaletteTyped("theme".into())).await;
+    bench
+        .run(Message::PaletteTyped(
+            crate::gui::strings::palette::themes().into(),
+        ))
+        .await;
     assert!(drawn(&bench.shoot("palette-found", SMALL).await));
     bench.run(Message::PaletteTyped("xyz".into())).await;
     bench.shoot("palette-nothing", WIDE).await;
-    bench.run(Message::PaletteTyped("server".into())).await;
+    bench
+        .run(Message::PaletteTyped(
+            crate::gui::strings::nav_servers().into(),
+        ))
+        .await;
     bench.run(Message::PaletteChosen).await;
     assert!(bench.app.palette.is_none());
     assert_eq!(bench.app.route, Route::Section(Section::Servers));

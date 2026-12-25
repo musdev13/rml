@@ -416,7 +416,7 @@ impl Appearance {
                     let wrong = Editor::wrong(mode, color);
                     let field =
                         input::field(ui, "", hint, color, wrong, move |t| Message::Color(at, t));
-                    let label = container(ui.small(key.replace('_', " "))).width(120);
+                    let label = container(ui.small(words::role(key))).width(120);
                     row![label, swatch, container(field).width(110)]
                         .spacing(8)
                         .align_y(Center)
