@@ -41,7 +41,16 @@ impl Fonts {
             prefs::Font::Inter => Family::Name("Adwaita Sans"),
             prefs::Font::Manrope => Family::Name("Manrope"),
             prefs::Font::Mono => Family::Name(MONO),
+            prefs::Font::System if cfg!(windows) => Family::Name("Segoe UI"),
             prefs::Font::System => Family::SansSerif,
+        };
+        // A weight the family does not have is taken from any font that has it: on
+        // Windows that was Marlett for medium, which draws signs instead of letters.
+        // Those in the program have all three, others are sure to have few
+        let (medium, bold) = match kind {
+            prefs::Font::System if cfg!(windows) => (Weight::Semibold, Weight::Semibold),
+            prefs::Font::System => (Weight::Normal, Weight::Bold),
+            _ => (Weight::Medium, Weight::Semibold),
         };
         let font = |weight| iced::Font {
             family,
@@ -51,9 +60,22 @@ impl Fonts {
         Self {
             kind,
             normal: font(Weight::Normal),
-            medium: font(Weight::Medium),
-            bold: font(Weight::Semibold),
+            medium: font(medium),
+            bold: font(bold),
             mono: iced::Font::with_name(MONO),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_system_font_is_not_asked_for_a_medium_weight() {
+        let fonts = Fonts::of(prefs::Font::System);
+        for font in [fonts.normal, fonts.medium, fonts.bold] {
+            assert_ne!(font.weight, Weight::Medium);
         }
     }
 }
