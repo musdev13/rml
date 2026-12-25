@@ -590,7 +590,7 @@ pub mod catalog {
     pub const SORTS: [&str; 5] = ["Relevance", "Downloads", "Follows", "Newest", "Updated"];
     pub const SIDES: [&str; 3] = ["Any", "Required", "Optional"];
     pub const GAME_VERSION: &str = "Game version";
-    pub const ADD_VERSION: &str = "Add a version";
+    pub const ADD_VERSION: &str = "Add…";
     pub const LOADER: &str = "Loader";
     pub const CATEGORY: &str = "Category";
     pub const CLIENT_SIDE: &str = "On the client";
