@@ -12,7 +12,7 @@ use crate::gui::images::block;
 use crate::gui::pages::{Env, Header, target};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, catalog as words};
-use crate::gui::tasks::State;
+use crate::gui::tasks::{Entry, State};
 use crate::gui::theme::{LG, XL};
 use crate::gui::widgets::button::{icon_button, surface, text_button};
 use crate::gui::widgets::clamp::clamp;
@@ -71,6 +71,10 @@ fn made_for(version: &Version) -> String {
     clean(&format!("{games} · {}", version.loaders.join(", ")))
 }
 
+fn busy(env: &Env, project: &str) -> bool {
+    env.tasks.about(project).is_some_and(Entry::active)
+}
+
 impl ProjectPage {
     pub(super) fn top<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
         let ui = &env.ui;
@@ -94,12 +98,14 @@ impl ProjectPage {
         );
         let json = serde_json::to_string_pretty(project).unwrap_or_default();
         let copy = |shape, word, text| icon_button(ui, shape, word, false, Message::Copy(text));
+        // One install at a time: how far it is stands below
+        let idle = !busy(env, &project.id);
         // What is offered first depends on what the target already has
         let install: Element<'a, Message> = match (self.here(), self.update_to()) {
             (None, _) => text_button(ui, words::INSTALL)
                 .icon(Icon::Download)
                 .primary()
-                .on_press(Message::Install(self.version.clone()))
+                .on_press_maybe(idle.then(|| Message::Install(self.version.clone())))
                 .into(),
             (Some(_), Some(newer)) => text_button(
                 ui,
@@ -107,7 +113,7 @@ impl ProjectPage {
             )
             .icon(Icon::ArrowUp)
             .primary()
-            .on_press(Message::Install(Some(newer.id.clone())))
+            .on_press_maybe(idle.then(|| Message::Install(Some(newer.id.clone()))))
             .into(),
             (Some(_), None) => text_button(ui, words::OTHER_VERSIONS)
                 .ghost()
@@ -376,6 +382,7 @@ impl ProjectPage {
 
     fn versions<'a>(&'a self, env: &'a Env, data: &'a Data) -> Element<'a, Message> {
         let ui = &env.ui;
+        let idle = !busy(env, &data.project.id);
         let all = &data.versions;
         let fit = self.fit();
         let filters = &self.filters;
@@ -461,7 +468,7 @@ impl ProjectPage {
                 } else {
                     text_button(ui, words::INSTALL)
                         .small()
-                        .on_press(Message::Install(Some(v.id.clone())))
+                        .on_press_maybe(idle.then(|| Message::Install(Some(v.id.clone()))))
                         .into()
                 },
             ]

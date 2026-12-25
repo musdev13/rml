@@ -26,6 +26,7 @@ pub struct View {
 }
 
 impl View {
+    #[cfg(test)]
     pub const FRONT: Self = Self {
         yaw: 0.0,
         pitch: 0.0,
