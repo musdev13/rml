@@ -10,7 +10,6 @@ use crate::gui::app::Message;
 use crate::gui::pages;
 use crate::gui::pages::testing_rest::{
     AccountsLoaded, Cause, CleanItem, Entry, LogsTab, Plan, SkinDetail, Verdict, WelcomeMessage,
-    WelcomeStep,
 };
 use crate::gui::prefs::Mode;
 use crate::gui::route::{Route, Section};
