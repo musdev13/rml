@@ -1,17 +1,18 @@
 //! Carries out [`Effect`]s on background tasks, so the event loop never waits.
 
-mod accounts;
 mod command;
 mod content;
 #[cfg(feature = "server")]
 mod hosting;
 mod instances;
-mod logs;
 mod modrinth;
 pub mod settings;
-pub mod suggest;
+pub use crate::shared::suggest_find as suggest;
 mod versions;
 
+#[cfg(feature = "profiles")]
+use crate::shared::accounts;
+use crate::shared::logs;
 use std::path::PathBuf;
 
 use rmlib::core::cancellation::CancellationToken;
@@ -25,10 +26,10 @@ use super::process::Running;
 use crate::shared::library;
 pub use crate::shared::library::short;
 pub use crate::shared::size;
-use crate::shared::{date, error, file_name};
+use crate::shared::{date, error};
 
 #[cfg(test)]
-pub use logs::read_tail;
+pub use crate::shared::tail::read_tail;
 pub use modrinth::is_rule;
 #[cfg(test)]
 pub use modrinth::{own_builds_first, plain};
@@ -384,11 +385,16 @@ impl Tasks {
                 });
             }
             Effect::LoadAccounts(n) => {
-                self.read(move |r| Reply::Accounts(n, r), accounts::accounts)
+                self.read(move |r| Reply::Accounts(n, r), || accounts::accounts(None))
             }
             #[cfg(feature = "ely")]
             Effect::LoadSkins(n, source, page, words) => {
-                let found = accounts::skins(source, page, words);
+                use crate::cli::commands::ely::filter_of;
+                let filter = rmlib::extra::ely::skins::SkinFilter {
+                    page,
+                    ..filter_of(&words).unwrap_or_default()
+                };
+                let found = accounts::skins(source, filter);
                 self.online(move |r| Reply::Skins(n, r), found);
             }
             #[cfg(not(feature = "ely"))]

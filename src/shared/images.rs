@@ -24,6 +24,9 @@ pub enum Source {
     File(PathBuf),
     /// A screenshot of the game: a file that may be much larger than an icon.
     Screenshot(PathBuf),
+    /// A screenshot that is shown as wide as a page.
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    Banner(PathBuf),
     /// A picture held by a file of another kind, as a server's icon.
     #[cfg_attr(not(feature = "resman-servers"), allow(dead_code))]
     Bytes(Arc<[u8]>),
@@ -104,7 +107,7 @@ impl Raw {
                 // A file of the disk may change, and is read again quickly
                 if !matches!(
                     source,
-                    Source::File(_) | Source::Screenshot(_) | Source::Bytes(_)
+                    Source::File(_) | Source::Screenshot(_) | Source::Banner(_) | Source::Bytes(_)
                 ) {
                     self.put(file, Arc::clone(&bytes));
                 }
@@ -119,6 +122,7 @@ impl Raw {
                 Source::Face(_) | Source::Player(_) => face(&picture)?,
                 Source::File(_)
                 | Source::Screenshot(_)
+                | Source::Banner(_)
                 | Source::Bytes(_)
                 | Source::Url(_)
                 | Source::Shot { .. } => picture,
@@ -161,7 +165,7 @@ async fn read(source: &Source, offline: bool) -> Option<Vec<u8>> {
                 .await
                 .ok()?
         }
-        Source::Screenshot(path) => {
+        Source::Screenshot(path) | Source::Banner(path) => {
             let path = path.clone();
             tokio::task::spawn_blocking(move || read_file(&path, MAX_SCREENSHOT_BYTES))
                 .await

@@ -223,7 +223,7 @@ impl Library {
         let known = |row: &Row| row.target.kind == TargetKind::Directory && row.target.dir == path;
         self.folder_error = if text.is_empty() {
             Some(strings::FOLDER_NONE)
-        } else if !path.is_absolute() {
+        } else if !super::is_full(text) {
             Some(strings::FOLDER_RELATIVE)
         } else if self.rows.iter().any(known) {
             Some(strings::FOLDER_KNOWN)
@@ -253,6 +253,7 @@ impl Page for Library {
     fn changed(&mut self, what: Changed, env: &Env) -> Effect<Message> {
         match what {
             Changed::Library => self.load(env),
+            Changed::Servers => Effect::none(),
         }
     }
 
@@ -876,7 +877,8 @@ fn instance_menu<'a>(env: &Env, row: &Row) -> Vec<Item<'a, Message>> {
 }
 
 fn version_menu<'a>(row: &Row) -> Vec<Item<'a, Message>> {
-    let launch = Route::Launch(row.target.name.clone());
+    // Told from an instance of the same name, which cannot hold a colon
+    let launch = Route::Launch(format!("version:{}", row.target.name));
     vec![
         Item::Do(Icon::Play, strings::PLAY, Message::Play(row.clone(), false)),
         Item::Do(Icon::Sliders, strings::PLAY_OPTIONS, Message::Go(launch)),

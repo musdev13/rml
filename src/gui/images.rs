@@ -12,6 +12,8 @@ use crate::shared::images::{Raw, Source, decode};
 const KEPT: usize = 512;
 /// The longest side kept, in pixels.
 const SIDE: u32 = 256;
+/// The same of a [`Source::Banner`].
+const WIDE_SIDE: u32 = 1600;
 /// Up to this side a picture is pixel art.
 const PIXELS: u32 = 64;
 
@@ -24,9 +26,13 @@ pub struct Picture {
 
 impl Picture {
     fn new(picture: image::DynamicImage) -> Self {
+        Self::within(picture, SIDE)
+    }
+
+    fn within(picture: image::DynamicImage, most: u32) -> Self {
         let side = picture.width().max(picture.height());
-        let picture = if side > SIDE {
-            picture.thumbnail(SIDE, SIDE)
+        let picture = if side > most {
+            picture.thumbnail(most, most)
         } else {
             picture
         };
@@ -77,7 +83,12 @@ impl Images {
         self.pictures.insert(source.clone(), None);
         let raw = Arc::clone(&self.raw);
         Task::future(async move {
-            let picture = raw.load(source.clone(), false, |p| Some(Picture::new(p)));
+            let most = match source {
+                Source::Banner(_) => WIDE_SIDE,
+                _ => SIDE,
+            };
+            let made = move |p| Some(Picture::within(p, most));
+            let picture = raw.load(source.clone(), false, made);
             let picture = picture.await;
             (source, picture)
         })
@@ -89,7 +100,12 @@ impl Images {
 
     /// Reads the files again when they are next asked for: they may have changed.
     pub fn forget_files(&mut self) {
-        let is_file = |s: &Source| matches!(s, Source::File(_) | Source::Screenshot(_));
+        let is_file = |s: &Source| {
+            matches!(
+                s,
+                Source::File(_) | Source::Screenshot(_) | Source::Banner(_)
+            )
+        };
         self.pictures.retain(|source, _| !is_file(source));
     }
 }

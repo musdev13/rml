@@ -20,7 +20,7 @@
 ## Add a page
 
 1. Copy the order of `pages/library.rs`: state, `Message`, loading, `impl Page`, drawing.
-2. Enter it in `pages/mod.rs`: `mod name;` and a line in `pages!` above `Soon`, with its routes. A new kind of route goes into `route.rs`, with its section, and gets a title in `soon.rs` only while it has no page.
+2. Enter it in `pages/mod.rs`: `mod name;` and a line in `pages!`, with its routes. A new kind of route goes into `route.rs`, with its section.
 3. Words go into `strings.rs`, under a heading of the page.
 4. Add its states to `tests/shots.rs` (ready, loading, empty, error), run `make gui-shots` and look at the pictures next to the mockup, dark and light, 1280x800 and 960x640. Behaviour goes into `tests/flow.rs`.
 

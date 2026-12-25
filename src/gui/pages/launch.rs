@@ -1,0 +1,1235 @@
+//! The choices before a launch: everything `rml run` takes, for an instance, an
+//! installed version or a game folder. Only what differs from the saved
+//! settings becomes an option.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use iced::widget::{column, container, row, text_editor};
+use iced::{Center, Fill, Task};
+use rmlib::core::run::ServerAddress;
+use rmlib::extra::instances::{Instances, LaunchSettings, Loader};
+use rmlib::extra::profiles::InstanceConfig;
+
+use super::{Env, Header, Page};
+use crate::gui::effect::{Do, Effect};
+use crate::gui::games::Spec;
+use crate::gui::icons::Icon;
+use crate::gui::images::block;
+use crate::gui::route::{InstanceTab, Route, Section};
+use crate::gui::rules;
+use crate::gui::strings;
+use crate::gui::theme::LG;
+use crate::gui::widgets::button::text_button;
+use crate::gui::widgets::clamp::clamp;
+use crate::gui::widgets::dialog::{self, Confirm, Dialog};
+use crate::gui::widgets::feedback::{self, Kind, Toast};
+use crate::gui::widgets::forms;
+use crate::gui::widgets::input::{self, Segment, segments, select};
+use crate::gui::widgets::{Element, picture, slot};
+use crate::shared::images::Source;
+use crate::shared::library::{self, TargetKind};
+use crate::shared::text::{clean, sanitize};
+use crate::shared::{Outcome, error};
+
+const SAVE: &str = "launch-save";
+
+/// Something that can be started.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thing {
+    pub kind: TargetKind,
+    /// The name of the instance, the id of the version or the folder as shown.
+    pub name: String,
+    pub dir: PathBuf,
+    pub version: Option<String>,
+    pub loader: Option<&'static str>,
+    /// The folder has its settings in `rml.json`.
+    pub saved: bool,
+    pub icon: Option<Source>,
+}
+
+impl std::fmt::Display for Thing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = sanitize(&self.name);
+        match self.kind {
+            TargetKind::Instance => f.write_str(&name),
+            TargetKind::Version => f.write_str(&strings::installed_version(&name)),
+            TargetKind::Directory => f.write_str(&strings::game_folder(&name)),
+        }
+    }
+}
+
+/// The saved settings of what is chosen; they stand in the empty fields.
+#[derive(Clone, Debug, Default)]
+pub struct Saved {
+    pub config: InstanceConfig,
+    pub settings: LaunchSettings,
+    pub worlds: Vec<String>,
+    /// The address of the first server of its list.
+    pub server: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Found {
+    pub things: Vec<Thing>,
+    /// Saved account profiles.
+    pub accounts: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct Launch {
+    /// Of the route.
+    target: String,
+    asked: u64,
+    loaded: Option<Result<(), String>>,
+    things: Vec<Thing>,
+    accounts: Vec<String>,
+    chosen: Option<Thing>,
+    saved: Saved,
+    pub form: Form,
+    advanced: bool,
+    tried: bool,
+    env_text: text_editor::Content,
+    /// The path typed in the dialog that saves a settings file.
+    save: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Start {
+    #[default]
+    Menu,
+    World,
+    Server,
+}
+
+/// A choice between what is saved, on and off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Switch {
+    #[default]
+    AsSet,
+    On,
+    Off,
+}
+
+impl Switch {
+    const ALL: [Self; 3] = [Self::AsSet, Self::On, Self::Off];
+}
+
+impl std::fmt::Display for Switch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::AsSet => strings::AS_SET,
+            Self::On => strings::ON,
+            Self::Off => strings::OFF,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Account {
+    #[default]
+    AsSet,
+    None,
+    Profile(String),
+}
+
+impl std::fmt::Display for Account {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AsSet => f.write_str(strings::AS_SET),
+            Self::None => f.write_str(strings::NO_ACCOUNT),
+            Self::Profile(name) => f.write_str(&sanitize(name)),
+        }
+    }
+}
+
+/// The loader to start instead of the saved one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Other(Option<Loader>);
+
+impl std::fmt::Display for Other {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            None => strings::AS_SET,
+            Some(loader) => strings::loader_name(Some(loader.id())),
+        })
+    }
+}
+
+/// The fields of text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    World,
+    Server,
+    Width,
+    Height,
+    Java,
+    JvmArgs,
+    GameArgs,
+    Wrapper,
+    Build,
+    Username,
+    Uuid,
+    Token,
+    Xuid,
+    Accounts,
+    GamePath,
+    SpawnPath,
+    Versions,
+    Assets,
+    Libs,
+    Jar,
+    VersionJson,
+    LogFile,
+    From,
+    /// The version a game folder runs.
+    Version,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Form {
+    pub offline: bool,
+    pub account: Account,
+    /// In gigabytes.
+    pub ram: Option<u32>,
+    pub start: Start,
+    pub loader: Option<Loader>,
+    pub betafix: Switch,
+    pub ely: Switch,
+    pub env: String,
+    text: std::collections::HashMap<Field, String>,
+}
+
+impl std::hash::Hash for Field {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (*self as u8).hash(state);
+    }
+}
+
+impl Form {
+    pub fn get(&self, field: Field) -> &str {
+        self.text.get(&field).map_or("", String::as_str)
+    }
+
+    pub fn set(&mut self, field: Field, text: String) {
+        self.text.insert(field, text);
+    }
+
+    fn some(&self, field: Field) -> Option<&str> {
+        Some(self.get(field).trim()).filter(|t| !t.is_empty())
+    }
+}
+
+/// Why nothing is started, and the field it is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wrong(pub Option<Field>, pub String);
+
+/// The options of `rml run` for these choices.
+pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<String>, Wrong> {
+    let wrong = |field, text: &str| Err(Wrong(Some(field), text.to_string()));
+    let mut args = vec!["run".to_string()];
+    let path = |text: &str| musutils::fs::expand(text).display().to_string();
+    let instance = thing.kind == TargetKind::Instance;
+    let from = form.some(Field::From).map(path);
+    if instance {
+        for field in [Field::From, Field::GamePath] {
+            if form.some(field).is_some() {
+                return wrong(field, strings::NOT_FOR_INSTANCES);
+            }
+        }
+    }
+    match thing.kind {
+        // Saving reads the settings of the folder of the instance
+        TargetKind::Instance if output.is_some() => {
+            args.push(format!("--instance={}", thing.dir.display()));
+        }
+        TargetKind::Instance => args.push(format!("--instance-name={}", thing.name)),
+        TargetKind::Directory => match &from {
+            Some(_) => args.push(format!("--game-path={}", thing.dir.display())),
+            None if thing.saved => args.push(format!("--instance={}", thing.dir.display())),
+            None => args.push(format!("--game-path={}", thing.dir.display())),
+        },
+        TargetKind::Version => {}
+    }
+    if let Some(from) = from {
+        let flag = if Path::new(&from).is_dir() {
+            "instance"
+        } else {
+            "instance-file"
+        };
+        args.push(format!("--{flag}={from}"));
+    }
+    if form.offline && instance && output.is_none() {
+        args.push("--offline".into());
+    }
+    match &form.account {
+        Account::AsSet => {}
+        Account::None => args.push("--no-profile".into()),
+        Account::Profile(name) => args.push(format!("--profile={name}")),
+    }
+    if let Some(gb) = form.ram {
+        args.push(format!("--ram={gb}G"));
+    }
+    match form.start {
+        Start::Menu => {}
+        Start::World => match form.some(Field::World) {
+            Some(world) => args.push(format!("--world={world}")),
+            None => return wrong(Field::World, strings::WORLD_NONE),
+        },
+        Start::Server => match form.some(Field::Server) {
+            Some(server) if server.parse::<ServerAddress>().is_ok() => {
+                args.push(format!("--server={server}"));
+            }
+            _ => return wrong(Field::Server, strings::SERVER_WRONG),
+        },
+    }
+    match (form.some(Field::Width), form.some(Field::Height)) {
+        (None, None) => {}
+        (width, height) => {
+            let side = |text: Option<&str>| text?.parse::<u32>().ok().filter(|n| *n > 0);
+            match (side(width), side(height)) {
+                (Some(width), Some(height)) => {
+                    args.push(format!("--width={width}"));
+                    args.push(format!("--height={height}"));
+                }
+                _ => return wrong(Field::Width, strings::SIDES_WRONG),
+            }
+        }
+    }
+    for (field, flag) in [(Field::JvmArgs, "jvm-args"), (Field::GameArgs, "game-args")] {
+        if let Some(text) = form.some(field) {
+            if let Some(e) = rules::args_error(text) {
+                return Err(Wrong(Some(field), e));
+            }
+            args.push(format!("--{flag}={text}"));
+        }
+    }
+    if let Some(wrapper) = form.some(Field::Wrapper) {
+        if let Some(e) = rules::args_error(wrapper) {
+            return Err(Wrong(Some(Field::Wrapper), e));
+        }
+        args.push(format!("--wrapper={wrapper}"));
+    }
+    for (name, value) in rules::env_lines(&form.env).map_err(|e| Wrong(None, e))? {
+        args.push(format!("--env={name}={value}"));
+    }
+    if let Some(loader) = form.loader {
+        match form.some(Field::Build) {
+            Some(build) => args.push(format!("--{}={build}", loader.id())),
+            None => return wrong(Field::Build, strings::BUILD_NONE),
+        }
+    }
+    match form.betafix {
+        Switch::AsSet => {}
+        Switch::On => args.push("--betafix".into()),
+        Switch::Off => args.push("--no-betafix".into()),
+    }
+    match form.ely {
+        Switch::AsSet => {}
+        Switch::On => args.push("--ely".into()),
+        Switch::Off => args.push("--no-ely".into()),
+    }
+    if form.loader == Some(Loader::NeoForge) && form.some(Field::Jar).is_some() {
+        return wrong(Field::Jar, strings::JAR_NEOFORGE);
+    }
+    for (field, flag) in [
+        (Field::Username, "username"),
+        (Field::Uuid, "uuid"),
+        (Field::Token, "token"),
+        (Field::Xuid, "xuid"),
+    ] {
+        args.extend(form.some(field).map(|v| format!("--{flag}={v}")));
+    }
+    if let Some(java) = form.some(Field::Java) {
+        let java = crate::cli::commands::instance::java_setting(java.into());
+        args.push(format!("--java={}", java.display()));
+    }
+    for (field, flag) in [
+        (Field::Accounts, "auth-path"),
+        (Field::GamePath, "game-path"),
+        (Field::SpawnPath, "spawn-path"),
+        (Field::Versions, "versions"),
+        (Field::Assets, "assets"),
+        (Field::Libs, "libs"),
+        (Field::Jar, "jar"),
+        (Field::VersionJson, "version-json"),
+        (Field::LogFile, "log-file"),
+    ] {
+        args.extend(form.some(field).map(|v| format!("--{flag}={}", path(v))));
+    }
+    if let Some(output) = output {
+        args.push(format!("--instance-output={}", path(output)));
+    }
+    let version = match thing.kind {
+        TargetKind::Version => Some(thing.name.clone()),
+        TargetKind::Directory if !thing.saved && form.some(Field::From).is_none() => {
+            match form.some(Field::Version) {
+                Some(version) => Some(version.to_string()),
+                None => return wrong(Field::Version, strings::VERSION_NONE),
+            }
+        }
+        _ => None,
+    };
+    if let Some(version) = version {
+        args.push("--".into());
+        args.push(version);
+    }
+    Ok(args)
+}
+
+#[derive(Clone, Debug)]
+pub enum Message {
+    Loaded(u64, Outcome<Arc<Found>>),
+    Read(u64, Outcome<Arc<Saved>>),
+    Reload,
+    Choose(Thing),
+    Offline(bool),
+    Account(Account),
+    Ram(u32),
+    Start(Start),
+    Loader(Option<Loader>),
+    Betafix(Switch),
+    Ely(Switch),
+    Text(Field, String),
+    Env(text_editor::Action),
+    Advanced,
+    Play,
+    /// Print the command of the launch instead.
+    Just,
+    AskSave,
+    SavePath(String),
+    Save,
+    /// The file is there, and the user said to replace it.
+    Overwrite(String),
+    CloseSave,
+    Copy,
+    Go(Route),
+}
+
+fn find(env: &Env, asked: u64) -> Task<Message> {
+    let instances = env.instances();
+    let tested = env.fixed.is_some();
+    Task::future(async move {
+        let work = move || -> Outcome<Arc<Found>> {
+            let rows = library::rows(&instances()?, Vec::new(), tested)?;
+            let things = rows.into_iter().filter(|r| !r.broken).map(|row| Thing {
+                kind: row.target.kind,
+                name: row.target.name,
+                dir: row.target.dir,
+                version: row.target.version,
+                loader: row.target.loader,
+                saved: row.target.saved,
+                icon: row.icon,
+            });
+            let mut found = Found {
+                things: things.collect(),
+                accounts: Vec::new(),
+            };
+            if !tested {
+                use rmlib::extra::profiles::{ProfileKind, list_profiles};
+                for kind in [ProfileKind::Ms, ProfileKind::Ely] {
+                    found.accounts.extend(list_profiles(kind).map_err(error)?);
+                }
+            }
+            Ok(Arc::new(found))
+        };
+        let done = tokio::task::spawn_blocking(work).await;
+        let done = done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+        Message::Loaded(asked, done.map_err(|e| clean(&e)))
+    })
+}
+
+/// The saved settings of `thing`.
+fn read(instances: &Instances, thing: &Thing) -> Outcome<Saved> {
+    let mut saved = Saved::default();
+    if thing.kind == TargetKind::Instance {
+        saved.config = instances.get(&thing.name).map_err(error)?.config;
+        saved.settings = instances.launch_settings(&thing.name).map_err(error)?;
+    } else if thing.kind == TargetKind::Directory && thing.saved {
+        let file = rmlib::extra::profiles::instance_default_path(&thing.dir);
+        saved.config = rmlib::extra::profiles::load_instance(&file).map_err(error)?;
+        saved.settings = rmlib::extra::instances::load_launch_settings(&file).map_err(error)?;
+    }
+    if thing.kind != TargetKind::Version {
+        let saves = std::fs::read_dir(thing.dir.join("saves"));
+        for entry in saves.into_iter().flatten().flatten() {
+            if entry.path().join("level.dat").is_file() {
+                saved.worlds.extend(entry.file_name().into_string().ok());
+            }
+        }
+        saved.worlds.sort();
+        #[cfg(feature = "resman-servers")]
+        {
+            let servers = rmlib::extra::resman::servers::Servers::at(&thing.dir).list();
+            saved.server = servers
+                .ok()
+                .and_then(|s| s.into_iter().find(|s| !s.hidden))
+                .map(|s| s.address);
+        }
+    }
+    Ok(saved)
+}
+
+fn key_of(thing: &Thing) -> String {
+    match thing.kind {
+        TargetKind::Instance => Spec::instance_key(&thing.name),
+        TargetKind::Version => Spec::version_key(&thing.name),
+        TargetKind::Directory => format!("folder {}", thing.dir.display()),
+    }
+}
+
+impl Launch {
+    fn choose(&mut self, thing: Thing, env: &Env) -> Effect<Message> {
+        self.asked += 1;
+        self.form = Form::default();
+        self.env_text = text_editor::Content::new();
+        self.saved = Saved::default();
+        self.tried = false;
+        let (asked, instances, of) = (self.asked, env.instances(), thing.clone());
+        let icon = thing.icon.clone().map(Do::Image);
+        self.chosen = Some(thing);
+        let mut effect = Effect::from(Do::Run(Task::future(async move {
+            let work = move || read(&instances()?, &of);
+            let done = tokio::task::spawn_blocking(work).await;
+            let done = done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+            Message::Read(asked, done.map(Arc::new).map_err(|e| clean(&e)))
+        })));
+        effect.0.extend(icon);
+        effect
+    }
+
+    /// What the route asks for: a folder by its path, `version:ID`, or a name.
+    fn wanted(&self) -> Option<Thing> {
+        let target = self.target.as_str();
+        let of = |kind: TargetKind, name: &str| {
+            let found = self.things.iter().find(|t| {
+                t.kind == kind
+                    && match kind {
+                        TargetKind::Directory => t.dir == Path::new(name),
+                        _ => t.name == name,
+                    }
+            });
+            found.cloned()
+        };
+        match target.strip_prefix("version:") {
+            Some(id) => of(TargetKind::Version, id),
+            None => of(TargetKind::Instance, target)
+                .or_else(|| of(TargetKind::Directory, target))
+                .or_else(|| of(TargetKind::Version, target)),
+        }
+    }
+
+    fn spec(&self, thing: &Thing, args: Vec<String>) -> Spec {
+        let version = thing.version.as_deref().map(sanitize).unwrap_or_default();
+        let about = match thing.kind {
+            TargetKind::Instance => {
+                format!("{version} · {}", strings::loader_name(thing.loader))
+            }
+            _ => String::new(),
+        };
+        // Installed and checked first, unless the choices change what that would be
+        let plain = !self.form.offline
+            && self.form.loader.is_none()
+            && self.form.account == Account::AsSet
+            && thing.kind == TargetKind::Instance;
+        let prepare = plain.then(|| thing.name.clone());
+        let title = match thing.kind {
+            TargetKind::Version => strings::minecraft(&sanitize(&thing.name)),
+            _ => sanitize(&thing.name),
+        };
+        Spec::custom(key_of(thing), title, about, prepare, args)
+    }
+
+    /// Starts `rml run`, with `--just-command` or a settings file to write.
+    fn start(&mut self, env: &Env, output: Option<&str>, just: bool) -> Effect<Message> {
+        let Some(thing) = self.chosen.clone() else {
+            return Effect::none();
+        };
+        if output.is_none() && !just && env.games.is_active(&key_of(&thing)) {
+            return Do::Go(Route::Game(key_of(&thing))).into();
+        }
+        match args(&thing, &self.form, output) {
+            Ok(mut args) => {
+                let spec = if output.is_some() || just {
+                    let at = args.iter().position(|a| a == "--");
+                    if just {
+                        args.insert(at.unwrap_or(args.len()), "--just-command".into());
+                    }
+                    let title = if just {
+                        strings::JUST_TITLE
+                    } else {
+                        strings::SAVE_TITLE
+                    };
+                    let title = format!("{title}: {}", sanitize(&thing.name));
+                    let key = format!("command {}", key_of(&thing));
+                    Spec::custom(key, title, String::new(), None, args)
+                } else {
+                    self.spec(&thing, args)
+                };
+                Do::Play(spec).into()
+            }
+            Err(Wrong(field, text)) => {
+                self.tried = true;
+                if !matches!(
+                    field,
+                    Some(Field::World | Field::Server | Field::Width | Field::Version)
+                ) {
+                    self.advanced = true;
+                }
+                Effect::toast(Kind::Error, text)
+            }
+        }
+    }
+}
+
+impl Page for Launch {
+    type Message = Message;
+
+    fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
+        if let Route::Launch(target) = route {
+            if *target != self.target {
+                self.chosen = None;
+                self.loaded = None;
+            }
+            self.target = target.clone();
+        }
+        self.save = None;
+        self.asked += 1;
+        Do::Run(find(env, self.asked)).into()
+    }
+
+    fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
+        match message {
+            Message::Loaded(asked, _) if asked != self.asked => {}
+            Message::Loaded(_, Err(e)) => self.loaded = Some(Err(e)),
+            Message::Loaded(_, Ok(found)) => {
+                self.things = found.things.clone();
+                self.accounts = found.accounts.clone();
+                self.loaded = Some(Ok(()));
+                // What was chosen and typed stays, as long as it is there
+                let kept = self.chosen.as_ref().filter(|c| self.things.contains(c));
+                if kept.is_none() {
+                    let first = self.wanted().or_else(|| self.things.first().cloned());
+                    self.chosen = None;
+                    if let Some(first) = first {
+                        return self.choose(first, env);
+                    }
+                }
+            }
+            Message::Read(asked, _) if asked != self.asked => {}
+            Message::Read(_, Ok(saved)) => {
+                self.saved = Arc::unwrap_or_clone(saved);
+                if let Some(world) = self.saved.worlds.first() {
+                    self.form.set(Field::World, world.clone());
+                }
+                if let Some(server) = &self.saved.server {
+                    self.form.set(Field::Server, server.clone());
+                }
+            }
+            Message::Read(_, Err(e)) => return Effect::toast(Kind::Warning, e),
+            Message::Reload => {
+                self.loaded = None;
+                self.asked += 1;
+                return Do::Run(find(env, self.asked)).into();
+            }
+            Message::Choose(thing) => return self.choose(thing, env),
+            Message::Offline(on) => self.form.offline = on,
+            Message::Account(account) => self.form.account = account,
+            Message::Ram(gb) => self.form.ram = Some(gb),
+            Message::Start(start) => self.form.start = start,
+            Message::Loader(loader) => self.form.loader = loader,
+            Message::Betafix(on) => self.form.betafix = on,
+            Message::Ely(on) => self.form.ely = on,
+            Message::Text(field, text) => self.form.set(field, text),
+            Message::Env(action) => {
+                self.env_text.perform(action);
+                self.form.env = self.env_text.text();
+            }
+            Message::Advanced => self.advanced = !self.advanced,
+            Message::Play => return self.start(env, None, false),
+            Message::Just => return self.start(env, None, true),
+            Message::AskSave => {
+                let dir = self.chosen.as_ref().map(|t| t.dir.join("launch.json"));
+                let path = dir.map(|d| library::short(&d)).unwrap_or_default();
+                self.save = Some(path);
+                return Do::Run(iced::widget::operation::focus(iced::widget::Id::new(SAVE))).into();
+            }
+            Message::SavePath(path) => self.save = Some(path),
+            Message::Save => {
+                let path = self.save.clone().unwrap_or_default();
+                if path.trim().is_empty() {
+                    return Effect::none();
+                }
+                self.save = None;
+                let path = path.trim().to_string();
+                if musutils::fs::expand(&path).exists() {
+                    return Do::Confirm(Confirm {
+                        title: strings::replace_file(&sanitize(&path)),
+                        text: strings::REPLACE_TEXT.into(),
+                        button: strings::REPLACE,
+                        danger: true,
+                        word: None,
+                        yes: Message::Overwrite(path),
+                    })
+                    .into();
+                }
+                return self.start(env, Some(&path), false);
+            }
+            Message::Overwrite(path) => return self.start(env, Some(&path), false),
+            Message::CloseSave => self.save = None,
+            Message::Copy => {
+                let Some(line) = self.line() else {
+                    return Effect::none();
+                };
+                return Effect::from(Do::Run(iced::clipboard::write(line)))
+                    .and(Do::Toast(Toast::new(Kind::Success, strings::COPIED)));
+            }
+            Message::Go(route) => return Do::Go(route).into(),
+        }
+        Effect::none()
+    }
+
+    fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
+        let ui = &env.ui;
+        let mut crumbs = vec![(
+            Section::Library.title().to_string(),
+            Route::Section(Section::Library),
+        )];
+        let Some(thing) = &self.chosen else {
+            return Header {
+                crumbs,
+                ..Header::new(strings::LAUNCH)
+            };
+        };
+        if thing.kind == TargetKind::Instance {
+            let tab = InstanceTab::Overview;
+            let name = thing.name.clone();
+            crumbs.push((sanitize(&name), Route::Instance { name, tab }));
+        }
+        let version = thing.version.as_deref().map(sanitize);
+        let subtitle = version.map_or_else(String::new, |v| {
+            format!(
+                "{} · {}",
+                strings::minecraft(&v),
+                strings::loader_name(thing.loader)
+            )
+        });
+        let icon = thing.icon.as_ref().and_then(|i| env.images.get(i));
+        let icon = icon.unwrap_or_else(|| block("grass"));
+        Header {
+            crumbs,
+            subtitle,
+            lead: Some(slot(ui, 72.0, picture(icon, 72.0))),
+            ..Header::new(if thing.kind == TargetKind::Instance {
+                strings::LAUNCH.to_string()
+            } else {
+                sanitize(&thing.name)
+            })
+        }
+    }
+
+    fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
+        let ui = &env.ui;
+        match &self.loaded {
+            None => return feedback::loading_tiles(ui, 1, 4),
+            Some(Err(e)) => {
+                let again = text_button(ui, strings::TRY_AGAIN)
+                    .icon(Icon::Refresh)
+                    .on_press(Message::Reload);
+                return feedback::failed(ui, strings::LIBRARY_FAILED, e, vec![again.into()]);
+            }
+            Some(Ok(())) => {}
+        }
+        let Some(thing) = &self.chosen else {
+            let new = text_button(ui, strings::NEW_INSTANCE)
+                .primary()
+                .on_press(Message::Go(Route::InstanceNew));
+            return feedback::empty(
+                ui,
+                block("grass"),
+                strings::NOTHING_TO_PLAY,
+                strings::NOTHING_TO_PLAY_TEXT,
+                vec![new.into()],
+            );
+        };
+        forms::split(ui, self.main(env, thing), self.side(env, thing))
+    }
+
+    fn dialog<'a>(&'a self, env: &'a Env) -> Option<Dialog<'a, Message>> {
+        let ui = &env.ui;
+        let path = self.save.as_ref()?;
+        let field = input::field(ui, SAVE, "launch.json", path, false, Message::SavePath);
+        Some(dialog::form(
+            ui,
+            strings::SAVE_SETTINGS,
+            (strings::SETTINGS_FILE, field.font(ui.fonts.mono)),
+            strings::SAVE_HELP,
+            None,
+            (strings::SAVE, Message::Save),
+            Message::CloseSave,
+        ))
+    }
+}
+
+impl Launch {
+    fn line(&self) -> Option<String> {
+        let thing = self.chosen.as_ref()?;
+        args(thing, &self.form, None)
+            .ok()
+            .map(|a| rules::command_line(&a))
+    }
+
+    /// The error of a field, once a launch was tried.
+    fn wrong(&self, thing: &Thing, field: Field) -> Option<String> {
+        if !self.tried {
+            return None;
+        }
+        match args(thing, &self.form, None) {
+            Err(Wrong(at, text)) if at == Some(field) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn input<'a>(
+        &'a self,
+        env: &'a Env,
+        field: Field,
+        id: &'static str,
+        hint: &str,
+        wrong: bool,
+    ) -> iced::widget::TextInput<'a, Message> {
+        let value = self.form.get(field);
+        input::field(&env.ui, id, hint, value, wrong, move |t| {
+            Message::Text(field, t)
+        })
+    }
+
+    fn labelled<'a>(
+        &'a self,
+        env: &'a Env,
+        thing: &Thing,
+        label: &'static str,
+        field: Field,
+        id: &'static str,
+        hint: &str,
+    ) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let wrong = self.wrong(thing, field);
+        let mut input = self.input(env, field, id, hint, wrong.is_some());
+        if field == Field::Token {
+            input = input.secure(true);
+        }
+        let wrong = wrong.map(|w| ui.small(w).color(ui.c.error.text));
+        column![ui.sized(label, ui.sm()).font(ui.fonts.medium), input, wrong]
+            .spacing(6)
+            .into()
+    }
+
+    fn main<'a>(&'a self, env: &'a Env, thing: &'a Thing) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let form = &self.form;
+        let config = &self.saved.config;
+        let what = column![
+            ui.sized(strings::WHAT, ui.sm()).font(ui.fonts.medium),
+            select(
+                ui,
+                self.things.clone(),
+                Some(thing.clone()),
+                Message::Choose
+            )
+        ]
+        .spacing(6);
+        let mut rows = Vec::new();
+        if thing.kind == TargetKind::Directory && !thing.saved {
+            let wrong = self.wrong(thing, Field::Version);
+            let field = self.input(
+                env,
+                Field::Version,
+                "launch-version",
+                "1.21.1",
+                wrong.is_some(),
+            );
+            rows.push(forms::setting(
+                ui,
+                strings::STEP_VERSION,
+                strings::FOLDER_VERSION,
+                field,
+                wrong,
+            ));
+        }
+        if thing.kind == TargetKind::Instance {
+            rows.push(forms::setting(
+                ui,
+                strings::PLAY_OFFLINE,
+                strings::OFFLINE_ABOUT,
+                crate::gui::widgets::input::switch(ui, strings::ON, form.offline, Message::Offline),
+                None,
+            ));
+        }
+        let accounts: Vec<Account> = [Account::AsSet, Account::None]
+            .into_iter()
+            .chain(self.accounts.iter().cloned().map(Account::Profile))
+            .collect();
+        let saved_account = match (&config.profile, &config.username) {
+            (_, Some(name)) => strings::saved_as(&sanitize(name)),
+            _ => strings::ACCOUNT_REFRESHED.into(),
+        };
+        rows.push(forms::setting(
+            ui,
+            strings::ACCOUNT,
+            saved_account,
+            select(ui, accounts, Some(form.account.clone()), Message::Account),
+            None,
+        ));
+        let saved_ram = config.ram.as_deref().map(sanitize);
+        let saved_gb = saved_ram
+            .as_deref()
+            .and_then(|r| r.trim_end_matches(['G', 'g']).parse::<u32>().ok());
+        let shown = match (form.ram, &saved_ram) {
+            (Some(gb), _) => strings::gigabytes(gb),
+            (None, Some(saved)) => saved.clone(),
+            (None, None) => strings::gigabytes(4),
+        };
+        let gb = form.ram.or(saved_gb).unwrap_or(4);
+        rows.push(forms::setting(
+            ui,
+            strings::MEMORY,
+            strings::FOR_THIS_LAUNCH,
+            forms::range(ui, 1, 16, gb, shown, Message::Ram),
+            None,
+        ));
+        let starts = [
+            (Start::Menu, Segment::Word(strings::START_MENU)),
+            (Start::World, Segment::Word(strings::START_WORLD)),
+            (Start::Server, Segment::Word(strings::START_SERVER)),
+        ];
+        let start = segments(ui, starts, form.start, Message::Start);
+        let start_field: Option<Element<'a, Message>> = match form.start {
+            Start::Menu => None,
+            Start::World if !self.saved.worlds.is_empty() => {
+                let chosen = Some(form.get(Field::World).to_string());
+                Some(select(ui, self.saved.worlds.clone(), chosen, |w| {
+                    Message::Text(Field::World, w)
+                }))
+            }
+            Start::World => Some(
+                self.input(
+                    env,
+                    Field::World,
+                    "launch-world",
+                    strings::WORLD_HINT,
+                    false,
+                )
+                .into(),
+            ),
+            Start::Server => Some(
+                self.input(
+                    env,
+                    Field::Server,
+                    "launch-server",
+                    "host or host:port",
+                    false,
+                )
+                .into(),
+            ),
+        };
+        let wrong = self
+            .wrong(thing, Field::World)
+            .or_else(|| self.wrong(thing, Field::Server));
+        rows.push(forms::setting(
+            ui,
+            strings::START_IN,
+            strings::START_IN_ABOUT,
+            column![start, start_field].spacing(8),
+            wrong,
+        ));
+        let window = self.saved.settings.window;
+        let width = window.map_or_else(|| strings::WIDTH.into(), |w| w.width.to_string());
+        let height = window.map_or_else(|| strings::HEIGHT.into(), |w| w.height.to_string());
+        let wrong = self.wrong(thing, Field::Width);
+        let sides = row![
+            self.input(env, Field::Width, "launch-width", &width, wrong.is_some()),
+            ui.muted("×"),
+            self.input(
+                env,
+                Field::Height,
+                "launch-height",
+                &height,
+                wrong.is_some()
+            ),
+        ]
+        .spacing(8)
+        .align_y(Center);
+        rows.push(forms::setting(
+            ui,
+            strings::WINDOW_SIZE,
+            strings::WIDTH_AND_HEIGHT,
+            sides,
+            wrong,
+        ));
+        let advanced = text_button(ui, strings::ADVANCED)
+            .icon(if self.advanced {
+                Icon::ChevronDown
+            } else {
+                Icon::ChevronRight
+            })
+            .ghost()
+            .on_press(Message::Advanced);
+        let more = self.advanced.then(|| self.more(env, thing));
+        column![what, forms::settings(ui, rows), advanced, more]
+            .spacing(16)
+            .into()
+    }
+
+    fn more<'a>(&'a self, env: &'a Env, thing: &'a Thing) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let config = &self.saved.config;
+        let settings = &self.saved.settings;
+        let text = |value: &Option<String>, other: &str| {
+            value.as_deref().map_or_else(|| other.to_string(), sanitize)
+        };
+        let java = config.java.as_ref().map(|j| j.display().to_string());
+        let heading = |name| ui.heading(name, LG).color(ui.c.title);
+        let field =
+            |label, field, id, hint: &str| self.labelled(env, thing, label, field, id, hint);
+        let choice = |label: &'static str, chosen, message: fn(Switch) -> Message| {
+            column![
+                ui.sized(label, ui.sm()).font(ui.fonts.medium),
+                select(ui, Switch::ALL.to_vec(), Some(chosen), message)
+            ]
+            .spacing(6)
+        };
+        let loaders: Vec<Other> = std::iter::once(None)
+            .chain(Loader::ALL.into_iter().map(Some))
+            .map(Other)
+            .collect();
+        let loader = column![
+            ui.sized(strings::MOD_LOADER, ui.sm()).font(ui.fonts.medium),
+            select(ui, loaders, Some(Other(self.form.loader)), |o: Other| {
+                Message::Loader(o.0)
+            })
+        ]
+        .spacing(6);
+        let build = self.form.loader.map(|_| {
+            field(
+                strings::LOADER_VERSION,
+                Field::Build,
+                "launch-build",
+                "0.16.9",
+            )
+        });
+        let variables = column![
+            ui.sized(strings::ENVIRONMENT, ui.sm())
+                .font(ui.fonts.medium),
+            forms::lines(ui, "KEY=VALUE", &self.env_text, Message::Env)
+        ]
+        .spacing(6);
+        column![
+            heading(strings::JAVA_AND_ARGS),
+            field(
+                strings::JAVA_FIELD,
+                Field::Java,
+                "launch-java",
+                &text(&java, strings::JAVA_HINT)
+            ),
+            field(
+                strings::JVM_ARGS,
+                Field::JvmArgs,
+                "launch-jvm",
+                &text(&config.jvm_args, "")
+            ),
+            field(
+                strings::GAME_ARGS,
+                Field::GameArgs,
+                "launch-game",
+                &text(&config.game_args, "")
+            ),
+            field(
+                strings::WRAPPER,
+                Field::Wrapper,
+                "launch-wrapper",
+                &text(&settings.wrapper, "")
+            ),
+            variables,
+            heading(strings::LOADER_AND_FIXES),
+            loader,
+            build,
+            choice(strings::BETAFIX, self.form.betafix, Message::Betafix),
+            heading(strings::ACCOUNT_BY_HAND),
+            field(
+                strings::NICKNAME_WORD,
+                Field::Username,
+                "launch-nick",
+                &text(&config.username, strings::FROM_ACCOUNT)
+            ),
+            choice(strings::ELY, self.form.ely, Message::Ely),
+            field("UUID", Field::Uuid, "launch-uuid", ""),
+            field(strings::TOKEN, Field::Token, "launch-token", ""),
+            field(strings::XUID, Field::Xuid, "launch-xuid", ""),
+            field(
+                strings::ACCOUNTS_FOLDER,
+                Field::Accounts,
+                "launch-auth",
+                "~/rml/auth"
+            ),
+            heading(strings::FOLDERS_AND_FILES),
+            field(
+                strings::GAME_FOLDER,
+                Field::GamePath,
+                "launch-gamepath",
+                strings::GAME_FOLDER_HINT
+            ),
+            field(
+                strings::START_FOLDER,
+                Field::SpawnPath,
+                "launch-spawn",
+                strings::START_FOLDER_HINT
+            ),
+            field(
+                strings::VERSIONS_FOLDER,
+                Field::Versions,
+                "launch-versions",
+                "~/rml/versions"
+            ),
+            field(
+                strings::ASSETS_FOLDER,
+                Field::Assets,
+                "launch-assets",
+                "~/rml/assets"
+            ),
+            field(
+                strings::LIBS_FOLDER,
+                Field::Libs,
+                "launch-libs",
+                "~/rml/libs"
+            ),
+            field(strings::CLIENT_JAR, Field::Jar, "launch-jar", ""),
+            field(strings::VERSION_JSON, Field::VersionJson, "launch-json", ""),
+            field(
+                strings::LOG_FILE,
+                Field::LogFile,
+                "launch-log",
+                "logs/rml-latest.log"
+            ),
+            field(
+                strings::LOAD_FROM,
+                Field::From,
+                "launch-from",
+                "~/games/pack/rml.json"
+            ),
+        ]
+        .spacing(12)
+        .into()
+    }
+
+    /// What is started, the buttons and the command.
+    fn side<'a>(&'a self, env: &'a Env, thing: &'a Thing) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let version = thing.version.as_deref().map(sanitize);
+        let about = match thing.kind {
+            TargetKind::Instance => format!(
+                "{} · {}",
+                strings::minecraft(&version.unwrap_or_default()),
+                strings::loader_name(thing.loader)
+            ),
+            TargetKind::Version => strings::WITHOUT_INSTANCE.into(),
+            TargetKind::Directory => library::short(&thing.dir),
+        };
+        let running = env.games.is_active(&key_of(thing));
+        let play = text_button(
+            ui,
+            if running {
+                strings::SHOW_GAME
+            } else {
+                strings::PLAY
+            },
+        )
+        .icon(Icon::Play)
+        .primary()
+        .on_press(Message::Play);
+        let save = text_button(ui, strings::SAVE_SETTINGS)
+            .small()
+            .on_press(Message::AskSave);
+        let just = text_button(ui, strings::JUST_COMMAND)
+            .small()
+            .on_press(Message::Just);
+        let card = forms::card(
+            ui,
+            column![
+                clamp(ui, sanitize(&thing.name), 2)
+                    .size(LG)
+                    .font(ui.fonts.bold),
+                ui.muted(about),
+                container(play).width(Fill).padding([8, 0]),
+                row![save, just].spacing(8).wrap()
+            ]
+            .spacing(6),
+        );
+        let line = self.line().unwrap_or_else(|| strings::LINE_WRONG.into());
+        column![card, forms::command(ui, line, Message::Copy)]
+            .spacing(12)
+            .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn thing(kind: TargetKind, name: &str) -> Thing {
+        Thing {
+            kind,
+            name: name.into(),
+            dir: Path::new("/games").join(name),
+            version: None,
+            loader: None,
+            saved: false,
+            icon: None,
+        }
+    }
+
+    #[test]
+    fn only_what_was_chosen_becomes_an_option() {
+        let mut form = Form::default();
+        let instance = thing(TargetKind::Instance, "Fun");
+        assert_eq!(
+            args(&instance, &form, None).unwrap(),
+            ["run", "--instance-name=Fun"]
+        );
+        form.offline = true;
+        form.ram = Some(6);
+        form.start = Start::Server;
+        form.set(Field::Server, "localhost:25565".into());
+        form.set(Field::Width, "800".into());
+        assert_eq!(
+            args(&instance, &form, None).unwrap_err().0,
+            Some(Field::Width)
+        );
+        form.set(Field::Height, "600".into());
+        assert_eq!(
+            args(&instance, &form, None).unwrap()[2..],
+            [
+                "--offline",
+                "--ram=6G",
+                "--server=localhost:25565",
+                "--width=800",
+                "--height=600"
+            ]
+        );
+        let version = thing(TargetKind::Version, "1.21.1");
+        assert_eq!(
+            args(&version, &Form::default(), None).unwrap(),
+            ["run", "--", "1.21.1"]
+        );
+        let folder = thing(TargetKind::Directory, "old");
+        let error = args(&folder, &Form::default(), None).unwrap_err();
+        assert_eq!(error.0, Some(Field::Version));
+        // Paths are written as the system does
+        let output = std::env::temp_dir().join("a.json");
+        let output = output.to_str().unwrap();
+        let saved = args(&instance, &Form::default(), Some(output)).unwrap();
+        let from = format!("--instance={}", instance.dir.display());
+        let to = format!("--instance-output={output}");
+        assert_eq!(saved, ["run", from.as_str(), to.as_str()]);
+    }
+}

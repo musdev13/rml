@@ -49,6 +49,46 @@ impl Spec {
         format!("instance {name}")
     }
 
+    /// `rml run` with choices of the user. `prepare` names an instance to be
+    /// installed and checked first.
+    pub fn custom(
+        key: String,
+        title: String,
+        subtitle: String,
+        prepare: Option<String>,
+        args: Vec<String>,
+    ) -> Self {
+        Self {
+            key,
+            title,
+            subtitle,
+            instance: prepare,
+            args,
+        }
+    }
+
+    /// The same with more options of `rml run`.
+    pub fn with(mut self, args: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        // Before what ends the options
+        let at = self.args.iter().position(|a| a == "--");
+        let at = at.unwrap_or(self.args.len());
+        self.args.splice(at..at, args.into_iter().map(Into::into));
+        self
+    }
+
+    /// Nothing is fetched or renewed for this start.
+    pub fn go_offline(&mut self) {
+        if !self.args.iter().any(|a| a == "--offline") {
+            *self = self.clone().with(["--offline"]);
+        }
+        self.instance = None;
+    }
+
+    #[cfg(test)]
+    pub fn args(&self) -> &[String] {
+        &self.args
+    }
+
     /// An installed version, played in the usual game directory.
     pub fn version(id: &str) -> Self {
         Self {

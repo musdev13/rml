@@ -108,6 +108,15 @@ impl From<scrollable::Viewport> for Position {
     }
 }
 
+impl Position {
+    /// Takes over where the view is now. Only going up ends the following: a log
+    /// that grew while the window was not drawn leaves its end behind as well.
+    pub fn moved(&mut self, now: Self) {
+        let follows = now.follows || self.follows && now.top >= self.top;
+        *self = Self { follows, ..now };
+    }
+}
+
 /// Goes to the last line.
 pub fn to_end<M: Send + 'static>(id: &'static str) -> Task<M> {
     iced::widget::operation::snap_to(Id::new(id), scrollable::RelativeOffset::END)
@@ -119,6 +128,21 @@ pub fn console<'a, M: 'a>(
     id: &'static str,
     log: &'a Log,
     shown: impl Fn(&Line) -> bool,
+    position: Position,
+    width: f32,
+    on_scroll: impl Fn(Position) -> M + 'a,
+) -> Element<'a, M> {
+    console_marked(ui, id, log, shown, |_| false, position, width, on_scroll)
+}
+
+/// [`console`] with a ground under the line that `marked` picks.
+#[allow(clippy::too_many_arguments)]
+pub fn console_marked<'a, M: 'a>(
+    ui: &Ui,
+    id: &'static str,
+    log: &'a Log,
+    shown: impl Fn(&Line) -> bool,
+    marked: impl Fn(&Line) -> bool,
     position: Position,
     width: f32,
     on_scroll: impl Fn(Position) -> M + 'a,
@@ -155,15 +179,21 @@ pub fn console<'a, M: 'a>(
             Level::Warning => ui.c.warning.text,
             Level::Error => ui.c.error.text,
         };
-        content.push(
-            text(broken(&line.text, columns))
-                .size(size)
-                .font(ui.fonts.mono)
-                .line_height(text::LineHeight::Absolute(height.into()))
-                .wrapping(text::Wrapping::None)
-                .color(color)
-                .into(),
-        );
+        let words = text(broken(&line.text, columns))
+            .size(size)
+            .font(ui.fonts.mono)
+            .line_height(text::LineHeight::Absolute(height.into()))
+            .wrapping(text::Wrapping::None)
+            .color(color);
+        content.push(if marked(line) {
+            let ground = ui.c.accent.scale_alpha(0.3);
+            container(words)
+                .width(Fill)
+                .style(move |_| container::background(ground))
+                .into()
+        } else {
+            words.into()
+        });
     }
     let rest = |rows: usize| space().height(rows as f32 * height);
     let content = column![
@@ -187,6 +217,22 @@ pub fn console<'a, M: 'a>(
         ..container::Style::default()
     })
     .into()
+}
+
+/// Where the line with this number begins, in pixels from the top.
+pub fn offset_of(ui: &Ui, log: &Log, line: usize, width: f32) -> f32 {
+    let size = ui.sm();
+    let letter = width_of("0000000000", size, ui.fonts.mono) / 10.0;
+    let columns = (((width - 48.0) / letter).floor() as usize).max(20);
+    let before = log.lines().take(line);
+    let rows: usize = before.map(|l| l.width.div_ceil(columns).max(1)).sum();
+    rows as f32 * (size * 1.55).round()
+}
+
+/// Goes this far down.
+pub fn to<M: Send + 'static>(id: &'static str, y: f32) -> Task<M> {
+    let offset = scrollable::AbsoluteOffset { x: 0.0, y };
+    iced::widget::operation::scroll_to(Id::new(id), offset)
 }
 
 /// `line` with a break after every so many characters.
@@ -227,6 +273,25 @@ mod tests {
         log.extend((0..KEPT).map(|n| n.to_string()));
         assert_eq!(log.lines().count(), KEPT);
         assert_eq!(log.lines().next().unwrap().text, "0");
+    }
+
+    #[test]
+    fn only_going_up_ends_the_following() {
+        let at = |top, follows| Position {
+            top,
+            height: 500.0,
+            follows,
+        };
+        let mut position = at(100.0, true);
+        // The log grew by a lot
+        position.moved(at(100.0, false));
+        assert!(position.follows);
+        position.moved(at(60.0, false));
+        assert!(!position.follows);
+        position.moved(at(80.0, false));
+        assert!(!position.follows);
+        position.moved(at(900.0, true));
+        assert!(position.follows);
     }
 
     #[test]

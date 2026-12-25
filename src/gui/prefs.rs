@@ -39,8 +39,20 @@ choice!(Density { Compact = "compact", Cozy = "cozy", Comfortable = "comfortable
 choice!(Font { Inter = "inter", Manrope = "manrope", Mono = "mono", System = "system" });
 choice!(NavPosition { Left = "left", Top = "top", Icons = "icons" });
 choice!(LibraryView { Grid = "grid", List = "list" });
+choice!(
+    /// What moves behind the window.
+    Backdrop {
+        Off = "off",
+        Stars = "stars",
+        EnderRain = "ender-rain",
+        Fireflies = "fireflies",
+        Snow = "snow",
+    }
+);
 
 const RADIUS: std::ops::RangeInclusive<f32> = 0.0..=16.0;
+/// How much of a picture behind the window is covered.
+const DIM: std::ops::RangeInclusive<f32> = 0.4..=0.95;
 const SCALE: std::ops::RangeInclusive<f32> = 0.85..=1.3;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +68,14 @@ pub struct Prefs {
     pub nav_order: Vec<Section>,
     pub nav_hidden: Vec<Section>,
     pub library_view: LibraryView,
+    /// Every block of Home once.
+    pub home_order: Vec<HomeBlock>,
+    pub home_hidden: Vec<HomeBlock>,
+    pub effect: Backdrop,
+    /// The file of a picture behind the window; empty for none.
+    pub picture: String,
+    pub dim: f32,
+    pub reduced_motion: bool,
 }
 
 impl Default for Prefs {
@@ -71,14 +91,18 @@ impl Default for Prefs {
             nav_order: Section::ALL.to_vec(),
             nav_hidden: Vec::new(),
             library_view: LibraryView::Grid,
+            home_order: HomeBlock::ALL.to_vec(),
+            home_hidden: Vec::new(),
+            effect: Backdrop::Off,
+            picture: String::new(),
+            dim: 0.7,
+            reduced_motion: false,
         }
     }
 }
 
 /// One preference changed.
 #[derive(Clone, Debug, PartialEq)]
-// The page Appearance will set the others
-#[allow(dead_code)]
 pub enum Change {
     Theme(String),
     Mode(Mode),
@@ -90,6 +114,36 @@ pub enum Change {
     NavOrder(Vec<Section>),
     NavHidden(Vec<Section>),
     LibraryView(LibraryView),
+    HomeOrder(Vec<HomeBlock>),
+    HomeHidden(Vec<HomeBlock>),
+    Effect(Backdrop),
+    Picture(String),
+    Dim(f32),
+    ReducedMotion(bool),
+}
+
+choice!(
+    /// The blocks of Home.
+    HomeBlock {
+        Play = "play",
+        Instances = "instances",
+        Updates = "updates",
+        Servers = "servers",
+        Discover = "discover",
+        Screenshots = "screenshots",
+    }
+);
+
+fn blocks(value: &Value) -> Option<Vec<HomeBlock>> {
+    let mut found = Vec::new();
+    for id in value.as_array()?.iter().filter_map(Value::as_str) {
+        if let Some(block) = HomeBlock::from_id(id)
+            && !found.contains(&block)
+        {
+            found.push(block);
+        }
+    }
+    Some(found)
 }
 
 fn sections(value: &Value) -> Option<Vec<Section>> {
@@ -136,6 +190,12 @@ impl Prefs {
             nav_order = sections(get("navOrder")),
             nav_hidden = sections(get("navHidden")),
             library_view = LibraryView::from_id(id("libraryView")),
+            home_order = blocks(get("homeOrder")),
+            home_hidden = blocks(get("homeHidden")),
+            effect = Backdrop::from_id(id("effect")),
+            picture = get("picture").as_str().map(str::to_string),
+            dim = within(DIM, get("dim")),
+            reduced_motion = get("reducedMotion").as_bool(),
         }
         prefs.repair();
         prefs
@@ -149,6 +209,11 @@ impl Prefs {
             }
         }
         self.nav_hidden.retain(|s| *s != Section::Settings);
+        for block in HomeBlock::ALL {
+            if !self.home_order.contains(block) {
+                self.home_order.push(*block);
+            }
+        }
     }
 
     pub fn apply(&mut self, change: Change) {
@@ -163,6 +228,12 @@ impl Prefs {
             Change::NavOrder(v) => self.nav_order = v,
             Change::NavHidden(v) => self.nav_hidden = v,
             Change::LibraryView(v) => self.library_view = v,
+            Change::HomeOrder(v) => self.home_order = v,
+            Change::HomeHidden(v) => self.home_hidden = v,
+            Change::Effect(v) => self.effect = v,
+            Change::Picture(v) => self.picture = v,
+            Change::Dim(v) => self.dim = v.clamp(*DIM.start(), *DIM.end()),
+            Change::ReducedMotion(v) => self.reduced_motion = v,
         }
         self.repair();
     }
@@ -172,6 +243,10 @@ impl Prefs {
         let shown = |s: &Section| !self.nav_hidden.contains(s);
         self.nav_order.iter().copied().filter(shown)
     }
+}
+
+fn block_ids(list: &[HomeBlock]) -> Vec<&'static str> {
+    list.iter().map(|b| b.id()).collect()
 }
 
 impl Change {
@@ -191,6 +266,12 @@ impl Change {
             Self::NavOrder(v) => ("navOrder", json!(ids(v))),
             Self::NavHidden(v) => ("navHidden", json!(ids(v))),
             Self::LibraryView(v) => ("libraryView", json!(v.id())),
+            Self::HomeOrder(v) => ("homeOrder", json!(block_ids(v))),
+            Self::HomeHidden(v) => ("homeHidden", json!(block_ids(v))),
+            Self::Effect(v) => ("effect", json!(v.id())),
+            Self::Picture(v) => ("picture", json!(v)),
+            Self::Dim(v) => ("dim", number(*v)),
+            Self::ReducedMotion(v) => ("reducedMotion", json!(v)),
         }
     }
 }
@@ -219,6 +300,42 @@ impl Store {
             Ok(file) => (Prefs::read(&file), None),
             Err(e) => (Prefs::default(), Some(e)),
         }
+    }
+
+    /// Writes all preferences to a file that is not there yet.
+    pub fn export(&self, target: &Path) -> Outcome<()> {
+        use std::io::Write;
+        self.write()?;
+        let mut text = serde_json::to_vec_pretty(&read(&self.path)?).map_err(error)?;
+        text.push(b'\n');
+        let file = std::fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(target);
+        file.and_then(|mut file| file.write_all(&text))
+            .map_err(error)
+    }
+
+    /// Takes the preferences of `source`, or the defaults without one. A file of
+    /// its own that cannot be read is left alone.
+    pub fn replace(&self, source: Option<&Path>) -> Outcome<Prefs> {
+        let new = match source {
+            Some(source) if !source.is_file() => {
+                return Err(strings::appearance::NO_SUCH_FILE.into());
+            }
+            Some(source) => read(source)?,
+            None => Map::new(),
+        };
+        self.write()?;
+        let _turn = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        read(&self.path)?;
+        if let Some(dir) = self.path.parent() {
+            std::fs::create_dir_all(dir).map_err(error)?;
+        }
+        let mut text = serde_json::to_vec_pretty(&new).map_err(error)?;
+        text.push(b'\n');
+        musutils::fs::write_atomic(&self.path, text).map_err(error)?;
+        Ok(Prefs::read(&new))
     }
 
     pub fn put(&self, change: &Change) {

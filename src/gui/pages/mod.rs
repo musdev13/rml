@@ -3,11 +3,30 @@
 //! A page is one file: its state, its messages, [`Page::update`] and the drawing.
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
+mod accounts;
+mod appearance;
+mod clean;
+mod commands;
 mod game;
+mod home;
+mod hosting;
+mod instance;
+mod instance_import;
+mod instance_new;
+mod launch;
 mod library;
-mod soon;
+mod logs;
+mod modrinth;
+mod project;
+mod settings;
+mod skins;
+mod target;
+mod versions;
+mod welcome;
 
 use std::time::Instant;
+
+pub use welcome::first_run;
 
 use iced::keyboard::Key;
 use rmlib::extra::instances::Instances;
@@ -15,10 +34,11 @@ use rmlib::extra::instances::Instances;
 use super::effect::Effect;
 use super::games::Games;
 use super::images::Images;
-use super::prefs::Prefs;
+use super::prefs::{Prefs, Store};
 use super::route::{Route, Section};
 use super::tasks::{Changed, Queue};
 use super::theme::Ui;
+use super::theme::files::Themes;
 use super::widgets::Element;
 use super::widgets::dialog::Dialog;
 use crate::shared::{Outcome, error};
@@ -27,7 +47,13 @@ use crate::shared::{Outcome, error};
 pub struct Env {
     pub ui: Ui,
     pub prefs: Prefs,
+    pub store: Store,
+    pub themes: Themes,
     pub images: Images,
+    /// The configuration directory of rml.
+    pub dir: std::path::PathBuf,
+    /// Nothing is fetched when a game starts.
+    pub offline: bool,
     pub tasks: Queue,
     pub games: Games,
     pub now: Instant,
@@ -44,6 +70,38 @@ impl Env {
             None => Instances::load().map_err(error),
         }
     }
+}
+
+impl Message {
+    /// The logs are followed while their page is shown.
+    pub fn follow_logs() -> Self {
+        Self::Logs(logs::Message::Tick)
+    }
+}
+
+impl Env {
+    /// In tests: the directory that stands in for everything of the user.
+    pub fn sandbox(&self) -> Option<std::path::PathBuf> {
+        let root = self.fixed.as_ref()?.root();
+        root.parent().map(std::path::Path::to_path_buf)
+    }
+
+    /// Saved accounts: `None` is the configured directory.
+    pub fn auth(&self) -> Option<std::path::PathBuf> {
+        self.sandbox().map(|dir| dir.join("auth"))
+    }
+}
+
+/// Short work on files in the background, ending in a message.
+pub fn blocking<T: Send + 'static, M: Send + 'static>(
+    work: impl FnOnce() -> Outcome<T> + Send + 'static,
+    done: impl FnOnce(Outcome<T>) -> M + Send + 'static,
+) -> Effect<M> {
+    super::effect::Do::Run(iced::Task::future(async move {
+        let result = tokio::task::spawn_blocking(work).await;
+        done(result.unwrap_or_else(|_| Err(super::strings::INTERNAL_ERROR.into())))
+    }))
+    .into()
 }
 
 /// The top of a page. It stays while the page scrolls.
@@ -109,6 +167,19 @@ pub trait Page: Default {
         Effect::none()
     }
 
+    /// The user goes elsewhere: what only counts for the page shown can end.
+    fn close(&mut self) {}
+
+    /// How often [`Page::poll`] is wanted while the page is shown.
+    fn every(&self) -> Option<std::time::Duration> {
+        None
+    }
+
+    /// Look again at what changes by itself.
+    fn poll(&mut self, _env: &Env) -> Effect<Self::Message> {
+        Effect::none()
+    }
+
     /// A key that no field took.
     fn key(&mut self, _key: &Key, _env: &Env) -> Effect<Self::Message> {
         Effect::none()
@@ -156,9 +227,27 @@ macro_rules! pages {
                 }
             }
 
+            pub fn close(&mut self, route: &Route) {
+                match route {
+                    $($route => self.$field.close()),+
+                }
+            }
+
             pub fn printed(&mut self, route: &Route, key: &str) -> Effect<Message> {
                 match route {
                     $($route => self.$field.printed(key).map(Message::$name)),+
+                }
+            }
+
+            pub fn every(&self, route: &Route) -> Option<std::time::Duration> {
+                match route {
+                    $($route => self.$field.every()),+
+                }
+            }
+
+            pub fn poll(&mut self, route: &Route, env: &Env) -> Effect<Message> {
+                match route {
+                    $($route => self.$field.poll(env).map(Message::$name)),+
                 }
             }
 
@@ -197,17 +286,120 @@ macro_rules! pages {
 pages! {
     Library(library: library::Library) = Route::Section(Section::Library),
     Game(game: game::GamePage) = Route::Game(_),
-    Soon(soon: soon::Soon) = _,
+    Home(home: home::Home) = Route::Section(Section::Home),
+    InstanceNew(instance_new: instance_new::InstanceNew) =
+        Route::InstanceNew | Route::InstanceOf(_),
+    InstanceImport(instance_import: instance_import::InstanceImport) =
+        Route::InstanceImport | Route::ImportFile(_),
+    Launch(launch: launch::Launch) = Route::Launch(_),
+    Instance(instance: instance::InstancePage) = Route::Instance { .. },
+    Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),
+    Project(project: project::ProjectPage) = Route::Project { .. },
+    Versions(versions: versions::Versions) = Route::Section(Section::Versions),
+    Accounts(accounts: accounts::Accounts) =
+        Route::Section(Section::Accounts) | Route::AddAccount,
+    Skins(skins: skins::Skins) = Route::Section(Section::Skins),
+    Logs(logs: logs::Logs) = Route::Section(Section::Logs),
+    Clean(clean: clean::Clean) = Route::Section(Section::Clean),
+    Welcome(welcome: welcome::Welcome) = Route::Welcome,
+    Servers(servers: hosting::list::Servers) = Route::Section(Section::Servers),
+    Server(server: hosting::server::ServerPage) = Route::Server { .. },
+    ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew,
+    Settings(settings: settings::Settings) = Route::Section(Section::Settings),
+    Commands(commands: commands::Commands) = Route::Section(Section::Commands),
+    Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
+}
+
+/// Whether the user typed a full path or one from the home directory. Asked of the
+/// text: `expand` would take any other from the directory the window was started in.
+fn is_full(text: &str) -> bool {
+    let path = std::path::Path::new(text.trim());
+    path.is_absolute() || path.starts_with("~")
 }
 
 /// For the tests of the whole interface.
 #[cfg(test)]
 pub mod testing {
+    pub use super::appearance::Message as AppearanceMessage;
+    pub use super::commands::Message as CommandsMessage;
+    pub use super::hosting::testing::*;
+    pub use super::instance::testing::*;
     pub use super::library::{Library, Message as LibraryMessage};
+    pub use super::modrinth::Modrinth;
+    pub use super::project::{Message as ProjectMessage, ProjectPage, Tab as ProjectTab};
+    pub use super::target::Target;
+    pub use super::versions::{Message as VersionsMessage, Tab as VersionsTab, Versions};
+
+    pub use super::home::{Message as HomeMessage, OwnServer, Project, ServerWord, Update};
+    pub use super::instance_import::Message as ImportMessage;
+    pub use super::instance_new::{Message as NewMessage, Start as NewStart, Step, Version};
+    pub use super::launch::{Field, Message as LaunchMessage, Start as LaunchStart};
 
     impl super::Pages {
+        pub fn server(&mut self) -> &mut ServerPage {
+            &mut self.server
+        }
+
+        pub fn modrinth(&mut self) -> &mut Modrinth {
+            &mut self.modrinth
+        }
+
+        pub fn project(&mut self) -> &mut ProjectPage {
+            &mut self.project
+        }
+
+        pub fn versions(&mut self) -> &mut Versions {
+            &mut self.versions
+        }
+
         pub fn library(&mut self) -> &mut Library {
             &mut self.library
+        }
+
+        pub fn home(&self) -> Vec<String> {
+            self.home.names()
+        }
+
+        /// The step of the new instance and what its name would be.
+        pub fn new_instance(&self) -> (Step, String) {
+            self.instance_new.shown_step()
+        }
+
+        /// What the import page would make and did make.
+        pub fn import(&self) -> (String, Option<String>) {
+            self.instance_import.state()
+        }
+
+        pub fn instance(&mut self) -> &mut InstancePage {
+            &mut self.instance
+        }
+    }
+}
+
+/// For the tests of the pages of accounts, skins, logs, cleaning and first run.
+#[cfg(test)]
+pub mod testing_rest {
+    pub use super::accounts::{Entry, Loaded as AccountsLoaded};
+    pub use super::clean::{Item as CleanItem, Plan};
+    pub use super::logs::{Cause, Tab as LogsTab, Verdict};
+    pub use super::skins::Detail as SkinDetail;
+    pub use super::welcome::Message as WelcomeMessage;
+
+    impl super::Pages {
+        pub fn accounts(&mut self) -> &mut super::accounts::Accounts {
+            &mut self.accounts
+        }
+
+        pub fn logs(&mut self) -> &mut super::logs::Logs {
+            &mut self.logs
+        }
+
+        pub fn clean(&mut self) -> &mut super::clean::Clean {
+            &mut self.clean
+        }
+
+        pub fn skins(&mut self) -> &mut super::skins::Skins {
+            &mut self.skins
         }
     }
 }

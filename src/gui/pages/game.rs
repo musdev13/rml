@@ -1,5 +1,7 @@
 //! A game that was started from here: how it goes, and what it prints.
 
+use std::path::PathBuf;
+
 use iced::widget::{Id, column, container, row, space};
 use iced::{Center, Fill, Task};
 
@@ -15,6 +17,7 @@ use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::console::{Position, console, to_end};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::{Element, input};
+use crate::shared::images::Source;
 
 const CONSOLE: &str = "game-log";
 const FIND: &str = "find";
@@ -24,6 +27,8 @@ pub struct GamePage {
     key: String,
     find: String,
     position: Position,
+    /// The icon of the instance.
+    icon: Option<Source>,
 }
 
 #[derive(Clone, Debug)]
@@ -33,6 +38,7 @@ pub enum Message {
     Stop,
     Again,
     Library,
+    Icon(String, PathBuf),
 }
 
 impl GamePage {
@@ -83,14 +89,32 @@ impl GamePage {
 impl Page for GamePage {
     type Message = Message;
 
-    fn open(&mut self, route: &Route, _: &Env) -> Effect<Message> {
+    fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
         if let Route::Game(key) = route {
             *self = Self {
                 key: key.clone(),
                 ..Self::default()
             };
         }
-        Do::Run(to_end(CONSOLE)).into()
+        let mut effect = Effect::from(Do::Run(to_end(CONSOLE)));
+        if let Some(name) = self.key.strip_prefix("instance ") {
+            let (name, key) = (name.to_string(), self.key.clone());
+            let instances = env.instances();
+            effect = effect.and(Do::Run(
+                Task::future(async move {
+                    let find = move || {
+                        let file = instances().ok()?.get(&name).ok()?.dir.join("icon.png");
+                        file.is_file().then_some(file)
+                    };
+                    tokio::task::spawn_blocking(find).await.ok().flatten()
+                })
+                .then(move |found| match found {
+                    Some(file) => Task::done(Message::Icon(key.clone(), file)),
+                    None => Task::none(),
+                }),
+            ));
+        }
+        effect
     }
 
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
@@ -101,7 +125,7 @@ impl Page for GamePage {
                 Do::Run(to_end(CONSOLE)).into()
             }
             Message::Scrolled(position) => {
-                self.position = position;
+                self.position.moved(position);
                 Effect::none()
             }
             Message::Stop => Do::StopGame(self.key.clone()).into(),
@@ -110,6 +134,12 @@ impl Page for GamePage {
                 None => Effect::none(),
             },
             Message::Library => Do::Go(Route::Section(Section::Library)).into(),
+            Message::Icon(key, file) if key == self.key => {
+                let source = Source::File(file);
+                self.icon = Some(source.clone());
+                Do::Image(source).into()
+            }
+            Message::Icon(..) => Effect::none(),
         }
     }
 
@@ -142,7 +172,9 @@ impl Page for GamePage {
             subtitle: game.map_or_else(String::new, |g| g.spec.subtitle.clone()),
             crumbs: vec![library],
             lead: game.map(|_| {
-                let picture = crate::gui::widgets::picture(block("grass"), 72.0);
+                let own = self.icon.as_ref().and_then(|i| env.images.get(i));
+                let own = own.unwrap_or_else(|| block("grass"));
+                let picture = crate::gui::widgets::picture(own, 72.0);
                 crate::gui::widgets::slot(ui, 72.0, picture)
             }),
             fill: true,

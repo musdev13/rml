@@ -21,6 +21,8 @@ use crate::shared::Outcome;
 pub enum Changed {
     /// Instances, game folders and installed versions.
     Library,
+    /// Your own servers.
+    Servers,
 }
 
 type Work = Pin<Box<dyn Future<Output = Outcome<String>> + Send>>;
@@ -116,6 +118,11 @@ impl Progress {
     /// From now on it cannot be stopped, or can again.
     pub fn whole(&self, whole: bool) {
         self.with(|stage| stage.whole = whole);
+    }
+
+    /// How many files of how many are there.
+    pub fn files(&self, done: usize, total: usize) {
+        self.with(|stage| stage.files = Some((done, total)));
     }
 
     /// What an installation of `rmlib` reports.

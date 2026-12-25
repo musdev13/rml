@@ -1,18 +1,41 @@
 //! Logs and crash reports of a game directory.
 
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use rmlib::extra::instances::crash::{CrashContext, inspect};
 
-use super::super::app::{LogSource, Outcome, Stamp, Target, TargetKind};
-use super::super::text::{clean, clean_lines};
-use super::{error, file_name};
+use super::library::{Target, TargetKind};
+pub use super::tail::Stamp;
+use super::tail::{Tail, read_tail};
+use super::text::clean;
+use super::{Outcome, error};
 
-/// How much of the end of a log is shown.
-const LOG_TAIL: u64 = 1024 * 1024;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LogSource {
+    #[default]
+    Launcher,
+    Game,
+    /// The newest file of `crash-reports`.
+    Report,
+}
 
-type Tail = Option<(Vec<String>, Option<Stamp>)>;
+impl LogSource {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Launcher => "rml-latest.log",
+            Self::Game => "latest.log",
+            Self::Report => "crash report",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Launcher => Self::Game,
+            Self::Game => Self::Report,
+            Self::Report => Self::Launcher,
+        }
+    }
+}
 
 fn newest_report(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir.join("crash-reports"))
@@ -34,34 +57,6 @@ pub fn load(dir: &Path, source: LogSource, known: Option<Stamp>) -> Outcome<Tail
             None => Ok(Some((vec!["no crash report: good".into()], None))),
         },
     }
-}
-
-pub fn read_tail(path: &Path, known: Option<Stamp>) -> Outcome<Tail> {
-    // Never a pipe or a device: reading it could block
-    let metadata = match std::fs::metadata(path) {
-        Ok(m) if m.is_file() => m,
-        _ => {
-            let missing = format!("no {} yet", file_name(path));
-            return Ok(Some((vec![missing], None)));
-        }
-    };
-    let stamp = metadata.modified().ok().map(|time| (metadata.len(), time));
-    if stamp.is_some() && stamp == known {
-        return Ok(None);
-    }
-    let mut file = std::fs::File::open(path).map_err(error)?;
-    let start = metadata.len().saturating_sub(LOG_TAIL);
-    file.seek(SeekFrom::Start(start)).map_err(error)?;
-    let mut bytes = Vec::new();
-    file.take(LOG_TAIL).read_to_end(&mut bytes).map_err(error)?;
-    let mut text = &bytes[..];
-    // The first line is cut off
-    if start > 0
-        && let Some(end) = text.iter().position(|&b| b == b'\n')
-    {
-        text = &text[end + 1..];
-    }
-    Ok(Some((clean_lines(&String::from_utf8_lossy(text)), stamp)))
 }
 
 pub fn crash(target: &Target) -> Outcome<Vec<String>> {

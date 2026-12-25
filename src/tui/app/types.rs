@@ -15,7 +15,9 @@ use super::super::text::Output;
 use super::hosting::{HostEffect, HostMenu, HostReply, PropRow};
 use super::list::{List, Row, moved};
 pub use crate::shared::Outcome;
+pub use crate::shared::accounts::{AccountRow, SiteRow, SkinRow, SkinSource};
 pub use crate::shared::library::{LibraryRow, Target, TargetKind};
+pub use crate::shared::logs::{LogSource, Stamp};
 use ratatui::crossterm::event::KeyCode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -85,136 +87,7 @@ impl Row for LibraryRow {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum ContentKind {
-    #[default]
-    Mods,
-    #[cfg(feature = "resman-resourcepacks")]
-    Packs,
-    #[cfg(feature = "resman-shaders")]
-    Shaders,
-    #[cfg(feature = "resman-worlds")]
-    Worlds,
-    #[cfg(feature = "resman-servers")]
-    Servers,
-    #[cfg(feature = "resman-screenshots")]
-    Screenshots,
-}
-
-impl ContentKind {
-    pub const ALL: &[ContentKind] = &[
-        Self::Mods,
-        #[cfg(feature = "resman-resourcepacks")]
-        Self::Packs,
-        #[cfg(feature = "resman-shaders")]
-        Self::Shaders,
-        #[cfg(feature = "resman-worlds")]
-        Self::Worlds,
-        #[cfg(feature = "resman-servers")]
-        Self::Servers,
-        #[cfg(feature = "resman-screenshots")]
-        Self::Screenshots,
-    ];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Mods => "Mods",
-            #[cfg(feature = "resman-resourcepacks")]
-            Self::Packs => "Resource packs",
-            #[cfg(feature = "resman-shaders")]
-            Self::Shaders => "Shaders",
-            #[cfg(feature = "resman-worlds")]
-            Self::Worlds => "Worlds",
-            #[cfg(feature = "resman-screenshots")]
-            Self::Screenshots => "Screenshots",
-            #[cfg(feature = "resman-servers")]
-            Self::Servers => "Servers",
-        }
-    }
-
-    /// The word of `rml resman`.
-    pub fn group(self) -> &'static str {
-        match self {
-            Self::Mods => "mods",
-            #[cfg(feature = "resman-resourcepacks")]
-            Self::Packs => "resourcepacks",
-            #[cfg(feature = "resman-shaders")]
-            Self::Shaders => "shaders",
-            #[cfg(feature = "resman-worlds")]
-            Self::Worlds => "worlds",
-            #[cfg(feature = "resman-screenshots")]
-            Self::Screenshots => "screenshots",
-            #[cfg(feature = "resman-servers")]
-            Self::Servers => "servers",
-        }
-    }
-
-    /// The project type to look for on Modrinth, if it has such things.
-    pub fn project_type(self) -> Option<&'static str> {
-        Some(match self {
-            Self::Mods => "mod",
-            #[cfg(feature = "resman-resourcepacks")]
-            Self::Packs => "resourcepack",
-            #[cfg(feature = "resman-shaders")]
-            Self::Shaders => "shader",
-            #[cfg(feature = "resman-worlds")]
-            Self::Worlds => "datapack",
-            #[cfg(feature = "resman-screenshots")]
-            Self::Screenshots => return None,
-            #[cfg(feature = "resman-servers")]
-            Self::Servers => return None,
-        })
-    }
-
-    /// What to upgrade here, if there are upgrades.
-    pub fn upgrade_kind(self) -> Option<UpgradeKind> {
-        Some(match self.group() {
-            "mods" => UpgradeKind::Mods,
-            "resourcepacks" => UpgradeKind::ResourcePacks,
-            "shaders" => UpgradeKind::Shaders,
-            _ => return None,
-        })
-    }
-
-    pub fn is_worlds(self) -> bool {
-        self.group() == "worlds"
-    }
-
-    pub fn is_servers(self) -> bool {
-        self.group() == "servers"
-    }
-
-    pub fn is_screenshots(self) -> bool {
-        self.group() == "screenshots"
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct ContentRow {
-    pub path: PathBuf,
-    /// The file or folder name, without `.disabled`.
-    pub file: String,
-    /// The name it gives itself.
-    pub name: String,
-    pub version: String,
-    pub about: String,
-    pub enabled: bool,
-    /// Short facts: loader, format, size.
-    pub badges: Vec<String>,
-    pub details: Vec<(&'static str, String)>,
-    pub icon: Option<Source>,
-    /// Set for a server of the list.
-    pub server: Option<ServerRow>,
-}
-
-/// A server as the file has it, to join it or to remove exactly it.
-#[cfg_attr(not(feature = "resman-servers"), allow(dead_code))]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ServerRow {
-    pub index: usize,
-    pub name: String,
-    pub address: String,
-}
+pub use crate::shared::content::{ContentKind, ContentRow, ServerRow};
 
 impl Row for ContentRow {
     fn id(&self) -> String {
@@ -285,15 +158,7 @@ impl Row for BackupRow {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct VersionRow {
-    pub id: String,
-    /// `release`, `snapshot`, ...; empty when only the installed ones are known.
-    pub kind: String,
-    pub date: String,
-    pub installed: bool,
-    pub loaders: Vec<String>,
-}
+pub use crate::shared::versions::VersionRow;
 
 impl Row for VersionRow {
     fn id(&self) -> String {
@@ -301,11 +166,7 @@ impl Row for VersionRow {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct LoaderRow {
-    pub version: String,
-    pub installed: bool,
-}
+pub use crate::shared::versions::LoaderRow;
 
 impl Row for LoaderRow {
     fn id(&self) -> String {
@@ -331,52 +192,16 @@ impl Row for JavaRow {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct AccountRow {
-    /// `ms`, `ely` or `offline`.
-    pub provider: &'static str,
-    /// Used by launches that name no account.
-    pub default: bool,
-    pub name: String,
-    pub uuid: String,
-    pub license: Option<bool>,
-    pub icon: Option<Source>,
-}
-
 impl Row for AccountRow {
     fn id(&self) -> String {
         format!("{} {}", self.provider, self.name)
     }
 }
 
-/// The login of the Ely.by website, which only the skins use.
-#[derive(Debug, Clone, Default)]
-pub struct SiteRow {
-    /// Empty if the site was not asked, or did not say.
-    pub nickname: String,
-    pub id: Option<u64>,
-    /// The key comes from `ELY_COOKIE`, not from the saved session.
-    pub variable: bool,
-    pub problem: Option<String>,
-    pub icon: Option<Source>,
-    /// What the account wears.
-    pub skin: Option<SkinRow>,
-}
-
 impl Row for SiteRow {
     fn id(&self) -> String {
         self.nickname.clone()
     }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct SkinRow {
-    pub id: u64,
-    pub slim: bool,
-    pub tags: Vec<String>,
-    pub wearers: u64,
-    pub views: u64,
-    pub icon: Option<Source>,
 }
 
 impl Row for SkinRow {
@@ -618,66 +443,6 @@ pub enum Overlay {
     Console,
     /// The terminal of a game or a login.
     Terminal,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LogSource {
-    #[default]
-    Launcher,
-    Game,
-    /// The newest file of `crash-reports`.
-    Report,
-}
-
-impl LogSource {
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Launcher => "rml-latest.log",
-            Self::Game => "latest.log",
-            Self::Report => "crash report",
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::Launcher => Self::Game,
-            Self::Game => Self::Report,
-            Self::Report => Self::Launcher,
-        }
-    }
-}
-
-/// Length and time of a log, to skip reading one that did not change.
-pub type Stamp = (u64, std::time::SystemTime);
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SkinSource {
-    #[default]
-    Catalogue,
-    Mine,
-    Stored,
-    /// The one the account wears.
-    Worn,
-}
-
-impl SkinSource {
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Catalogue => "catalogue",
-            Self::Mine => "uploaded by me",
-            Self::Stored => "my wardrobe",
-            Self::Worn => "what I wear now",
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::Catalogue => Self::Mine,
-            Self::Mine => Self::Stored,
-            Self::Stored => Self::Worn,
-            Self::Worn => Self::Catalogue,
-        }
-    }
 }
 
 #[derive(Debug, Clone)]

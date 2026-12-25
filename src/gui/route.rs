@@ -68,6 +68,32 @@ pub enum InstanceTab {
     Mods,
     Snapshots,
     Settings,
+    // Added with the page of an instance
+    ResourcePacks,
+    Shaders,
+    Worlds,
+    Servers,
+    Screenshots,
+    Logs,
+}
+
+/// The tabs of a server of one's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerTab {
+    Console,
+    Players,
+    Settings,
+    World,
+    /// Mods or plugins, as the core takes.
+    Content,
+}
+
+/// Where something of Modrinth is installed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Destination {
+    Instance(String),
+    Server(String),
+    Folder(std::path::PathBuf),
 }
 
 /// What is shown. A link carries everything the page needs to load itself.
@@ -80,11 +106,34 @@ pub enum Route {
         tab: InstanceTab,
     },
     InstanceNew,
+    /// The same with this version of Minecraft chosen.
+    InstanceOf(String),
     InstanceImport,
+    /// The same with this folder or file read at once.
+    ImportFile(String),
     /// The choices before a launch, for the thing of this name.
     Launch(String),
     /// The game with this key: [`Spec::key`](super::games::Spec::key).
     Game(String),
+    /// A project of Modrinth.
+    Project {
+        id: String,
+        into: Option<Destination>,
+        /// Show the plan of an install at once.
+        install: bool,
+        /// The version to install instead of the newest that fits.
+        version: Option<String>,
+    },
+    /// Accounts, with the sign-in with Microsoft open.
+    AddAccount,
+    /// The first run.
+    Welcome,
+    /// A server of one's own.
+    Server {
+        name: String,
+        tab: ServerTab,
+    },
+    ServerNew,
 }
 
 impl Route {
@@ -94,9 +143,15 @@ impl Route {
             Self::Section(section) => *section,
             Self::Instance { .. }
             | Self::InstanceNew
+            | Self::InstanceOf(_)
             | Self::InstanceImport
+            | Self::ImportFile(_)
             | Self::Launch(_)
             | Self::Game(_) => Section::Library,
+            Self::Project { .. } => Section::Modrinth,
+            Self::AddAccount => Section::Accounts,
+            Self::Welcome => Section::Home,
+            Self::Server { .. } | Self::ServerNew => Section::Servers,
         }
     }
 }

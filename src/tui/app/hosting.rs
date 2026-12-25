@@ -343,38 +343,7 @@ impl HostTab {
     }
 }
 
-/// Something `rml server` is asked to do with a server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HostAction {
-    Start { accept_eula: bool },
-    Stop,
-    Restart,
-    Kill,
-}
-
-impl HostAction {
-    pub fn doing(self) -> &'static str {
-        match self {
-            Self::Start { .. } => "starting",
-            Self::Stop => "stopping",
-            Self::Restart => "restarting",
-            Self::Kill => "ending",
-        }
-    }
-
-    pub fn args(self, name: &str) -> Vec<String> {
-        let words: &[&str] = match self {
-            Self::Start { accept_eula: false } => &["start"],
-            Self::Start { accept_eula: true } => &["start", "--accept-eula"],
-            Self::Stop => &["stop"],
-            Self::Restart => &["restart"],
-            Self::Kill => &["stop", "--force"],
-        };
-        let words = ["server"].iter().chain(words).copied();
-        let words = words.chain(["--", name]);
-        words.map(str::to_string).collect()
-    }
-}
+pub use crate::shared::hosting::HostAction;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostMenu {

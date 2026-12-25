@@ -1,22 +1,26 @@
 //! The window around the pages: the bar at the top, the navigation, the header of
 //! the page, what runs, and everything that lies over it.
 
-use iced::widget::{Id, button, column, container, row, scrollable, space, stack, svg, tooltip};
+use iced::widget::{
+    Id, button, column, container, image, row, scrollable, space, stack, svg, tooltip,
+};
 use iced::{Center, Fill, Padding};
 
 use super::app::{App, Message};
 use super::icons::{self, Icon};
-use super::prefs::NavPosition;
+use super::prefs::{Backdrop, NavPosition};
 use super::route::{Route, Section};
 use super::strings;
 use super::tasks::{Entry, State};
 use super::theme::{TIGHT, Ui, XXL};
-use super::widgets::button::{icon_button, link, text_button};
+use super::widgets::button::{icon_button, link, surface, text_button};
 use super::widgets::clamp::clamp;
 use super::widgets::dialog::{Dialog, scroll};
+use super::widgets::effects::particles;
 use super::widgets::menu::panel;
 use super::widgets::popup::{Place, popup};
 use super::widgets::{Element, feedback, icon, rounded, rule, tip};
+use crate::shared::text::sanitize;
 
 /// The part of a page that scrolls.
 pub const PAGE: &str = "page";
@@ -24,11 +28,14 @@ pub const PAGE: &str = "page";
 pub fn view(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
     let main = page(app);
-    let window: Element<'_, Message> = if ui.nav == NavPosition::Top {
+    let window: Element<'_, Message> = if app.route == Route::Welcome {
+        main
+    } else if ui.nav == NavPosition::Top {
         column![bar(app), nav(app), main].into()
     } else {
         column![bar(app), row![nav(app), main].height(Fill)].into()
     };
+    let window = behind(app, window);
     let window = over(app, window);
     if app.toasts.is_empty() {
         return window;
@@ -42,6 +49,35 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .align_bottom(Fill)
         .padding(16);
     stack![window, toasts].into()
+}
+
+/// The picture and the effect behind the window, if there are any.
+fn behind<'a>(app: &'a App, window: Element<'a, Message>) -> Element<'a, Message> {
+    let prefs = &app.env.prefs;
+    let ui = &app.env.ui;
+    let effect = prefs.effect != Backdrop::Off;
+    if !effect && app.picture.is_none() {
+        // Always the same depth, or the state of the widgets would be lost
+        return stack![window].into();
+    }
+    let mut layers = stack![space().width(Fill).height(Fill)];
+    if let Some(picture) = &app.picture {
+        let dim = ui.c.bg.scale_alpha(prefs.dim);
+        let cover =
+            container(space().width(Fill).height(Fill)).style(move |_| container::background(dim));
+        layers = layers.push(
+            image(picture.clone())
+                .content_fit(iced::ContentFit::Cover)
+                .width(Fill)
+                .height(Fill),
+        );
+        layers = layers.push(cover);
+    }
+    if effect {
+        let clock = if prefs.reduced_motion { 4.0 } else { app.clock };
+        layers = layers.push(particles(prefs.effect, clock, ui.c.effects));
+    }
+    layers.push(window).into()
 }
 
 /// The dialogs over the window: that of the page, a question, or the end.
@@ -62,6 +98,10 @@ fn over<'a>(app: &'a App, window: Element<'a, Message>) -> Element<'a, Message> 
         return dialog.over(ui, window);
     }
     // Always the same depth, or the state of the widgets below would be lost
+    let window = match &app.palette {
+        Some(palette) => palette.dialog(&app.env).over(ui, window),
+        None => stack![window].into(),
+    };
     let window = match app.pages.dialog(&app.route, &app.env) {
         Some(dialog) => dialog.map(Message::Page).over(ui, window),
         None => stack![window].into(),
@@ -91,14 +131,79 @@ fn bar(app: &App) -> Element<'_, Message> {
         icon_button(ui, Icon::ArrowLeft, strings::BACK, true, Message::Back)
     };
     container(
-        row![logo, back, space().width(Fill), running(app)]
-            .spacing(12)
-            .align_y(Center),
+        row![
+            logo,
+            back,
+            space().width(Fill),
+            text_button(ui, strings::palette::OPEN)
+                .icon(Icon::Search)
+                .small()
+                .on_press(Message::Palette),
+            space().width(Fill),
+            account(app),
+            running(app)
+        ]
+        .spacing(12)
+        .align_y(Center),
     )
     .center_y(ui.size.top_bar)
     .width(Fill)
     .padding(Padding::ZERO.left(14).right(12))
     .into()
+}
+
+/// The account shown in the title bar, and the menu of them.
+fn account(app: &App) -> Element<'_, Message> {
+    let ui = &app.env.ui;
+    let current = app.default_account.as_ref();
+    let name = current.map_or_else(|| strings::account::NONE.into(), |a| sanitize(a));
+    let button = text_button(ui, name)
+        .icon(Icon::User)
+        .small()
+        .ghost()
+        .on_press(Message::AccountMenu(!app.account_menu));
+    let menu = app.account_menu.then(|| {
+        let item = |label: String, shape, press| {
+            let content = row![icon(shape, 16.0, ui.c.text_muted), ui.text(label)]
+                .spacing(8)
+                .align_y(Center);
+            let content = container(content).padding([6, 12]);
+            let radius = ui.size.radius_small();
+            Element::from(surface(ui, content, None, radius, Some(press)))
+        };
+        let mut items: Vec<Element<'_, Message>> = app
+            .accounts
+            .iter()
+            .map(|(name, kind)| {
+                let shape = if Some(name) == current {
+                    Icon::Check
+                } else {
+                    Icon::User
+                };
+                item(sanitize(name), shape, Message::Account(name.clone(), *kind))
+            })
+            .collect();
+        if !items.is_empty() {
+            items.push(rule(ui));
+        }
+        let go = |section| Message::Go(Route::Section(section));
+        items.push(item(
+            strings::account::ACCOUNTS.into(),
+            Icon::User,
+            go(Section::Accounts),
+        ));
+        items.push(item(
+            strings::account::SKINS.into(),
+            Icon::Shirt,
+            go(Section::Skins),
+        ));
+        let height = (items.len() as f32 * 34.0 + 12.0).min(360.0);
+        let list = scroll(ui, column(items).padding(6));
+        panel(ui, 240.0, height, list.into())
+    });
+    popup(button, menu, Place::End, Message::AccountMenu(false))
+        .stays()
+        .into()
 }
 
 /// How much runs, and the list of it.
@@ -390,7 +495,9 @@ fn page(app: &App) -> Element<'_, Message> {
         .font(ui.fonts.bold)
         .tight();
     let subtitle = (!header.subtitle.is_empty()).then(|| ui.muted(header.subtitle));
-    let actions = row(header.actions.into_iter().map(|a| a.map(Message::Page))).spacing(8);
+    let actions = row(header.actions.into_iter().map(|a| a.map(Message::Page)))
+        .spacing(8)
+        .align_y(Center);
     let title = container(
         row![
             header.lead.map(|lead| lead.map(Message::Page)),
@@ -443,7 +550,11 @@ fn page(app: &App) -> Element<'_, Message> {
             .height(Fill)
             .into()
     };
-    let (surface, line) = (ui.c.surface, ui.c.line);
+    let see_through = app.picture.is_some() || app.env.prefs.effect != Backdrop::Off;
+    let (mut surface, line) = (ui.c.surface, ui.c.line);
+    if see_through {
+        surface = surface.scale_alpha(0.82);
+    }
     // A line at the top and the left, round where they meet
     let (corner, left) = if ui.nav == NavPosition::Top {
         (0.0, 0.0)
@@ -466,6 +577,13 @@ fn page(app: &App) -> Element<'_, Message> {
         .width(Fill)
         .height(Fill)
         .padding(Padding::ZERO.top(1).left(left))
-        .style(move |_| shape(line, corner))
+        .style(move |_| {
+            let mut style = shape(line, corner);
+            // A ground under the page would hide what is behind
+            if see_through {
+                style.background = None;
+            }
+            style
+        })
         .into()
 }

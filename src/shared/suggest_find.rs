@@ -4,8 +4,8 @@ use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::super::suggest::{Ask, Candidate};
-use super::super::text::{clean, sanitize};
+use super::suggest::{Ask, Candidate};
+use super::text::{clean, sanitize};
 use super::versions;
 
 /// More are of no use in a list.

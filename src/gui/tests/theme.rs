@@ -33,6 +33,7 @@ fn colours_are_those_of_the_design() {
             };
             macro_rules! expected {
                 ($($field:ident)+) => { Tokens {
+                    effects: theme.tokens(dark).effects,
                     $($field: read(&format!("--{}", stringify!($field).replace('_', "-"))),)+
                     info: tone("info"),
                     warning: tone("warning"),
