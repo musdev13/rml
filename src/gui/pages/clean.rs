@@ -12,6 +12,7 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::route::{Route, Section};
+use crate::gui::strings::size;
 use crate::gui::strings::{self, clean as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
@@ -20,7 +21,7 @@ use crate::gui::widgets::data::{list, section};
 use crate::gui::widgets::dialog::Confirm;
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::forms::{card, check};
-use crate::shared::{Outcome, error, size};
+use crate::shared::{Outcome, error};
 
 /// Items of a category that are listed; the rest are counted.
 const LISTED: usize = 20;

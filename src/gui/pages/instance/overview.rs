@@ -10,6 +10,7 @@ use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
 use crate::gui::route::{InstanceTab, Route, Section};
+use crate::gui::strings::size;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::theme::XL;
 use crate::gui::widgets::button::{link, text_button};
@@ -19,10 +20,10 @@ use crate::gui::widgets::data::{list, section};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, border, icon, picture, slot};
+use crate::shared::date;
 use crate::shared::images::Source;
 use crate::shared::library::short;
 use crate::shared::text::sanitize;
-use crate::shared::{date, size};
 
 const CONSOLE: &str = "instance-log";
 /// Under this width the card goes below the rest.
@@ -120,7 +121,7 @@ impl InstancePage {
             rows.push(line(
                 icon(Icon::World, 18.0, ui.c.text_muted).into(),
                 sanitize(&world.name),
-                format!("World · {}", size(world.size)),
+                words::world_line(&size(world.size)),
                 go(words::play_world(), Page::PlayWorld(world.name.clone())),
             ));
         }
@@ -130,7 +131,7 @@ impl InstancePage {
             rows.push(line(
                 picture(own.unwrap_or_else(|| block("unknown")), 36.0),
                 row.name.clone(),
-                format!("Server · {}", row.about),
+                words::server_line(&row.about),
                 go(words::join(), Page::Join(server.address.clone())),
             ));
         }
@@ -235,7 +236,7 @@ fn card<'a>(env: &'a Env, data: &'a Data) -> Element<'a, Page> {
     ];
     let rows = rows.into_iter().filter_map(|(name, value)| {
         let value = value?;
-        let name = container(ui.text(name).color(ui.c.text_quiet)).width(88);
+        let name = container(ui.text(name).color(ui.c.text_quiet)).width(128);
         Some(Element::from(
             row![name, ui.text(value).width(Fill)].spacing(8),
         ))

@@ -12,6 +12,7 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
+use crate::gui::strings::size;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::clamp::clamp;
@@ -22,7 +23,7 @@ use crate::gui::widgets::input::{self, labelled};
 use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, slot};
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{Outcome, date, error, size};
+use crate::shared::{Outcome, date, error};
 
 const FIELD: &str = "instance-snapshot-message";
 
@@ -76,7 +77,7 @@ impl InstancePage {
                         .snapshots(&name)
                         .and_then(|s| s.create(message, |_| {}))
                         .map_err(error)?;
-                    Ok(format!("snapshot {} saved", made.id))
+                    Ok(words::snapshot_saved(made.id))
                 });
             }
             Message::AskRollback(id) => {
@@ -121,10 +122,8 @@ impl InstancePage {
                         .and_then(|s| s.rollback(id, |_| {}))
                         .map_err(error)?;
                     Ok(match done.previous {
-                        Some(before) => {
-                            format!("restored snapshot {id}; the state before is snapshot {before}")
-                        }
-                        None => format!("already as in snapshot {id}"),
+                        Some(before) => words::snapshot_restored(id, before),
+                        None => words::snapshot_same(id),
                     })
                 });
             }
@@ -151,7 +150,7 @@ impl InstancePage {
                         .snapshots(&name)
                         .and_then(|s| s.delete(id, |_| {}))
                         .map_err(error)?;
-                    Ok(format!("deleted snapshot {id}"))
+                    Ok(words::snapshot_deleted(id))
                 });
             }
             Message::Recover => {
@@ -296,7 +295,7 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
                         .into()
                     });
                     let left = plan.changes.len().saturating_sub(200);
-                    let left = (left > 0).then(|| ui.muted(format!("and {left} more")));
+                    let left = (left > 0).then(|| ui.muted(words::and_more(left)));
                     column![column(lines).spacing(6), left].spacing(6).into()
                 }
             };

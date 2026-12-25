@@ -1234,7 +1234,7 @@ impl Skins {
         }
         let facts = column(facts.into_iter().map(|(name, value)| {
             row![
-                container(ui.small(name).color(ui.c.text_quiet)).width(96),
+                container(ui.small(name).color(ui.c.text_quiet)).width(128),
                 ui.small(value).width(Fill)
             ]
             .spacing(8)

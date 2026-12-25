@@ -956,7 +956,10 @@ fn details<'a>(env: &'a Env, row: &'a Row) -> Dialog<'a, Message> {
     // The settings of a folder without any tell about keys of the terminal
     let useful = |(name, _): &&(&'static str, String)| *name != "Settings";
     let rows = row.details.iter().filter(useful);
-    let rows = rows.map(|(name, value)| (*name, value.as_str()));
+    let rows = rows.map(|(name, value)| {
+        let value = crate::gui::strings::shared::value(name, value);
+        (crate::gui::strings::shared::label(name), value)
+    });
     let (title, buttons) = match row.target.kind {
         TargetKind::Directory => {
             let launch = Route::Launch(row.target.dir.display().to_string());

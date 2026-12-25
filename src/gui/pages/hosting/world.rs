@@ -13,6 +13,7 @@ use crate::gui::pages::Env;
 use crate::gui::pick::{self, Ask};
 use crate::gui::strings::hosting as words;
 use crate::gui::strings::path as paths;
+use crate::gui::strings::size;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
@@ -24,7 +25,7 @@ use crate::gui::widgets::input::{self, switch};
 use crate::gui::widgets::path;
 use crate::gui::widgets::tiles::tiles;
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{Outcome, date_of, error, size};
+use crate::shared::{Outcome, date_of, error};
 
 #[derive(Debug)]
 pub struct Backup {

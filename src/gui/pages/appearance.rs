@@ -461,10 +461,10 @@ impl Appearance {
             prefs.effect,
             |e| match e {
                 Backdrop::Off => words::off(),
-                Backdrop::Stars => "Stars",
-                Backdrop::EnderRain => "Ender rain",
-                Backdrop::Fireflies => "Fireflies",
-                Backdrop::Snow => "Snow",
+                Backdrop::Stars => words::stars(),
+                Backdrop::EnderRain => words::ender_rain(),
+                Backdrop::Fireflies => words::fireflies(),
+                Backdrop::Snow => words::snow(),
             },
             Change::Effect,
         );

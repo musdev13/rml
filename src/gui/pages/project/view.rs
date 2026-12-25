@@ -294,7 +294,7 @@ impl ProjectPage {
         let facts = numbers.into_iter().filter(|(_, v)| !v.is_empty());
         let facts = facts.map(|(name, value)| {
             row![
-                container(ui.text(name).color(ui.c.text_quiet)).width(112),
+                container(ui.text(name).color(ui.c.text_quiet)).width(144),
                 ui.text(value).width(Fill)
             ]
             .spacing(8)
@@ -617,11 +617,11 @@ impl ProjectPage {
                     (words::updated(), date(&v.date_published)),
                     (words::downloads_word(), v.downloads.to_string()),
                     ("ID", sanitize(&v.id)),
-                    ("Files", files.join(", ")),
+                    (words::files_row(), files.join(", ")),
                 ];
                 let rows = rows.map(|(name, value)| {
                     row![
-                        container(ui.text(name).color(ui.c.text_quiet)).width(112),
+                        container(ui.text(name).color(ui.c.text_quiet)).width(144),
                         ui.text(value).width(Fill)
                     ]
                     .spacing(8)
@@ -720,18 +720,34 @@ impl ProjectPage {
                 }
                 for m in &plan.added {
                     let text = format!("{} ({})", m.file, m.version);
-                    lines.push(line("add", Some(ui.c.success), clean(&text)));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("add"),
+                        Some(ui.c.success),
+                        clean(&text),
+                    ));
                 }
                 for problem in &plan.problems {
                     let text = clean(&problem.to_string());
-                    lines.push(line("problem", Some(ui.c.error), text));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("problem"),
+                        Some(ui.c.error),
+                        text,
+                    ));
                 }
                 for m in &plan.skipped {
                     let text = format!("{}: {}", m.file, m.reason);
-                    lines.push(line("kept", None, clean(&text)));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("kept"),
+                        None,
+                        clean(&text),
+                    ));
                 }
                 for m in &plan.other_loaders {
-                    lines.push(line("left out", None, clean(&m.to_string())));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("left out"),
+                        None,
+                        clean(&m.to_string()),
+                    ));
                 }
                 if plan.is_empty() {
                     lines.push(ui.muted(words::nothing_to_do()).into());
@@ -760,12 +776,20 @@ impl ProjectPage {
                     lines.push(if file.exists {
                         line(words::exists(), Some(ui.c.warning), file.name.clone())
                     } else {
-                        line("add", Some(ui.c.success), file.name.clone())
+                        line(
+                            crate::gui::strings::shared::mark("add"),
+                            Some(ui.c.success),
+                            file.name.clone(),
+                        )
                     });
                 }
                 for project in skipped {
                     let text = format!("{project}: no_compatible_version");
-                    lines.push(line("left out", None, text));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("left out"),
+                        None,
+                        text,
+                    ));
                 }
                 if files.iter().any(|f| f.exists) {
                     let on = planned.replace;

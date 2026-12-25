@@ -107,58 +107,94 @@ impl Key {
     fn words(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::Icon => (
-                "Icon",
-                "Shown in lists and on the menu entry.",
-                "icon.png of the instance, else a block",
+                words::set_icon(),
+                words::set_icon_help(),
+                words::set_icon_usual(),
             ),
-            Self::Version => (
-                "Minecraft version",
-                "A new version installs on the next launch.",
-                "",
+            Self::Version => (words::set_version(), words::set_version_help(), ""),
+            Self::Loader => (
+                words::set_loader(),
+                words::set_loader_help(),
+                words::set_loader_usual(),
             ),
-            Self::Loader => ("Mod loader", "One per instance.", "none"),
             Self::LoaderVersion => (
-                "Loader version",
-                "Empty takes the latest at the next launch.",
-                "latest",
+                words::set_loader_version(),
+                words::set_loader_version_help(),
+                words::set_loader_version_usual(),
             ),
-            Self::Ram => ("Memory", "For the game, such as 4G or 3500M.", "4G"),
-            Self::Profile => ("Account", "A saved profile.", "none, offline nickname"),
-            Self::Username => ("Offline nickname", "Used without an account.", "MusPlayer"),
-            Self::Ely => ("Ely.by", "Skins and sign-in through Ely.by.", "off"),
+            Self::Ram => (words::set_ram(), words::set_ram_help(), "4G"),
+            Self::Profile => (
+                words::set_profile(),
+                words::set_profile_help(),
+                words::set_profile_usual(),
+            ),
+            Self::Username => (
+                words::set_username(),
+                words::set_username_help(),
+                "MusPlayer",
+            ),
+            Self::Ely => ("Ely.by", words::set_ely_help(), words::set_ely_usual()),
             Self::Window => (
-                "Window size",
-                "Width x height, such as 1280x720.",
-                "chosen by the game",
+                words::set_window(),
+                words::set_window_help(),
+                words::set_window_usual(),
             ),
             Self::Backup => (
-                "Back up worlds before every launch",
-                "How many automatic backups to keep. Empty is off.",
-                "off",
+                words::set_backup(),
+                words::set_backup_help(),
+                words::set_backup_usual(),
             ),
-            Self::Java => (
-                "Java",
-                "Runtime name, path or command.",
-                "matching the version",
+            Self::Java => ("Java", words::set_java_help(), words::set_java_usual()),
+            Self::Jvm => (
+                words::set_jvm(),
+                words::set_jvm_help(),
+                words::set_jvm_usual(),
             ),
-            Self::Jvm => ("JVM arguments", "Quoted as for a shell.", "none"),
-            Self::Game => ("Game arguments", "Passed to Minecraft.", "none"),
-            Self::Wrapper => ("Wrapper command", "The command that starts Java.", "none"),
-            Self::Env => ("Environment variables", "One KEY=VALUE per line.", "none"),
+            Self::Game => (
+                words::set_game(),
+                words::set_game_help(),
+                words::set_game_usual(),
+            ),
+            Self::Wrapper => (
+                words::set_wrapper(),
+                words::set_wrapper_help(),
+                words::set_wrapper_usual(),
+            ),
+            Self::Env => (
+                words::set_env(),
+                words::set_env_help(),
+                words::set_env_usual(),
+            ),
             Self::Betafix => (
-                "Old version fix",
-                "Betacraft and Ely.by fix for versions before 1.6.",
-                "off",
+                words::set_betafix(),
+                words::set_betafix_help(),
+                words::set_betafix_usual(),
             ),
             Self::Spawn => (
-                "Start folder",
-                "The folder the game is started from.",
-                "the instance folder",
+                words::set_spawn(),
+                words::set_spawn_help(),
+                words::set_spawn_usual(),
             ),
-            Self::Versions => ("Versions folder", "Instead of the shared one.", "shared"),
-            Self::Assets => ("Assets folder", "Instead of the shared one.", "shared"),
-            Self::Libs => ("Libraries folder", "Instead of the shared one.", "shared"),
-            Self::Auth => ("Accounts folder", "Instead of the shared one.", "shared"),
+            Self::Versions => (
+                words::set_versions(),
+                words::set_versions_help(),
+                words::set_versions_usual(),
+            ),
+            Self::Assets => (
+                words::set_assets(),
+                words::set_assets_help(),
+                words::set_assets_usual(),
+            ),
+            Self::Libs => (
+                words::set_libs(),
+                words::set_libs_help(),
+                words::set_libs_usual(),
+            ),
+            Self::Auth => (
+                words::set_auth(),
+                words::set_auth_help(),
+                words::set_auth_usual(),
+            ),
         }
     }
 
@@ -396,7 +432,7 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
         }
         let changed = instances.set_icon(name, icon.as_deref()).map_err(error)?;
         if let Some(e) = changed.shortcut_error {
-            done.push_str(&format!("; a menu entry keeps the old icon: {}", error(e)));
+            done = words::icon_kept(&done, &error(e));
         }
     }
     Ok(done)

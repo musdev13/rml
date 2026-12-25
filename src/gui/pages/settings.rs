@@ -15,6 +15,7 @@ use crate::gui::pick::NoPicker;
 use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::path as paths;
+use crate::gui::strings::size;
 use crate::gui::strings::{self, settings as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
@@ -27,7 +28,7 @@ use crate::gui::widgets::path::{self, Act};
 use crate::shared::library::short;
 use crate::shared::setup::{self, Check, Directory};
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{Outcome, error, size};
+use crate::shared::{Outcome, error};
 
 const FIELD: &str = "settings-folder";
 
@@ -206,7 +207,7 @@ impl Settings {
             ]
             .spacing(2);
             row![
-                container(ui.strong(name)).width(96),
+                container(ui.strong(name)).width(128),
                 container(words).width(Fill),
                 container(ui.small(size)).align_right(72),
                 path::small(ui, Act::Open(one.path.clone()), Message::Path),
@@ -402,7 +403,7 @@ impl Page for Settings {
                         (ui.c.warning, words::warning())
                     };
                     row![
-                        container(badge(ui, Some(tone), None, word)).width(80),
+                        container(badge(ui, Some(tone), None, word)).width(112),
                         ui.text(one.text.as_str()).width(Fill)
                     ]
                     .spacing(8)

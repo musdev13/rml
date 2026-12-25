@@ -195,20 +195,35 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Asked) -> Dialog<'a, Page> {
         return form(env, title, column![ui.text(text), later].spacing(12), None);
     };
     let mut lines: Vec<(_, &'static str, String)> = Vec::new();
-    let steps = [(&plan.minecraft, "Minecraft"), (&plan.loader, "Loader")];
+    let steps = [
+        (&plan.minecraft, "Minecraft"),
+        (&plan.loader, crate::gui::strings::shared::label("Loader")),
+    ];
     for (step, what) in steps {
         if let Some(step) = step {
             let text = format!("{what}: {} → {}", step.from, step.to);
-            lines.push((Some(ui.c.info), "version", text));
+            lines.push((
+                Some(ui.c.info),
+                crate::gui::strings::shared::mark("version"),
+                text,
+            ));
         }
     }
     // First what of the user is lost
     for file in &plan.replaced {
         let text = format!("{}: {}", file.path, file.reason.as_str());
-        lines.push((Some(ui.c.warning), "yours, replaced", text));
+        lines.push((
+            Some(ui.c.warning),
+            crate::gui::strings::shared::mark("yours, replaced"),
+            text,
+        ));
     }
     for file in &plan.removed {
-        lines.push((Some(ui.c.error), "remove", file.clone()));
+        lines.push((
+            Some(ui.c.error),
+            crate::gui::strings::shared::mark("remove"),
+            file.clone(),
+        ));
     }
     for file in &plan.updated {
         let text = if file.file == file.new_file {
@@ -216,14 +231,22 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Asked) -> Dialog<'a, Page> {
         } else {
             format!("{} → {}", file.file, file.new_file)
         };
-        lines.push((Some(ui.c.info), "update", text));
+        lines.push((
+            Some(ui.c.info),
+            crate::gui::strings::shared::mark("update"),
+            text,
+        ));
     }
     for file in &plan.added {
-        lines.push((Some(ui.c.success), "add", file.clone()));
+        lines.push((
+            Some(ui.c.success),
+            crate::gui::strings::shared::mark("add"),
+            file.clone(),
+        ));
     }
     for file in &plan.kept {
         let text = format!("{}: {}", file.path, file.reason.as_str());
-        lines.push((None, "kept", text));
+        lines.push((None, crate::gui::strings::shared::mark("kept"), text));
     }
     let more = lines.len().saturating_sub(SHOWN);
     let drawn = lines.into_iter().take(SHOWN).map(|(tone, mark, text)| {

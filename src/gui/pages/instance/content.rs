@@ -1,5 +1,6 @@
 //! The tabs Mods, Resource packs and Shaders: one table, and its upgrades.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -150,7 +151,7 @@ fn folder(game: &std::path::Path, kind: ContentKind) -> PathBuf {
 fn remove(kind: ContentKind, path: &std::path::Path) -> Outcome<String> {
     if kind == ContentKind::Mods {
         if path.is_symlink() || !path.is_file() {
-            return Err("only a regular file can be removed here".into());
+            return Err(crate::gui::strings::instance::only_regular().into());
         }
         crate::cli::commands::resman::manage::backup(path).map_err(error)?;
     }
@@ -166,9 +167,12 @@ async fn look_up(path: PathBuf) -> Outcome<Vec<(&'static str, String)>> {
     let fields = [
         (words::name(), found.name),
         (words::version(), found.version),
-        ("Description", found.description),
-        ("Authors", found.authors.map(|a| a.join(", "))),
-        ("License", found.license),
+        (words::description(), found.description),
+        (
+            crate::gui::strings::shared::label("Authors"),
+            found.authors.map(|a| a.join(", ")),
+        ),
+        (crate::gui::strings::shared::label("License"), found.license),
     ];
     Ok(fields
         .into_iter()
@@ -265,7 +269,7 @@ impl InstancePage {
                         done = remove(kind, path)?;
                     }
                     if paths.len() > 1 {
-                        done = format!("removed {} files", paths.len());
+                        done = words::removed_files(paths.len());
                     }
                     Ok(done)
                 });
@@ -462,7 +466,7 @@ impl InstancePage {
                 ContentKind::Shaders => shaders::add(&source, &dir).map_err(error),
                 _ => rm::add(&source, &dir).map_err(error),
             }?;
-            Ok(format!("added {}", crate::shared::file_name(&added)))
+            Ok(words::added(&crate::shared::file_name(&added)))
         })
     }
 
@@ -526,7 +530,7 @@ impl InstancePage {
                     .map_err(error)
             };
             let done = progress.bytes.track(apply).await?;
-            Ok(format!("upgraded {}, added {}", done.upgraded, done.added))
+            Ok(words::upgraded(done.upgraded, done.added))
         })
         .holds(self.game_key());
         Do::Start(job).into()
@@ -717,7 +721,9 @@ impl InstancePage {
             _ => strings::nothing().into(),
         };
         let size = row.details.iter().find(|(label, _)| *label == "Size");
-        let size = size.map_or_else(String::new, |(_, size)| size.clone());
+        let size = size.map_or_else(String::new, |(_, size)| {
+            crate::gui::strings::size_text(size)
+        });
         let label = if row.enabled {
             words::on()
         } else {
@@ -825,17 +831,23 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
             } else {
                 words::disabled()
             };
-            let mut rows: Vec<(&str, &str)> = row
+            let mut rows: Vec<(&str, Cow<str>)> = row
                 .details
                 .iter()
-                .map(|(label, value)| (*label, value.as_str()))
+                .map(|(label, value)| {
+                    let value = crate::gui::strings::shared::value(label, value);
+                    (crate::gui::strings::shared::label(label), value)
+                })
                 .collect();
-            rows.push((words::state(), state));
+            rows.push((words::state(), state.into()));
             if !row.version.is_empty() {
-                rows.push((words::version(), &row.version));
+                rows.push((words::version(), row.version.as_str().into()));
             }
             if !row.about.is_empty() {
-                rows.push(("About", &row.about));
+                rows.push((
+                    words::about_row(),
+                    crate::gui::strings::shared::about(&row.about),
+                ));
             }
             let found = online.as_ref().map(|found| match found {
                 Ok(found) => properties(ui, found.iter().map(|(label, v)| (*label, v.as_str()))),
@@ -938,32 +950,54 @@ fn plan_view<'a>(env: &'a Env, plan: &'a UpgradePlan) -> Element<'a, Page> {
     lines.push(ui.muted(clean(&plan.target())).into());
     for m in &plan.upgrades {
         let text = format!("{}: {} → {}", m.file, m.from_version, m.to_version);
-        lines.push(line(Some(ui.c.info), "upgrade", text));
+        lines.push(line(
+            Some(ui.c.info),
+            crate::gui::strings::shared::mark("upgrade"),
+            text,
+        ));
     }
     for m in &plan.added {
-        let by = if m.needed_by.is_empty() {
-            String::new()
-        } else {
-            format!(", required by {}", m.needed_by)
-        };
-        let text = format!("{} ({}){by}", m.file, m.version);
-        lines.push(line(Some(ui.c.success), "add", text));
+        let mut text = format!("{} ({})", m.file, m.version);
+        if !m.needed_by.is_empty() {
+            text = words::required_by(&text, &m.needed_by);
+        }
+        lines.push(line(
+            Some(ui.c.success),
+            crate::gui::strings::shared::mark("add"),
+            text,
+        ));
     }
     for problem in &plan.problems {
-        lines.push(line(Some(ui.c.error), "problem", problem.to_string()));
+        lines.push(line(
+            Some(ui.c.error),
+            crate::gui::strings::shared::mark("problem"),
+            problem.to_string(),
+        ));
     }
     for m in &plan.skipped {
-        lines.push(line(None, "kept", format!("{}: {}", m.file, m.reason)));
+        lines.push(line(
+            None,
+            crate::gui::strings::shared::mark("kept"),
+            format!("{}: {}", m.file, m.reason),
+        ));
     }
     for m in &plan.other_loaders {
-        lines.push(line(None, "left out", m.to_string()));
+        lines.push(line(
+            None,
+            crate::gui::strings::shared::mark("left out"),
+            m.to_string(),
+        ));
     }
     for file in &plan.unknown {
-        lines.push(line(None, "unknown", format!("{file}, left alone")));
+        lines.push(line(
+            None,
+            crate::gui::strings::shared::mark("unknown"),
+            words::left_alone(file),
+        ));
     }
     if !plan.up_to_date.is_empty() {
         let count = plan.up_to_date.len();
-        lines.push(ui.muted(format!("{count} up to date")).into());
+        lines.push(ui.muted(words::up_to_date_count(count)).into());
     }
     if !plan.problems.is_empty() {
         lines.push(ui.muted(words::blocked()).into());

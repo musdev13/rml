@@ -149,7 +149,7 @@ impl InstancePage {
                 let name = if rename {
                     self.name.clone()
                 } else {
-                    format!("{} copy", self.name)
+                    words::copy_of(&self.name)
                 };
                 self.open = Some(Open::Actions(Dialogs::Name {
                     rename,
@@ -223,7 +223,7 @@ impl InstancePage {
                     instances()?
                         .create_shortcut(&name, &launcher, desktop)
                         .map_err(error)?;
-                    Ok("added to the application menu".into())
+                    Ok(words::shortcut_added().into())
                 };
                 return Do::Start(Job::files(title, Changed::Library, work)).into();
             }
@@ -233,9 +233,9 @@ impl InstancePage {
                 let work = move || {
                     let removed = instances()?.remove_shortcut(&name).map_err(error)?;
                     Ok(if removed.is_empty() {
-                        "no menu entry to remove".into()
+                        words::shortcut_none().into()
                     } else {
-                        "menu entry removed".into()
+                        words::shortcut_removed().into()
                     })
                 };
                 return Do::Start(Job::files(title, Changed::Library, work)).into();
@@ -306,9 +306,9 @@ impl InstancePage {
             self.renaming = Some(new.clone());
             self.job(env, title, move |instances| {
                 let done = instances.rename(&old, &new).map_err(error)?;
-                let mut text = format!("renamed to {}", sanitize(&new));
+                let mut text = words::renamed_to(&sanitize(&new));
                 if let Some(e) = done.shortcut_error {
-                    text.push_str(&format!("; its menu entry is old: {}", error(e)));
+                    text = words::menu_entry_old(&text, &error(e));
                 }
                 Ok(text)
             })
@@ -318,7 +318,7 @@ impl InstancePage {
             self.open = None;
             let work = move || {
                 instances()?.clone_instance(&old, &new).map_err(error)?;
-                Ok(format!("copied to {}", sanitize(&new)))
+                Ok(words::copied_to(&sanitize(&new)))
             };
             Do::Start(Job::files(title, Changed::Library, work)).into()
         }
@@ -359,7 +359,7 @@ impl InstancePage {
             if output.symlink_metadata().is_ok() {
                 return Err(words::file_exists().into());
             }
-            progress.stage("Looking up mods on Modrinth");
+            progress.stage(words::looking_up());
             let report = instances()?
                 .export_mrpack(&name, &output, &options)
                 .await
@@ -483,12 +483,9 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
                     *wrong
                 ),
                 labelled(ui, words::pack_version(), version, None, None),
-                check(
-                    ui,
-                    "Include the server list (servers.dat)",
-                    *servers,
-                    |on| { Page::Actions(Message::Servers(on)) }
-                ),
+                check(ui, words::include_servers(), *servers, |on| {
+                    Page::Actions(Message::Servers(on))
+                }),
                 labelled(
                     ui,
                     words::include(),

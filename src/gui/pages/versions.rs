@@ -306,7 +306,7 @@ async fn loader_builds(loader: usize, core: ServerCore, game: String) -> Builds 
                 .await
                 .map_err(error)?,
         ),
-        Some(other) => return Err(format!("this build has no {other}")),
+        Some(other) => return Err(words::no_support(other)),
         None => core_builds(core, &game)
             .await
             .map_err(error)?
@@ -331,7 +331,7 @@ async fn install_loader(loader: &'static str, game: String, build: String) -> Ou
         "neoforge" => rmlib::extra::neoforge::install(game, build, None, None, None)
             .await
             .map_err(error),
-        _ => Err(format!("this build has no {loader} for {game} ({build})")),
+        _ => Err(words::no_support_for(loader, &game, &build)),
     }
 }
 
@@ -539,7 +539,7 @@ impl Versions {
                                 JavaProvider::Adoptium => Some(format!("adoptium-java-{major}")),
                                 JavaProvider::OpenJdk => Some(format!("openjdk-{major}")),
                             })
-                            .ok_or_else(|| format!("Mojang has no Java {major}"))?;
+                            .ok_or_else(|| words::no_mojang_java(major))?;
                         rmlib::core::java::install_java_runtime_with_provider(
                             &component,
                             major,
@@ -772,7 +772,7 @@ impl Page for Versions {
                     return Effect::toast(Kind::Warning, words::running());
                 }
                 let loader: &'static str = loader;
-                let name = sanitize(&format!("{loader} {build} for {game}"));
+                let name = sanitize(&words::loader_for(loader, &build, &game));
                 let title = words::installing(&name);
                 return Do::Start(Job::online(
                     title,
@@ -1097,7 +1097,7 @@ impl Versions {
                     .color(ui.c.text_quiet)
                     .width(80),
                 ui.small(date.to_string()).color(ui.c.text_quiet).width(88),
-                container(row![state]).width(80)
+                container(row![state]).width(112)
             ]
             .spacing(12)
             .align_y(Center);
@@ -1163,7 +1163,7 @@ impl Versions {
             .filter(|(_, v)| !v.is_empty())
             .map(|(name, value)| {
                 row![
-                    container(ui.text(name).color(ui.c.text_quiet)).width(80),
+                    container(ui.text(name).color(ui.c.text_quiet)).width(112),
                     ui.text(value)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
                         .width(Fill)

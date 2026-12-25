@@ -18,6 +18,7 @@ use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::rules;
 use crate::gui::strings;
 use crate::gui::strings::path as paths;
+use crate::gui::strings::size;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::theme::{LG, XL};
 use crate::gui::widgets::button::text_button;
@@ -27,7 +28,7 @@ use crate::gui::widgets::forms;
 use crate::gui::widgets::input;
 use crate::gui::widgets::{Element, picture, rule, slot};
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{Outcome, error, file_name, size};
+use crate::shared::{Outcome, error, file_name};
 
 const PATH: &str = "import-path";
 const NAME: &str = "import-name";
@@ -92,7 +93,9 @@ fn source_of(path: &Path) -> Source {
 /// Reads what would be made, and writes nothing.
 fn read(instances: &Instances, path: PathBuf) -> Outcome<Arc<Preview>> {
     if !path.exists() {
-        return Err(clean(&format!("{} is not there", path.display())));
+        return Err(clean(&crate::gui::strings::not_there(
+            &path.display().to_string(),
+        )));
     }
     let source = source_of(&path);
     let made = match source {
@@ -386,7 +389,7 @@ fn left_out(skipped: &Skipped) -> (&'static str, String) {
 fn pairs<'a>(env: &Env, rows: Vec<(&'static str, String)>) -> Element<'a, Message> {
     let ui = &env.ui;
     let rows = rows.into_iter().map(|(name, value)| {
-        let name = container(ui.text(name).font(ui.fonts.medium)).width(112);
+        let name = container(ui.text(name).font(ui.fonts.medium)).width(150);
         let value = ui
             .muted(value)
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph)

@@ -113,7 +113,7 @@ impl Default for Welcome {
             theme: None,
             mode: None,
             was: None,
-            name: "My world".into(),
+            name: crate::gui::strings::my_world().into(),
             version: None,
             loader: Loader::Vanilla,
             versions: None,

@@ -263,7 +263,8 @@ impl InstancePage {
         }
         if data.playtime.total_seconds > 0 {
             let time = strings::hours(data.playtime.total_seconds);
-            text.push_str(&format!(" · {time} played"));
+            text.push_str(" · ");
+            text.push_str(&crate::gui::strings::played_for(&time));
         }
         text
     }

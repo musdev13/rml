@@ -1,7 +1,9 @@
 //! Names for every text of the interface. The texts themselves are in
 //! `assets/langs/`, see [`super::lang`].
 
-use crate::shared::size;
+use std::fmt::Display;
+
+use super::lang;
 
 /// A function for each text of a part, which has the same name in the files.
 macro_rules! texts {
@@ -306,10 +308,21 @@ texts! {
     replace,
     replace_text,
     icon_default,
+    just_now,
+    yesterday,
+    last_week,
+    friends,
+    my_world,
+    unit_b,
+    unit_kib,
+    unit_mib,
+    unit_gib,
+    unit_tib,
+    host_hint,
 }
 
 pub fn no_window(error: &str) -> String {
-    format!("the window could not be opened: {error}")
+    lang::fill("common.no_window", &[("error", &error)])
 }
 
 // Navigation
@@ -317,26 +330,26 @@ pub fn no_window(error: &str) -> String {
 // Common
 
 pub fn type_to_confirm(word: &str) -> String {
-    format!("Type {word} to confirm")
+    lang::fill("common.type_to_confirm", &[("word", &word)])
 }
 
 // Preferences
 pub fn prefs_broken(path: &str, error: &str) -> String {
-    format!("{path} cannot be read, so nothing is saved in it: {error}")
+    lang::fill("common.prefs_broken", &[("path", &path), ("error", &error)])
 }
 
 pub fn prefs_not_saved(error: &str) -> String {
-    format!("The preferences were not saved. {error}")
+    lang::fill("common.prefs_not_saved", &[("error", &error)])
 }
 
 pub fn theme_broken(path: &str) -> String {
-    format!("Not a theme: {path}")
+    lang::fill("common.theme_broken", &[("path", &path)])
 }
 
 // Running things
 
 pub fn running(count: usize) -> String {
-    format!("{count} running")
+    lang::fill("common.running", &[("count", &count)])
 }
 
 /// `Libraries · 12 of 80 files · 4.1 MiB of 60 MiB · 2.0 MiB/s`
@@ -348,29 +361,32 @@ pub fn progress(
 ) -> String {
     let mut parts = vec![stage.to_string()];
     if let Some((done, total)) = files {
-        parts.push(format!("{done} of {total} files"));
+        let with: [(&str, &dyn Display); 1] = [("done", &done)];
+        parts.push(lang::count("common.progress_files", total as u64, &with));
     }
     if total > 0 {
-        parts.push(format!("{} of {}", size(done), size(total)));
+        let with: [(&str, &dyn Display); 2] = [("done", &size(done)), ("total", &size(total))];
+        parts.push(lang::fill("common.progress_bytes", &with));
     }
-    parts.extend(speed.map(|speed| format!("{}/s", size(speed))));
+    let rate = |speed| lang::fill("common.per_second", &[("size", &size(speed))]);
+    parts.extend(speed.map(rate));
     parts.retain(|part| !part.is_empty());
     parts.join(" · ")
 }
 
 pub fn task_failed(title: &str, error: &str) -> String {
-    format!("{title}: {error}")
+    lang::fill(
+        "common.task_failed",
+        &[("title", &title), ("error", &error)],
+    )
 }
 
 pub fn stop_what(title: &str) -> String {
-    format!("Stop {title}?")
+    lang::fill("common.stop_what", &[("title", &title)])
 }
 
 pub fn quit_text(names: &[String]) -> String {
-    format!(
-        "Still running: {}. Closing the window stops games and downloads; changes of files are finished first.",
-        names.join(", ")
-    )
+    lang::fill("common.quit_text", &[("names", &names.join(", "))])
 }
 
 // Games
@@ -380,7 +396,7 @@ pub fn minecraft(version: &str) -> String {
 }
 
 pub fn preparing(title: &str) -> String {
-    format!("Prepare {title}")
+    lang::fill("common.preparing", &[("title", &title)])
 }
 
 pub fn installing_loader(loader: &str, version: &str) -> String {
@@ -400,27 +416,27 @@ pub fn clock(seconds: u64) -> String {
 // Library
 
 pub fn delete_what(name: &str) -> String {
-    format!("Delete {name}?")
+    lang::fill("common.delete_what", &[("name", &name)])
 }
 
 pub fn deleting(name: &str) -> String {
-    format!("Delete {name}")
+    lang::fill("common.deleting", &[("name", &name)])
 }
 
 pub fn deleted(name: &str) -> String {
-    format!("{name} deleted")
+    lang::fill("common.deleted", &[("name", &name)])
 }
 
 pub fn forget_what(name: &str) -> String {
-    format!("Remove {name} from the list?")
+    lang::fill("common.forget_what", &[("name", &name)])
 }
 
 pub fn forgetting(name: &str) -> String {
-    format!("Remove {name} from the list")
+    lang::fill("common.forgetting", &[("name", &name)])
 }
 
 pub fn adding(name: &str) -> String {
-    format!("Add {name}")
+    lang::fill("common.adding", &[("name", &name)])
 }
 
 /// The name of a loader by its id; none is the game as it comes.
@@ -437,23 +453,27 @@ pub fn loader_name(id: Option<&str>) -> &'static str {
 pub fn hours(seconds: u64) -> String {
     match seconds {
         0 => nothing().into(),
-        1..3600 => format!("{} min", (seconds / 60).max(1)),
-        _ => format!("{} h", (seconds + 1800) / 3600),
+        1..3600 => lang::fill("common.minutes", &[("count", &(seconds / 60).max(1))]),
+        _ => lang::fill(
+            "common.hours_short",
+            &[("count", &((seconds + 1800) / 3600))],
+        ),
     }
 }
 
 /// How long before `now` something was, both in seconds since 1970.
 pub fn ago(now: u64, then: u64) -> String {
     const DAY: u64 = 24 * 3600;
+    let of = |key, n| lang::count(key, n, &[]);
     match now.saturating_sub(then) {
-        0..3600 => "Just now".into(),
-        s @ 3600..DAY => format!("{} h ago", s / 3600),
-        s if s < 2 * DAY => "Yesterday".into(),
-        s if s < 7 * DAY => format!("{} days ago", s / DAY),
-        s if s < 14 * DAY => "Last week".into(),
-        s if s < 60 * DAY => format!("{} weeks ago", s / (7 * DAY)),
-        s if s < 730 * DAY => format!("{} months ago", s / (30 * DAY)),
-        s => format!("{} years ago", s / (365 * DAY)),
+        0..3600 => just_now().into(),
+        s @ 3600..DAY => of("common.hours_ago", s / 3600).replace("{count}", ""),
+        s if s < 2 * DAY => yesterday().into(),
+        s if s < 7 * DAY => of("common.days_ago", s / DAY),
+        s if s < 14 * DAY => last_week().into(),
+        s if s < 60 * DAY => of("common.weeks_ago", s / (7 * DAY)),
+        s if s < 730 * DAY => of("common.months_ago", s / (30 * DAY)),
+        s => of("common.years_ago", s / (365 * DAY)),
     }
 }
 
@@ -462,115 +482,390 @@ pub fn ago(now: u64, then: u64) -> String {
 // Forms of new things and launches
 
 pub fn name_refused(reason: &str) -> String {
-    format!("A name like this is not allowed: {reason}.")
+    lang::fill("common.name_refused", &[("reason", &reason)])
 }
 
 pub fn name_taken(name: &str) -> String {
-    format!("The instance {name} exists. Choose another name.")
+    lang::fill("common.name_taken", &[("name", &name)])
 }
 
 pub fn env_wrong(line: &str) -> String {
-    format!("Not KEY=VALUE: {line}")
+    lang::fill("common.env_wrong", &[("line", &line)])
 }
 
 pub fn gigabytes(value: u32) -> String {
-    format!("{value} GB")
+    lang::fill("common.gigabytes", &[("value", &value)])
 }
 
 // Home
 
 pub fn continue_played(when: &str) -> String {
-    format!("Continue · played {}", when.to_lowercase())
+    lang::fill("common.continue_played", &[("when", &when.to_lowercase())])
 }
 
 pub fn played_for(hours: &str) -> String {
-    format!("{hours} played")
+    lang::fill("common.played_for", &[("hours", &hours)])
 }
 
 pub fn open_world(name: &str) -> String {
-    format!("Open world {name}")
+    lang::fill("common.open_world", &[("name", &name)])
 }
 
 pub fn join(name: &str) -> String {
-    format!("Join {name}")
+    lang::fill("common.join", &[("name", &name)])
 }
 
 pub fn all_of(name: &str) -> String {
-    format!("All of {name}")
+    lang::fill("common.all_of", &[("name", &name)])
 }
 
 pub fn online(count: usize) -> String {
-    format!("{count} online")
+    lang::fill("common.online", &[("count", &count)])
 }
 
 pub fn updates_of(count: usize, file: &str, from: &str, to: &str) -> String {
-    let word = if count == 1 { "mod" } else { "mods" };
-    format!("{count} {word}: {file} {from} → {to}")
+    lang::count(
+        "common.updates_of",
+        count as u64,
+        &[("file", &file), ("from", &from), ("to", &to)],
+    )
 }
 
 // New instance
 
 pub fn not_available(version: &str, loaders: &[&str]) -> String {
-    format!("Not available for {version}: {}.", loaders.join(", "))
+    lang::fill(
+        "common.not_available",
+        &[("version", &version), ("loaders", &loaders.join(", "))],
+    )
 }
 
 pub fn creating(name: &str) -> String {
-    format!("Create {name}")
+    lang::fill("common.creating", &[("name", &name)])
 }
 
 pub fn created(name: &str) -> String {
-    format!("{name} created")
+    lang::fill("common.created", &[("name", &name)])
 }
 
 // Import
 
 pub fn importing(name: &str) -> String {
-    format!("Import {name}")
+    lang::fill("common.importing", &[("name", &name)])
 }
 
 pub fn imported(name: &str) -> String {
-    format!("{name} is imported")
+    lang::fill("common.imported", &[("name", &name)])
 }
 
 pub fn jar_files(count: usize) -> String {
-    format!("{count} in mods")
+    lang::fill("common.jar_files", &[("count", &count)])
 }
 
 pub fn file_count(count: usize) -> String {
-    format!("{count} in all")
+    lang::fill("common.file_count", &[("count", &count)])
 }
 
 pub fn checked_files(count: usize) -> String {
-    format!("{count} files, checked against their hashes")
+    lang::count("common.checked_files", count as u64, &[])
 }
 
 // Launch with options
 
 pub fn installed_version(id: &str) -> String {
-    format!("{id} (installed version)")
+    lang::fill("common.installed_version", &[("id", &id)])
 }
 
 pub fn game_folder(path: &str) -> String {
-    format!("{path} (game folder)")
+    lang::fill("common.game_folder", &[("path", &path)])
 }
 
 pub fn saved_as(name: &str) -> String {
-    format!("Saved: {name}.")
+    lang::fill("common.saved_as", &[("name", &name)])
 }
 
 pub fn replace_file(path: &str) -> String {
-    format!("Replace {path}?")
+    lang::fill("common.replace_file", &[("path", &path)])
 }
 
 // Icons
 
 pub fn icons_hint(dir: &str) -> String {
-    format!("Put PNG files into {dir} to choose them here.")
+    lang::fill("common.icons_hint", &[("dir", &dir)])
 }
 
 // The page of an instance
 
+/// A size of a file, with the units of the language.
+pub fn size(bytes: u64) -> String {
+    size_text(&crate::shared::size(bytes))
+}
+
+/// A size that `shared` has written, as `4.1 MiB` or `more than 4.1 MiB`.
+pub fn size_text(size: &str) -> String {
+    if let Some(rest) = size.strip_prefix("more than ") {
+        return lang::fill("common.more_than", &[("size", &size_text(rest))]);
+    }
+    let Some((number, unit)) = size.rsplit_once(' ') else {
+        return size.into();
+    };
+    let unit = match unit {
+        "B" => unit_b(),
+        "KiB" => unit_kib(),
+        "MiB" => unit_mib(),
+        "GiB" => unit_gib(),
+        "TiB" => unit_tib(),
+        other => other,
+    };
+    format!("{number} {unit}")
+}
+
+/// What `shared` says about things, which is English for the terminal too: the
+/// window shows it in its language. What is not known stays as it is.
+pub mod shared {
+    use crate::gui::lang;
+    use std::borrow::Cow;
+    use std::fmt::Display;
+
+    super::texts! {
+        "shared";
+        file,
+        size_word,
+        loader,
+        loaders,
+        authors,
+        license,
+        needs,
+        pack,
+        saved,
+        backups,
+        in_use,
+        folder,
+        taken,
+        address,
+        hidden,
+        playtime,
+        last,
+        played,
+        account,
+        memory,
+        jvm_args,
+        game_args,
+        wrapper,
+        env,
+        window,
+        problem,
+        runs_in,
+        versions,
+        assets,
+        libraries,
+        accounts,
+        game_files,
+        installed_in,
+        mods,
+        packs,
+        shaders,
+        worlds,
+        screenshots,
+        crashes,
+        settings,
+        none,
+        yes,
+        no,
+        on,
+        by_default,
+        never_played,
+        not_listed,
+        no_directory,
+        offline,
+        hour,
+        minute,
+        second,
+        mark_add,
+        mark_remove,
+        mark_update,
+        mark_upgrade,
+        mark_problem,
+        mark_kept,
+        mark_left_out,
+        mark_unknown,
+        mark_version,
+        mark_replaced,
+    }
+    /// A label of a row.
+    pub fn label(known: &str) -> &str {
+        match known {
+            "File" => file(),
+            "Size" => size_word(),
+            "Id" => "ID",
+            "Loader" => loader(),
+            "Loaders" => loaders(),
+            "Authors" => authors(),
+            "License" => license(),
+            "Needs" => needs(),
+            "Pack" => pack(),
+            "Saved" => saved(),
+            "Backups" => backups(),
+            "In use" => in_use(),
+            "Folder" => folder(),
+            "Taken" => taken(),
+            "Address" => address(),
+            "Hidden" => hidden(),
+            "Description" => super::instance::description(),
+            "Playtime" => playtime(),
+            "Last" => last(),
+            "Played" => played(),
+            "Account" => account(),
+            "Memory" => memory(),
+            "JVM args" => jvm_args(),
+            "Game args" => game_args(),
+            "Wrapper" => wrapper(),
+            "Env" => env(),
+            "Window" => window(),
+            "Problem" => problem(),
+            "Runs in" => runs_in(),
+            "Versions" => versions(),
+            "Assets" => assets(),
+            "Libraries" => libraries(),
+            "Accounts" => accounts(),
+            "Game files" => game_files(),
+            "Installed in" => installed_in(),
+            "Mods" => mods(),
+            "Packs" => packs(),
+            "Shaders" => shaders(),
+            "Worlds" => worlds(),
+            "Screenshots" => screenshots(),
+            "Crashes" => crashes(),
+            "Settings" => settings(),
+            other => other,
+        }
+    }
+    /// The value of the row with that label. Names, paths and errors are kept.
+    pub fn value<'a>(label: &str, value: &'a str) -> Cow<'a, str> {
+        let word = |word: &'static str| Cow::Borrowed(word);
+        match (label, value) {
+            ("Size", _) => super::size_text(value).into(),
+            ("Loader", "none") => word(none()),
+            ("In use", "yes") => word(yes()),
+            ("In use", "no") => word(no()),
+            ("Ely.by" | "Betafix", "on") => word(on()),
+            ("Memory" | "Java", "default") => word(by_default()),
+            ("Playtime", "never played") => word(never_played()),
+            ("Playtime", _) => playtime_value(value).map_or(value.into(), Cow::Owned),
+            ("Last", _) => duration(value).into(),
+            ("Hidden", "not in the game's list") => word(not_listed()),
+            ("Problem", "the directory is not there") => word(no_directory()),
+            ("Account", _) => account_value(value).into(),
+            ("Mods", _) => on_off(value).map_or(value.into(), Cow::Owned),
+            ("Worlds", _) => and_more(value).map_or(value.into(), Cow::Owned),
+            ("Crashes", _) => crashed(value).map_or(value.into(), Cow::Owned),
+            ("Backups", _) => kept(value).map_or(value.into(), Cow::Owned),
+            _ => value.into(),
+        }
+    }
+    /// `1h 5m`, as `rml instance playtime` writes it.
+    pub fn duration(value: &str) -> String {
+        let unit = |part: &str| {
+            let at = part.len().checked_sub(1)?;
+            let (number, unit) = part.split_at_checked(at)?;
+            let unit = match unit {
+                "h" => hour(),
+                "m" => minute(),
+                "s" => second(),
+                _ => return None,
+            };
+            number.parse::<u64>().ok()?;
+            Some(format!("{number} {unit}"))
+        };
+        let parts: Option<Vec<String>> = value.split(' ').map(unit).collect();
+        parts.map_or_else(|| value.into(), |parts| parts.join(" "))
+    }
+    fn playtime_value(value: &str) -> Option<String> {
+        let (played, launches) = value.strip_suffix(" launches)")?.split_once(" (")?;
+        let with: [(&str, &dyn Display); 2] =
+            [("played", &duration(played)), ("launches", &launches)];
+        Some(lang::fill("shared.playtime_value", &with))
+    }
+    fn account_value(value: &str) -> String {
+        let (value, usual) = match value.strip_suffix(" (default)") {
+            Some(value) => (value, true),
+            None => (value, false),
+        };
+        let text = if let Some(name) = value.strip_prefix("saved account ") {
+            lang::fill("shared.saved_account", &[("name", &name)])
+        } else if let Some(name) = value.strip_prefix("offline, ") {
+            lang::fill("shared.offline_name", &[("name", &name)])
+        } else if value == "offline" {
+            offline().into()
+        } else {
+            value.into()
+        };
+        match usual {
+            true => lang::fill("shared.usual_account", &[("account", &text)]),
+            false => text,
+        }
+    }
+    fn on_off(value: &str) -> Option<String> {
+        let (enabled, disabled) = value.strip_suffix(" off")?.split_once(" on, ")?;
+        let with: [(&str, &dyn Display); 2] = [("on", &enabled), ("off", &disabled)];
+        Some(lang::fill("shared.on_off", &with))
+    }
+    fn and_more(value: &str) -> Option<String> {
+        let (names, more) = value.strip_suffix(" more")?.rsplit_once(" and ")?;
+        let more: u64 = more.parse().ok()?;
+        let with: [(&str, &dyn Display); 2] = [("names", &names), ("more", &more)];
+        Some(lang::fill("shared.and_more", &with))
+    }
+    fn crashed(value: &str) -> Option<String> {
+        let (count, last) = value.split_once(", last ")?;
+        let with: [(&str, &dyn Display); 2] = [("count", &count), ("last", &last)];
+        Some(lang::fill("shared.crashes_value", &with))
+    }
+    fn kept(value: &str) -> Option<String> {
+        let keep = value.strip_prefix("worlds before launch, ")?;
+        let keep = keep.strip_suffix(" kept")?;
+        Some(lang::fill("shared.backups_value", &[("keep", &keep)]))
+    }
+    /// The line under the name of a world. Other lines are the user's own.
+    pub fn about(line: &str) -> Cow<'_, str> {
+        let saved = |line: &str| {
+            let (count, at) = line.split_once(" backups, saved ")?;
+            let count: u64 = count.parse().ok()?;
+            Some(lang::count("shared.world_saved", count, &[("time", &at)]))
+        };
+        let left = |line: &str| {
+            let count = line.strip_prefix("only ")?;
+            let count = count.strip_suffix(" backups are left; Enter restores one")?;
+            Some(lang::count("shared.world_left", count.parse().ok()?, &[]))
+        };
+        saved(line)
+            .or_else(|| left(line))
+            .map_or(line.into(), Cow::Owned)
+    }
+    /// The word before a line of a plan.
+    pub fn mark(known: &'static str) -> &'static str {
+        match known {
+            "add" => mark_add(),
+            "remove" => mark_remove(),
+            "update" => mark_update(),
+            "upgrade" => mark_upgrade(),
+            "problem" => mark_problem(),
+            "kept" => mark_kept(),
+            "left out" => mark_left_out(),
+            "unknown" => mark_unknown(),
+            "version" => mark_version(),
+            "yours, replaced" => mark_replaced(),
+            other => other,
+        }
+    }
+}
+
+pub fn not_there(path: &str) -> String {
+    lang::fill("common.not_there", &[("path", &path)])
+}
 pub mod instance {
+    use crate::gui::lang;
+    use std::fmt::Display;
     super::texts! {
         "instance";
         pack_update,
@@ -777,109 +1072,285 @@ pub mod instance {
         bad_backup,
         no_account,
         no_loader,
+        only_regular,
+        shortcut_added,
+        shortcut_none,
+        shortcut_removed,
+        looking_up,
+        include_servers,
+        description,
+        about_row,
+        set_icon,
+        set_icon_help,
+        set_icon_usual,
+        set_version,
+        set_version_help,
+        set_loader,
+        set_loader_help,
+        set_loader_usual,
+        set_loader_version,
+        set_loader_version_help,
+        set_ram,
+        set_ram_help,
+        set_profile,
+        set_profile_help,
+        set_profile_usual,
+        set_username,
+        set_username_help,
+        set_ely_help,
+        set_ely_usual,
+        set_window,
+        set_window_help,
+        set_window_usual,
+        set_backup,
+        set_backup_help,
+        set_backup_usual,
+        set_java_help,
+        set_java_usual,
+        set_jvm,
+        set_jvm_help,
+        set_jvm_usual,
+        set_game,
+        set_game_help,
+        set_game_usual,
+        set_wrapper,
+        set_wrapper_help,
+        set_wrapper_usual,
+        set_env,
+        set_env_help,
+        set_env_usual,
+        set_betafix,
+        set_betafix_help,
+        set_betafix_usual,
+        set_spawn,
+        set_spawn_help,
+        set_spawn_usual,
+        set_versions,
+        set_versions_help,
+        set_versions_usual,
+        set_assets,
+        set_assets_help,
+        set_assets_usual,
+        set_libs,
+        set_libs_help,
+        set_libs_usual,
+        set_auth,
+        set_auth_help,
+        set_auth_usual,
+        set_loader_version_usual,
     }
     pub fn newer(version: &str) -> String {
-        format!("{version} available")
+        lang::fill("instance.newer", &[("version", &version)])
     }
 
     pub fn pack_later(version: &str, minecraft: &str) -> String {
-        format!(
-            "{version} is there for Minecraft {minecraft}. It is not taken: worlds played in it cannot go back."
+        lang::fill(
+            "instance.pack_later",
+            &[("version", &version), ("minecraft", &minecraft)],
         )
     }
 
     pub fn pack_downloading(done: usize, total: usize) -> String {
-        format!("Downloading files: {done} of {total}")
+        lang::fill(
+            "instance.pack_downloading",
+            &[("done", &done), ("total", &total)],
+        )
     }
 
     pub fn pack_backup(percent: u64) -> String {
-        format!("Backing up the worlds: {percent}%")
+        lang::fill("instance.pack_backup", &[("percent", &percent)])
     }
 
     pub fn pack_done(updated: usize, added: usize, removed: usize) -> String {
-        format!("Modpack: {updated} updated, {added} added, {removed} removed")
+        lang::fill(
+            "instance.pack_done",
+            &[
+                ("updated", &updated),
+                ("added", &added),
+                ("removed", &removed),
+            ],
+        )
     }
 
     pub fn pack_more(count: usize) -> String {
-        format!("and {count} more files")
+        lang::count("instance.pack_more", count as u64, &[])
     }
 
     pub fn remove_what(name: &str) -> String {
-        format!("Remove {name}?")
+        lang::fill("instance.remove_what", &[("name", &name)])
     }
     pub fn remove_many(count: usize) -> String {
-        format!("Remove {count} files?")
+        lang::count("instance.remove_many", count as u64, &[])
     }
     pub fn selected(count: usize) -> String {
-        format!("{count} selected")
+        lang::fill("instance.selected", &[("count", &count)])
     }
     pub fn show_more(left: usize) -> String {
-        format!("{} ({left} left)", show_more_word())
+        lang::fill(
+            "instance.show_more",
+            &[("word", &show_more_word()), ("left", &left)],
+        )
     }
     pub fn upgrade_count(count: usize) -> String {
-        match count {
-            1 => "Upgrade 1 file".into(),
-            _ => format!("Upgrade {count} files"),
-        }
+        lang::count("instance.upgrade_count", count as u64, &[])
     }
     pub fn lock_report(missing: usize, changed: usize, extra: usize) -> String {
-        format!("Compared with the lock file: {missing} missing, {changed} changed, {extra} new")
+        lang::fill(
+            "instance.lock_report",
+            &[
+                ("missing", &missing),
+                ("changed", &changed),
+                ("extra", &extra),
+            ],
+        )
     }
     pub fn pictures(count: usize) -> String {
-        match count {
-            1 => "1 picture.".into(),
-            _ => format!("{count} pictures, newest first."),
-        }
+        lang::count("instance.pictures", count as u64, &[])
     }
     pub fn kept(keep: u32) -> String {
-        format!("Backed up before every launch, the newest {keep} are kept.")
+        lang::fill("instance.kept", &[("keep", &keep)])
     }
     pub fn backup_count(count: usize) -> String {
         match count {
             0 => no_backups().into(),
-            1 => "1 backup".into(),
-            _ => format!("{count} backups"),
+            _ => lang::count("instance.backups_counted", count as u64, &[]),
         }
     }
     pub fn roll_title(id: u64) -> String {
-        format!("Roll back to snapshot {id}")
+        lang::fill("instance.roll_title", &[("id", &id)])
     }
     pub fn delete_snapshot(id: u64) -> String {
-        format!("Delete snapshot {id}?")
+        lang::fill("instance.delete_snapshot", &[("id", &id)])
     }
     pub fn delete_snapshot_text(message: &str) -> String {
-        format!("“{message}” can then no longer be restored.")
+        lang::fill("instance.delete_snapshot_text", &[("message", &message)])
     }
     pub fn files(count: usize) -> String {
-        format!("{count} files")
+        lang::count("instance.files", count as u64, &[])
     }
     pub fn exported(file: &str, linked: usize, stored: usize, skipped: &[String]) -> String {
-        let mut text = format!("Exported {file}: {linked} files from Modrinth, {stored} stored");
+        let with: [(&str, &dyn Display); 3] =
+            [("file", &file), ("linked", &linked), ("stored", &stored)];
+        let mut text = lang::fill("instance.exported_done", &with);
         if !skipped.is_empty() {
-            text.push_str(&format!(
-                ", {} links or special files left out: {}",
-                skipped.len(),
-                skipped
-                    .iter()
-                    .take(5)
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
+            let mut names = skipped
+                .iter()
+                .take(5)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
             if skipped.len() > 5 {
-                text.push('…');
+                names.push('…');
             }
+            let count = skipped.len();
+            let with: [(&str, &dyn Display); 3] =
+                [("text", &text), ("count", &count), ("names", &names)];
+            text = lang::fill("instance.exported_skipped", &with);
         }
         text
     }
     pub fn default_is(value: &str) -> String {
-        format!("Default: {value}")
+        lang::fill("instance.default_is", &[("value", &value)])
+    }
+    pub fn copy_of(name: &str) -> String {
+        lang::fill("instance.copy_of", &[("name", &name)])
+    }
+    pub fn backed_up_one(name: &str) -> String {
+        lang::fill("instance.backed_up_one", &[("name", &name)])
+    }
+    pub fn backed_up_many(count: usize) -> String {
+        lang::count("instance.backed_up_many", count as u64, &[])
+    }
+    pub fn restored_world(world: &str, backup: &str) -> String {
+        lang::fill(
+            "instance.restored_world",
+            &[("world", &world), ("backup", &backup)],
+        )
+    }
+    pub fn world_restored(world: &str) -> String {
+        lang::fill("instance.world_restored", &[("world", &world)])
+    }
+    pub fn added(name: &str) -> String {
+        lang::fill("instance.added", &[("name", &name)])
+    }
+    pub fn backup_of(name: &str, size: &str) -> String {
+        lang::fill("instance.backup_of", &[("name", &name), ("size", &size)])
+    }
+    pub fn removed_files(count: usize) -> String {
+        lang::count("instance.removed_files", count as u64, &[])
+    }
+    pub fn upgraded(upgraded: usize, added: usize) -> String {
+        lang::fill(
+            "instance.upgraded",
+            &[("upgraded", &upgraded), ("added", &added)],
+        )
+    }
+    pub fn required_by(line: &str, name: &str) -> String {
+        lang::fill("instance.required_by", &[("line", &line), ("name", &name)])
+    }
+    pub fn left_alone(file: &str) -> String {
+        lang::fill("instance.left_alone", &[("file", &file)])
+    }
+    pub fn up_to_date_count(count: usize) -> String {
+        lang::fill("instance.up_to_date_count", &[("count", &count)])
+    }
+    pub fn renamed_to(name: &str) -> String {
+        lang::fill("instance.renamed_to", &[("name", &name)])
+    }
+    pub fn menu_entry_old(text: &str, error: &str) -> String {
+        lang::fill(
+            "instance.menu_entry_old",
+            &[("text", &text), ("error", &error)],
+        )
+    }
+    pub fn copied_to(name: &str) -> String {
+        lang::fill("instance.copied_to", &[("name", &name)])
+    }
+    pub fn snapshot_saved(id: u64) -> String {
+        lang::fill("instance.snapshot_saved", &[("id", &id)])
+    }
+    pub fn snapshot_restored(id: u64, before: u64) -> String {
+        lang::fill(
+            "instance.snapshot_restored",
+            &[("id", &id), ("before", &before)],
+        )
+    }
+    pub fn snapshot_same(id: u64) -> String {
+        lang::fill("instance.snapshot_same", &[("id", &id)])
+    }
+    pub fn snapshot_deleted(id: u64) -> String {
+        lang::fill("instance.snapshot_deleted", &[("id", &id)])
+    }
+    pub fn and_more(count: usize) -> String {
+        lang::fill("instance.and_more", &[("count", &count)])
+    }
+    pub fn world_line(size: &str) -> String {
+        lang::fill("instance.world_line", &[("size", &size)])
+    }
+    pub fn server_line(address: &str) -> String {
+        lang::fill("instance.server_line", &[("address", &address)])
+    }
+    pub fn icon_kept(text: &str, error: &str) -> String {
+        lang::fill("instance.icon_kept", &[("text", &text), ("error", &error)])
+    }
+    pub fn made_launch(size: &str) -> String {
+        lang::fill("instance.made_launch", &[("size", &size)])
+    }
+    pub fn made_restore(size: &str) -> String {
+        lang::fill("instance.made_restore", &[("size", &size)])
+    }
+    pub fn made_update(size: &str) -> String {
+        lang::fill("instance.made_update", &[("size", &size)])
+    }
+    pub fn made_hand(size: &str) -> String {
+        lang::fill("instance.made_hand", &[("size", &size)])
     }
 }
 
 // Modrinth, a project and the versions
 
 pub mod catalog {
+    use crate::gui::lang;
     super::texts! {
         "catalog";
         update_to,
@@ -978,6 +1449,7 @@ pub mod catalog {
         sides_any,
         sides_required,
         sides_optional,
+        files_row,
     }
     pub fn types() -> [&'static str; 8] {
         [
@@ -1005,43 +1477,56 @@ pub mod catalog {
     }
 
     pub fn installing_several(count: usize, into: &str) -> String {
-        format!("Installing {count} projects into {into}")
+        lang::count(
+            "catalog.installing_several",
+            count as u64,
+            &[("into", &into)],
+        )
     }
 
     pub fn installed_several(count: usize, into: &str) -> String {
-        format!("{count} projects are installed into {into}")
+        lang::count(
+            "catalog.installed_several",
+            count as u64,
+            &[("into", &into)],
+        )
     }
 
     pub fn page_of(page: u32, pages: u64) -> String {
-        format!("Page {page} of {pages}")
+        lang::fill("catalog.page_of", &[("page", &page), ("pages", &pages)])
     }
     pub fn found(count: u64) -> String {
-        match count {
-            1 => "1 project".into(),
-            _ => format!("{count} projects"),
-        }
+        lang::count("catalog.found", count, &[])
     }
     pub fn downloads(count: u64) -> String {
+        let short = |key, value: f64| lang::fill(key, &[("value", &format!("{value:.1}"))]);
         match count {
-            0..1000 => format!("{count} downloads"),
-            1000..1_000_000 => format!("{:.1}k downloads", count as f64 / 1e3),
-            _ => format!("{:.1}M downloads", count as f64 / 1e6),
+            0..1000 => lang::count("catalog.downloads_few", count, &[]),
+            1000..1_000_000 => short("catalog.downloads_thousands", count as f64 / 1e3),
+            _ => short("catalog.downloads_millions", count as f64 / 1e6),
         }
     }
     pub fn installing(name: &str) -> String {
-        format!("Installing {name}")
+        lang::fill("catalog.installing", &[("name", &name)])
     }
     pub fn installed_into(name: &str, into: &str) -> String {
-        format!("Installed {name} into {into}")
+        lang::fill(
+            "catalog.installed_into",
+            &[("name", &name), ("into", &into)],
+        )
     }
     pub fn made_instance(name: &str) -> String {
-        format!("Made the instance {name}")
+        lang::fill("catalog.made_instance", &[("name", &name)])
+    }
+    pub fn cannot_go(kind: &str) -> String {
+        lang::fill("catalog.cannot_go", &[("kind", &kind)])
     }
 }
 
 // Versions
 
 pub mod versions {
+    use crate::gui::lang;
     super::texts! {
         "versions";
         find,
@@ -1133,34 +1618,58 @@ pub mod versions {
         format!("Java {major}")
     }
     pub fn remove_what(name: &str) -> String {
-        format!("Remove {name}?")
+        lang::fill("versions.remove_what", &[("name", &name)])
     }
     pub fn used_by(names: &str) -> String {
-        format!("These instances use it and will not start until it is installed again: {names}.")
+        lang::fill("versions.used_by", &[("names", &names)])
     }
     pub fn installing(name: &str) -> String {
-        format!("Installing {name}")
+        lang::fill("versions.installing", &[("name", &name)])
     }
     pub fn installed(name: &str) -> String {
-        format!("Installed {name}")
+        lang::fill("versions.installed", &[("name", &name)])
     }
     pub fn checking(name: &str) -> String {
-        format!("Checking {name}")
+        lang::fill("versions.checking", &[("name", &name)])
     }
     pub fn removing(name: &str) -> String {
-        format!("Removing {name}")
+        lang::fill("versions.removing", &[("name", &name)])
     }
     pub fn removed(name: &str) -> String {
-        format!("Removed {name}")
+        lang::fill("versions.removed", &[("name", &name)])
     }
     pub fn damaged(missing: usize, corrupt: usize, repaired: bool) -> String {
-        let after = if repaired { " after the repair" } else { "" };
-        format!("{missing} files missing, {corrupt} damaged{after}")
+        let key = if repaired {
+            "versions.damaged_repaired"
+        } else {
+            "versions.damaged_files"
+        };
+        lang::fill(key, &[("missing", &missing), ("corrupt", &corrupt)])
+    }
+    pub fn no_support(loader: &str) -> String {
+        lang::fill("versions.no_support", &[("loader", &loader)])
+    }
+    pub fn no_support_for(loader: &str, game: &str, build: &str) -> String {
+        lang::fill(
+            "versions.no_support_for",
+            &[("loader", &loader), ("game", &game), ("build", &build)],
+        )
+    }
+    pub fn no_mojang_java(major: u32) -> String {
+        lang::fill("versions.no_mojang_java", &[("major", &major)])
+    }
+    pub fn loader_for(loader: &str, build: &str, game: &str) -> String {
+        lang::fill(
+            "versions.loader_for",
+            &[("loader", &loader), ("build", &build), ("game", &game)],
+        )
     }
 }
 
 // Accounts
 pub mod accounts {
+    use crate::gui::lang;
+    use std::fmt::Display;
     super::texts! {
         "accounts";
         subtitle,
@@ -1257,63 +1766,70 @@ pub mod accounts {
         patch_about,
         patching,
         patched,
+        not_used,
+        delete_offline_text,
     }
     pub fn forget_site(name: &str) -> String {
-        format!("The key of {name} is removed. Accounts for the game are not touched.")
+        lang::fill("accounts.forget_site", &[("name", &name)])
     }
 
     pub fn instances(count: usize) -> String {
         match count {
-            0 => "not used".into(),
-            1 => "1 instance".into(),
-            n => format!("{n} instances"),
+            0 => not_used().into(),
+            n => lang::count("accounts.instances_counted", n as u64, &[]),
         }
     }
     pub fn delete_title(provider: &str, name: &str) -> String {
+        let with: [(&str, &dyn Display); 2] = [("provider", &provider), ("name", &name)];
         match provider {
-            "offline" => format!("Forget the offline name {name}?"),
-            _ => format!("Delete the {provider} account {name}?"),
+            "offline" => lang::fill("accounts.delete_offline_title", &with[1..]),
+            _ => lang::fill("accounts.delete_account_title", &with),
         }
     }
     pub fn delete_text(provider: &str, instances: &str) -> String {
         let text = match provider {
-            "offline" => "The name is removed from this list.".into(),
-            _ => format!(
-                "The saved {provider} profile is removed from this computer. The account itself stays."
-            ),
+            "offline" => delete_offline_text().into(),
+            _ => lang::fill("accounts.delete_account_text", &[("provider", &provider)]),
         };
         match instances {
             "" => text,
-            _ => format!("{text} These instances name it: {instances}."),
+            _ => {
+                let with: [(&str, &dyn Display); 2] = [("text", &text), ("instances", &instances)];
+                lang::fill("accounts.delete_named_by", &with)
+            }
         }
     }
     pub fn deleted(name: &str) -> String {
-        format!("{name} deleted")
+        lang::fill("accounts.deleted", &[("name", &name)])
     }
     pub fn deleting(name: &str) -> String {
-        format!("Deleting {name}")
+        lang::fill("accounts.deleting", &[("name", &name)])
     }
     pub fn signed_in(name: &str) -> String {
-        format!("Signed in as {name}")
+        lang::fill("accounts.signed_in", &[("name", &name)])
     }
     pub fn renewed(name: &str) -> String {
-        format!("The session of {name} is up to date")
+        lang::fill("accounts.renewed", &[("name", &name)])
     }
     pub fn now_default(name: &str) -> String {
-        format!("{name} is the default account")
+        lang::fill("accounts.now_default", &[("name", &name)])
     }
     pub fn now_used(instance: &str, name: &str) -> String {
-        format!("{instance} plays as {name}")
+        lang::fill(
+            "accounts.now_used",
+            &[("instance", &instance), ("name", &name)],
+        )
     }
     pub fn worn(id: u64) -> String {
-        format!("Wears skin {id}")
+        lang::fill("accounts.worn", &[("id", &id)])
     }
 }
 
 /// How a saved account of the skin site is called.
 pub fn site_name(name: &str) -> String {
     if rmlib::extra::ely::skins::is_unnamed_site(name) {
-        format!("Unnamed account {name}").trim_end().into()
+        let text = lang::fill("common.unnamed_site", &[("name", &name)]);
+        text.trim_end().into()
     } else {
         crate::shared::text::sanitize(name)
     }
@@ -1321,6 +1837,8 @@ pub fn site_name(name: &str) -> String {
 
 // Skins
 pub mod skins {
+    use crate::gui::lang;
+    use std::fmt::Display;
     super::texts! {
         "skins";
         color_blue,
@@ -1395,6 +1913,8 @@ pub mod skins {
         edited,
         edit_title,
         tags_help,
+        no_skin,
+        changing_skin,
     }
     pub fn colors() -> [(&'static str, &'static str); 7] {
         [
@@ -1409,48 +1929,52 @@ pub mod skins {
     }
 
     pub fn wear_title(id: u64) -> String {
-        format!("Wear skin {id}?")
+        lang::fill("skins.wear_title", &[("id", &id)])
     }
     pub fn delete_title(id: u64) -> String {
-        format!("Delete skin {id} from ely.by?")
+        lang::fill("skins.delete_title", &[("id", &id)])
     }
     pub fn changed(previous: Option<u64>, now: Option<u64>) -> String {
-        let name = |id: Option<u64>| id.map_or("none".into(), |id: u64| id.to_string());
-        format!("Skin changed: {} -> {}", name(previous), name(now))
+        let name = |id: Option<u64>| id.map_or(no_skin().into(), |id: u64| id.to_string());
+        let with: [(&str, &dyn Display); 2] = [("from", &name(previous)), ("to", &name(now))];
+        lang::fill("skins.changed_from", &with)
     }
     pub fn changing() -> &'static str {
-        "Changing the skin"
+        changing_skin()
     }
     pub fn deleted(id: u64) -> String {
-        format!("Skin {id} deleted")
+        lang::fill("skins.deleted", &[("id", &id)])
     }
     pub fn uploaded(id: u64) -> String {
-        format!("Skin {id} uploaded")
+        lang::fill("skins.uploaded", &[("id", &id)])
     }
     pub fn saved(path: &str) -> String {
-        format!("Saved {path}")
+        lang::fill("skins.saved", &[("path", &path)])
     }
     pub fn exists(path: &str) -> String {
-        format!("{path} exists already.")
+        lang::fill("skins.exists", &[("path", &path)])
     }
     pub fn checked(width: u32, height: u32, bytes: usize) -> String {
-        let odd = if (width, height) != (64, 64) && (width, height) != (64, 32) {
-            ": ely.by may reject this size"
+        let odd = (width, height) != (64, 64) && (width, height) != (64, 32);
+        let key = if odd {
+            "skins.checked_odd"
         } else {
-            ""
+            "skins.checked_size"
         };
-        format!(
-            "{width}×{height}, {}{odd}",
-            crate::shared::size(bytes as u64)
+        let size = super::size(bytes as u64);
+        lang::fill(
+            key,
+            &[("width", &width), ("height", &height), ("size", &size)],
         )
     }
     pub fn page(page: u32, pages: u32) -> String {
-        format!("Page {page} of {pages}")
+        lang::fill("skins.page", &[("page", &page), ("pages", &pages)])
     }
 }
 
 // Logs
 pub mod logs {
+    use crate::gui::lang;
     super::texts! {
         "logs";
         subtitle,
@@ -1485,15 +2009,16 @@ pub mod logs {
     }
 
     pub fn matched(at: usize, total: usize) -> String {
-        format!("{at} of {total}")
+        lang::fill("logs.matched", &[("at", &at), ("total", &total)])
     }
     pub fn confidence(word: &str) -> String {
-        format!("{word} confidence")
+        lang::fill("logs.confidence", &[("word", &word)])
     }
 }
 
 // Clean up
 pub mod clean {
+    use crate::gui::lang;
     super::texts! {
         "clean";
         kept_custom,
@@ -1518,6 +2043,13 @@ pub mod clean {
         cleaning,
         failed_items,
         button,
+        category_versions,
+        category_loader_profiles,
+        category_libraries,
+        category_natives,
+        category_assets,
+        category_java,
+        category_unfinished,
     }
     pub fn kept_rows() -> [(&'static str, &'static str); 3] {
         [
@@ -1529,50 +2061,44 @@ pub mod clean {
 
     pub fn category(id: &str) -> &'static str {
         match id {
-            "versions" => "Versions",
-            "loader_profiles" => "Loader profiles",
-            "libraries" => "Libraries",
-            "natives" => "Natives",
-            "assets" => "Assets",
-            "java" => "Java runtimes",
-            _ => "Unfinished downloads",
+            "versions" => category_versions(),
+            "loader_profiles" => category_loader_profiles(),
+            "libraries" => category_libraries(),
+            "natives" => category_natives(),
+            "assets" => category_assets(),
+            "java" => category_java(),
+            _ => category_unfinished(),
         }
     }
     pub fn also_versions(size: &str) -> String {
-        format!(
-            "Also remove versions and loaders that no instance uses ({size} more). You may still start them by hand."
-        )
+        lang::fill("clean.also_versions", &[("size", &size)])
     }
     pub fn items(count: usize) -> String {
-        match count {
-            1 => "1 item".into(),
-            n => format!("{n} items"),
-        }
+        lang::count("clean.items", count as u64, &[])
     }
     pub fn more(count: usize) -> String {
-        format!("and {count} more")
+        lang::fill("clean.more", &[("count", &count)])
     }
     pub fn remove(size: &str) -> String {
-        format!("Remove {size}…")
+        lang::fill("clean.remove", &[("size", &size)])
     }
     pub fn title(size: &str) -> String {
-        format!("Remove {size}?")
+        lang::fill("clean.title", &[("size", &size)])
     }
     pub fn text(count: usize, list: &str) -> String {
-        format!(
-            "Unused shared files and folders are deleted: {count} of them ({list}). They are downloaded again if a version needs them later."
-        )
+        lang::fill("clean.text", &[("count", &count), ("list", &list)])
     }
     pub fn freed(size: &str, count: usize) -> String {
-        format!("{size} freed, {count} items removed")
+        lang::fill("clean.freed", &[("size", &size), ("count", &count)])
     }
     pub fn failures(count: usize) -> String {
-        format!("{count} items could not be removed")
+        lang::fill("clean.failures", &[("count", &count)])
     }
 }
 
 // First run
 pub mod welcome {
+    use crate::gui::lang;
     super::texts! {
         "welcome";
         title,
@@ -1628,12 +2154,14 @@ pub mod welcome {
     }
 
     pub fn java(found: &str) -> String {
-        format!("Java found: {found}.")
+        lang::fill("welcome.java", &[("found", &found)])
     }
 }
 
 // Your own servers
 pub mod hosting {
+    use crate::gui::lang;
+    use std::fmt::Display;
     super::texts! {
         "hosting";
         care,
@@ -1859,50 +2387,47 @@ pub mod hosting {
     }
 
     pub fn friends_of(name: &str) -> String {
-        format!("Let friends join {name}")
+        lang::fill("hosting.friends_of", &[("name", &name)])
     }
 
     pub fn friends_forward(port: u16) -> String {
-        format!(
-            "In the settings of your router, forward TCP port {port} to this computer. Then give \
-             friends your public address."
-        )
+        lang::fill("hosting.friends_forward", &[("port", &port)])
     }
 
     pub fn setting(key: &str) -> String {
-        format!("Changing {key}")
+        lang::fill("hosting.setting", &[("key", &key)])
     }
 
     pub fn was_set(key: &str) -> String {
-        format!("{key} is changed; a running server uses it after a restart")
+        lang::fill("hosting.was_set", &[("key", &key)])
     }
 
     pub fn stop_what(name: &str) -> String {
-        format!("Stop {name}?")
+        lang::fill("hosting.stop_what", &[("name", &name)])
     }
 
     pub fn restart_what(name: &str) -> String {
-        format!("Restart {name}?")
+        lang::fill("hosting.restart_what", &[("name", &name)])
     }
 
     pub fn gone(players: &str) -> String {
-        format!("{players} will be disconnected. The world is saved first.")
+        lang::fill("hosting.gone", &[("players", &players)])
     }
 
     pub fn kill_what(name: &str) -> String {
-        format!("End {name} by force?")
+        lang::fill("hosting.kill_what", &[("name", &name)])
     }
 
     pub fn delete_what(name: &str) -> String {
-        format!("Delete {name}?")
+        lang::fill("hosting.delete_what", &[("name", &name)])
     }
 
     pub fn deleting(name: &str) -> String {
-        format!("Deleting {name}")
+        lang::fill("hosting.deleting", &[("name", &name)])
     }
 
     pub fn deleted(name: &str) -> String {
-        format!("Deleted {name}")
+        lang::fill("hosting.deleted", &[("name", &name)])
     }
 
     pub fn failed(name: &str, text: &str) -> String {
@@ -1910,11 +2435,11 @@ pub mod hosting {
     }
 
     pub fn online(count: usize, max: &str) -> String {
-        format!("{count} of {max} online")
+        lang::fill("hosting.online", &[("count", &count), ("max", &max)])
     }
 
     pub fn exit(exit: &str) -> String {
-        format!("Ended: {exit}")
+        lang::fill("hosting.exit", &[("exit", &exit)])
     }
 
     pub fn join_from(instance: &str, address: &str) -> String {
@@ -1924,110 +2449,115 @@ pub mod hosting {
     // One server
 
     pub fn waits(changes: &str) -> String {
-        format!("Used after a restart: {changes}")
+        lang::fill("hosting.waits", &[("changes", &changes)])
     }
 
     // Console
 
     pub fn found(count: usize) -> String {
-        match count {
-            1 => "1 line".into(),
-            n => format!("{n} lines"),
-        }
+        lang::count("hosting.found", count as u64, &[])
     }
 
     // Players
 
     pub fn op_what(name: &str) -> String {
-        format!("Make {name} an operator?")
+        lang::fill("hosting.op_what", &[("name", &name)])
     }
 
     pub fn ban_what(name: &str) -> String {
-        format!("Ban {name}?")
+        lang::fill("hosting.ban_what", &[("name", &name)])
     }
 
     // Settings
 
     pub fn saving(name: &str) -> String {
-        format!("Saving the settings of {name}")
+        lang::fill("hosting.saving", &[("name", &name)])
     }
 
     pub fn changing(name: &str) -> String {
-        format!("Changing {name}")
+        lang::fill("hosting.changing", &[("name", &name)])
     }
 
     pub fn changed(name: &str, version: &str) -> String {
-        format!("{name} is now on Minecraft {version}")
+        lang::fill("hosting.changed", &[("name", &name), ("version", &version)])
     }
 
     // World
 
     pub fn restore_what(backup: &str) -> String {
-        format!("Restore the backup {backup}?")
+        lang::fill("hosting.restore_what", &[("backup", &backup)])
     }
 
     pub fn prune_text(keep: u32) -> String {
-        format!("All backups but the {keep} newest are deleted. This cannot be undone.")
+        lang::fill("hosting.prune_text", &[("keep", &keep)])
     }
 
     pub fn backing_up(name: &str) -> String {
-        format!("Backing up {name}")
+        lang::fill("hosting.backing_up", &[("name", &name)])
     }
 
     pub fn backed_up(id: &str, removed: usize) -> String {
+        let with: [(&str, &dyn Display); 2] = [("id", &id), ("removed", &removed)];
         match removed {
-            0 => format!("Backed up as {id}"),
-            n => format!("Backed up as {id}; {n} older deleted"),
+            0 => lang::fill("hosting.backed_up_as", &with),
+            _ => lang::fill("hosting.backed_up_pruned", &with),
         }
     }
 
     pub fn restoring(name: &str) -> String {
-        format!("Restoring {name}")
+        lang::fill("hosting.restoring", &[("name", &name)])
     }
 
     pub fn adding(what: &str) -> String {
-        format!("Adding {what}")
+        lang::fill("hosting.adding", &[("what", &what)])
     }
 
     pub fn added(what: &str) -> String {
-        format!("Added {what}")
+        lang::fill("hosting.added", &[("what", &what)])
     }
 
     pub fn delete_file(name: &str) -> String {
-        format!("Delete {name}?")
+        lang::fill("hosting.delete_file", &[("name", &name)])
     }
 
     // Mods or plugins
 
     pub fn exists(name: &str) -> String {
-        format!("{name} is already there")
+        lang::fill("hosting.exists", &[("name", &name)])
     }
 
     pub fn unknown_files(count: usize) -> String {
-        format!("{count} files Modrinth does not know stay as they are.")
+        lang::fill("hosting.unknown_files", &[("count", &count)])
     }
 
     pub fn upgraded(upgraded: usize, added: usize) -> String {
-        format!("Upgraded {upgraded}, added {added}; a server that runs needs a restart")
+        lang::fill(
+            "hosting.upgraded",
+            &[("upgraded", &upgraded), ("added", &added)],
+        )
     }
 
     pub fn upgrading(name: &str) -> String {
-        format!("Upgrading {name}")
+        lang::fill("hosting.upgrading", &[("name", &name)])
     }
 
     // New server
 
     pub fn creating(name: &str) -> String {
-        format!("Creating {name}")
+        lang::fill("hosting.creating", &[("name", &name)])
     }
 
     pub fn created(name: &str) -> String {
-        format!("Created {name}")
+        lang::fill("hosting.created", &[("name", &name)])
+    }
+    pub fn uptime(text: &str, time: &str) -> String {
+        lang::fill("hosting.uptime", &[("text", &text), ("time", &time)])
     }
 }
 
 // Settings
 pub mod settings {
+    use crate::gui::lang;
     super::texts! {
         "settings";
         subtitle,
@@ -2067,44 +2597,61 @@ pub mod settings {
         restored,
         unreadable,
         about,
+        folder_versions,
+        folder_versions_about,
+        folder_assets,
+        folder_assets_about,
+        folder_libraries,
+        folder_libraries_about,
+        folder_accounts,
+        folder_accounts_about,
+        folder_java,
+        folder_java_about,
+        folder_servers,
+        folder_servers_about,
+        folder_instances,
+        folder_instances_about,
     }
 
     pub fn folder(key: &str) -> (&'static str, &'static str) {
         match key {
-            "versions_path" => ("Versions", "Minecraft versions"),
-            "assets_path" => ("Assets", "Sounds and textures"),
-            "libs_path" => ("Libraries", "Libraries of the game"),
-            "auth_path" => ("Accounts", "Saved accounts"),
-            "runtime_path" => ("Java", "Java runtimes"),
-            "servers_path" => ("Servers", "Your own servers"),
-            _ => ("Instances", "Instances"),
+            "versions_path" => (folder_versions(), folder_versions_about()),
+            "assets_path" => (folder_assets(), folder_assets_about()),
+            "libs_path" => (folder_libraries(), folder_libraries_about()),
+            "auth_path" => (folder_accounts(), folder_accounts_about()),
+            "runtime_path" => (folder_java(), folder_java_about()),
+            "servers_path" => (folder_servers(), folder_servers_about()),
+            _ => (folder_instances(), folder_instances_about()),
         }
     }
 
     pub fn folder_title(name: &str) -> String {
-        format!("{name} folder")
+        lang::fill("settings.folder_title", &[("name", &name)])
     }
 
     pub fn saving(name: &str) -> String {
-        format!("Saving the {name} folder")
+        lang::fill("settings.saving", &[("name", &name)])
     }
 
     pub fn default_is(path: &str) -> String {
-        format!("Default: {path}")
+        lang::fill("settings.default_is", &[("path", &path)])
     }
 
     pub fn overridden(key: &str) -> String {
-        let name = key.trim_end_matches("_path").to_uppercase();
-        format!("Set by RML_{name}_PATH for this run; paths.json is ignored while it is set.")
+        lang::fill(
+            "settings.overridden",
+            &[("name", &key.trim_end_matches("_path").to_uppercase())],
+        )
     }
 
     pub fn not_reached(error: &str) -> String {
-        format!("Version list not reached: {error}")
+        lang::fill("settings.not_reached", &[("error", &error)])
     }
 }
 
 // Commands
 pub mod commands {
+    use crate::gui::lang;
     super::texts! {
         "commands";
         subtitle,
@@ -2133,27 +2680,27 @@ pub mod commands {
     }
 
     pub fn default_is(value: &str) -> String {
-        format!("Default: {value}")
+        lang::fill("commands.default_is", &[("value", &value)])
     }
 
     pub fn more(count: usize) -> String {
-        format!("{count} more: keep typing")
+        lang::fill("commands.more", &[("count", &count)])
     }
 
     pub fn confirm_title(command: &str) -> String {
-        format!("Run rml {command}?")
+        lang::fill("commands.confirm_title", &[("command", &command)])
     }
 
     pub fn running(line: &str) -> String {
-        format!("Running: {line}")
+        lang::fill("commands.running", &[("line", &line)])
     }
 
     pub fn done(line: &str) -> String {
-        format!("Done: {line}")
+        lang::fill("commands.done", &[("line", &line)])
     }
 
     pub fn failed(line: &str, error: &str) -> String {
-        format!("Failed ({error}): {line}")
+        lang::fill("commands.failed", &[("line", &line), ("error", &error)])
     }
 }
 
@@ -2179,6 +2726,7 @@ pub mod path {
 }
 
 pub mod appearance {
+    use crate::gui::lang;
     super::texts! {
         "appearance";
         language,
@@ -2267,6 +2815,18 @@ pub mod appearance {
         applied,
         no_name,
         no_such_file,
+        font_mono,
+        font_system,
+        block_play,
+        block_recent,
+        block_updates,
+        block_servers,
+        block_discover,
+        block_screenshots,
+        stars,
+        ender_rain,
+        fireflies,
+        snow,
     }
     use crate::gui::prefs::{Font, HomeBlock};
 
@@ -2274,57 +2834,61 @@ pub mod appearance {
         match font {
             Font::Inter => "Inter",
             Font::Manrope => "Manrope",
-            Font::Mono => "Monospace",
-            Font::System => "System",
+            Font::Mono => font_mono(),
+            Font::System => font_system(),
         }
     }
 
     pub fn block(block: HomeBlock) -> &'static str {
         match block {
-            HomeBlock::Play => "Play",
-            HomeBlock::Instances => "Recently played",
-            HomeBlock::Updates => "Updates",
-            HomeBlock::Servers => "Your servers",
-            HomeBlock::Discover => "Discover",
-            HomeBlock::Screenshots => "Screenshots",
+            HomeBlock::Play => block_play(),
+            HomeBlock::Instances => block_recent(),
+            HomeBlock::Updates => block_updates(),
+            HomeBlock::Servers => block_servers(),
+            HomeBlock::Discover => block_discover(),
+            HomeBlock::Screenshots => block_screenshots(),
         }
     }
 
     pub fn copy_of(name: &str) -> String {
-        format!("{name} copy")
+        lang::fill("appearance.copy_of", &[("name", &name)])
     }
 
     pub fn delete_title(name: &str) -> String {
-        format!("Delete the theme {name}?")
+        lang::fill("appearance.delete_title", &[("name", &name)])
     }
 
     pub fn delete_text(path: &str) -> String {
-        format!("The file {path} is removed. This cannot be undone.")
+        lang::fill("appearance.delete_text", &[("path", &path)])
     }
 
     pub fn imported(name: &str) -> String {
-        format!("Imported the theme {name}")
+        lang::fill("appearance.imported", &[("name", &name)])
     }
 
     pub fn taken(name: &str) -> String {
-        format!("There is a theme {name} already")
+        lang::fill("appearance.taken", &[("name", &name)])
     }
 
     pub fn broken(path: &str) -> String {
-        format!("Not a theme: {path}")
+        lang::fill("appearance.broken", &[("path", &path)])
     }
 
     pub fn not_written(path: &str, error: &str) -> String {
-        format!("{path} was not written: {error}")
+        lang::fill(
+            "appearance.not_written",
+            &[("path", &path), ("error", &error)],
+        )
     }
 
     pub fn not_a_picture(path: &str) -> String {
-        format!("Not a picture: {path}")
+        lang::fill("appearance.not_a_picture", &[("path", &path)])
     }
 }
 
 // Command palette
 pub mod palette {
+    use crate::gui::lang;
     super::texts! {
         "palette";
         open,
@@ -2348,11 +2912,11 @@ pub mod palette {
     }
 
     pub fn nothing(query: &str) -> String {
-        format!("Nothing is called \u{201c}{query}\u{201d}")
+        lang::fill("palette.nothing", &[("query", &query)])
     }
 
     pub fn theme(name: &str) -> String {
-        format!("Use the theme {name}")
+        lang::fill("palette.theme", &[("name", &name)])
     }
 }
 

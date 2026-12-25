@@ -178,7 +178,7 @@ pub async fn make(
                     let world = world.ok_or(words::no_world())?;
                     target.dir.join("saves").join(world).join("datapacks")
                 }
-                other => return Err(format!("a {other} cannot go there")),
+                other => return Err(crate::gui::strings::catalog::cannot_go(other)),
             };
             if !dir.is_absolute() {
                 return Err(crate::gui::strings::folder_relative().into());

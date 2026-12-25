@@ -1158,7 +1158,7 @@ impl Accounts {
                 .into(),
         );
         let used = row![
-            container(ui.text(words::used_by()).color(ui.c.text_quiet)).width(112),
+            container(ui.text(words::used_by()).color(ui.c.text_quiet)).width(144),
             used
         ]
         .spacing(16);
@@ -1198,7 +1198,7 @@ impl Accounts {
                 .on_press(Message::Go(Route::SkinsOf(name.clone())))
         });
         row![
-            container(ui.text(words::site_account()).color(ui.c.text_quiet)).width(112),
+            container(ui.text(words::site_account()).color(ui.c.text_quiet)).width(144),
             row![choose, skins].spacing(8).align_y(Center).wrap()
         ]
         .spacing(16)

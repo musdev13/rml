@@ -17,6 +17,7 @@ use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
 use crate::gui::route::InstanceTab;
+use crate::gui::strings::size;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, link, text_button};
@@ -31,7 +32,7 @@ use crate::gui::widgets::{Element, icon, picture, slot};
 use crate::shared::content::{self, ServerRow};
 use crate::shared::images::Source;
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{date_of, error, size, versions};
+use crate::shared::{date_of, error, versions};
 
 const KEEP: &str = "instance-backup-keep";
 const SERVER_NAME: &str = "instance-server-name";
@@ -182,7 +183,7 @@ impl InstancePage {
             }
             Message::Backup => return self.back_up(env),
             Message::AskRestore(world, backup, bytes) => {
-                let name = format!("{world} restored");
+                let name = words::world_restored(&world);
                 let gone = self.data.as_ref().is_some_and(|data| {
                     let mut worlds = data.worlds.iter().flatten();
                     worlds.any(|w| w.name == world && w.path.is_none())
@@ -338,8 +339,8 @@ impl InstancePage {
                 }
             }
             Ok(match &names[..] {
-                [one] => format!("backed up {}", sanitize(one)),
-                all => format!("backed up {} worlds", all.len()),
+                [one] => words::backed_up_one(&sanitize(one)),
+                all => words::backed_up_many(all.len()),
             })
         };
         Do::Start(Job::files(title, Changed::Library, work).holds(self.game_key())).into()
@@ -388,10 +389,8 @@ impl InstancePage {
         self.open = None;
         let work = move || {
             let done = Worlds::at(&dir).restore(&world, &options).map_err(error)?;
-            Ok(clean(&format!(
-                "restored {} from {}",
-                done.world, done.from.id
-            )))
+            let text = words::restored_world(&done.world, &done.from.id);
+            Ok(clean(&text))
         };
         Do::Start(Job::files(title, Changed::Library, work).holds(self.game_key())).into()
     }
@@ -422,7 +421,7 @@ impl InstancePage {
         let title = format!("{} {}", words::add_server(), sanitize(&name));
         self.job(env, title, move |_| {
             Servers::at(&dir).add(&name, &address).map_err(error)?;
-            Ok(format!("added {}", clean(&name)))
+            Ok(words::added(&clean(&name)))
         })
     }
 
@@ -579,7 +578,7 @@ impl InstancePage {
         let mark = own.unwrap_or_else(|| block("unknown"));
         let words_of = column![
             clamp(ui, row.name.as_str(), 1).font(ui.fonts.medium),
-            clamp(ui, row.about.as_str(), 1)
+            clamp(ui, crate::gui::strings::shared::about(&row.about), 1)
                 .size(ui.sm())
                 .font(ui.fonts.mono)
                 .color(ui.c.text_muted)
@@ -683,10 +682,20 @@ pub(super) fn view_shot<'a>(env: &'a Env, row: &'a Row, width: f32) -> Element<'
 
 fn shot<'a>(env: &'a Env, row: &'a Row, width: f32) -> Element<'a, Page> {
     let ui = &env.ui;
-    let size = row.badges.first().map_or("", String::as_str);
-    let caption = clamp(ui, format!("{} · {size}", row.about), 1)
-        .size(ui.sm())
-        .color(ui.c.text_muted);
+    let size = row
+        .badges
+        .first()
+        .map_or_else(String::new, |s| crate::gui::strings::size_text(s));
+    let caption = clamp(
+        ui,
+        format!(
+            "{} · {size}",
+            crate::gui::strings::shared::about(&row.about)
+        ),
+        1,
+    )
+    .size(ui.sm())
+    .color(ui.c.text_muted);
     let open = Page::Worlds(Message::OpenShot(row.path.clone()));
     let delete = Page::Worlds(Message::AskDeleteShot(row.file.clone()));
     let under = row![
@@ -702,15 +711,15 @@ fn shot<'a>(env: &'a Env, row: &'a Row, width: f32) -> Element<'a, Page> {
 
 fn backup<'a>(env: &'a Env, world: &'a World, b: &'a BackupInfo) -> Element<'a, Page> {
     let ui = &env.ui;
-    let reason = match b.reason {
-        BackupReason::Launch => "before a launch",
-        BackupReason::Restore => "before a restore",
-        BackupReason::Update => "before a version change",
-        _ => "by hand",
+    let made = match b.reason {
+        BackupReason::Launch => words::made_launch,
+        BackupReason::Restore => words::made_restore,
+        BackupReason::Update => words::made_update,
+        _ => words::made_hand,
     };
     let words_of = column![
         ui.text(format!("{} UTC", date_of(b.created))),
-        ui.small(format!("Made {reason} · {}", size(b.size)))
+        ui.small(made(&size(b.size)))
     ]
     .width(Fill);
     let ask = Message::AskRestore(world.name.clone(), b.id.clone(), b.size);
@@ -773,7 +782,7 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
                 labelled(ui, words::world_name(), field, None, *wrong)
             });
             let body = column![
-                ui.muted(format!("Backup {} · {}", sanitize(backup), size(*bytes))),
+                ui.muted(words::backup_of(&sanitize(backup), &size(*bytes))),
                 choose,
                 field,
                 check(ui, words::force_restore(), *force, |on| {
@@ -791,9 +800,14 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             address,
             wrong,
         } => {
-            let name = input::field(ui, SERVER_NAME, "Friends", name, false, |t| {
-                Page::Worlds(Message::ServerName(t))
-            })
+            let name = input::field(
+                ui,
+                SERVER_NAME,
+                crate::gui::strings::friends(),
+                name,
+                false,
+                |t| Page::Worlds(Message::ServerName(t)),
+            )
             .on_submit(Page::Worlds(Message::AddServer));
             let address = input::field(
                 ui,

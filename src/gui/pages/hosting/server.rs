@@ -404,10 +404,8 @@ impl ServerPage {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(started, |d| d.as_secs());
-            text.push_str(&format!(
-                " · up {}",
-                strings::hours(now.saturating_sub(started).max(1))
-            ));
+            let up = strings::hours(now.saturating_sub(started).max(1));
+            text = words::uptime(&text, &up);
         }
         text
     }
@@ -607,7 +605,7 @@ impl ServerPage {
         run.push((words::memory(), server.ram.clone()));
         let run = column(run.into_iter().map(|(name, value)| {
             row![
-                container(ui.small(name).color(ui.c.text_quiet)).width(84),
+                container(ui.small(name).color(ui.c.text_quiet)).width(112),
                 container(ui.small(value)).width(Fill)
             ]
             .into()

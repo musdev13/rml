@@ -974,7 +974,7 @@ impl Launch {
                     env,
                     Field::Server,
                     "launch-server",
-                    "host or host:port",
+                    strings::host_hint(),
                     false,
                 )
                 .into(),
