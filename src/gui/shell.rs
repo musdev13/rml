@@ -135,7 +135,11 @@ fn bar(app: &App) -> Element<'_, Message> {
         .spacing(12)
         .align_y(Center)
         .width(Fill);
-    let quick = container(quick(ui)).max_width(416).width(FillPortion(2));
+    // In a small window the account needs the room
+    let share = if ui.window.width < 1100.0 { 1 } else { 2 };
+    let quick = container(quick(ui))
+        .max_width(416)
+        .width(FillPortion(share));
     container(row![left, quick, right].spacing(12).align_y(Center))
         .center_y(ui.size.top_bar)
         .width(Fill)
@@ -174,8 +178,14 @@ fn quick(ui: &Ui) -> Element<'_, Message> {
 fn account(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
     let current = app.default_account.as_ref();
-    let name = current.map_or_else(|| strings::account::none().into(), |a| sanitize(a));
-    let button = text_button(ui, name)
+    let name: String = current.map_or_else(|| strings::account::none().into(), |a| sanitize(a));
+    // What does not fit would push the running things out of the window
+    let short: String = if name.chars().count() > 20 {
+        name.chars().take(19).chain(['…']).collect()
+    } else {
+        name
+    };
+    let button = text_button(ui, short)
         .icon(Icon::User)
         .small()
         .ghost()

@@ -51,6 +51,18 @@ Installations, deletions and other changes run one after another. The button at 
 
 Closing the window while something runs asks first, then ends the game and the downloads.
 
+## Language
+
+English, Ukrainian and Russian. The window takes the language of the system; another one is chosen on **Appearance**, under *Text and shape*, and shows at once. Commands, their output and messages of the system stay in English.
+
+The texts are in `assets/langs/`, one JSON file for each language.
+
+## Skins and accounts
+
+An account of the ely.by site, which keeps your skins, is not the same as an ely.by game account. Add one or more of them on **Accounts** and link each to its game account: a **Skins** button then shows there. Microsoft accounts and offline names cannot be linked.
+
+On **Skins**, drag the large player to turn it and use the wheel to come closer.
+
 ## Themes and preferences
 
 The window uses the [themes](tui.md#screens) in `themes/` of the configuration directory, each in a light and a dark form. Colours that could not be read are corrected. A theme may have an object `gui`, which only the window reads:
