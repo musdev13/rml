@@ -5,9 +5,16 @@
 use std::path::{Path, PathBuf};
 
 #[cfg(feature = "resman-worlds")]
-use super::super::app::BackupRow;
+use rmlib::core::cancellation::CancellationToken;
+#[cfg(feature = "resman-worlds")]
+use rmlib::extra::resman::worlds::WorldProgress;
+#[cfg(feature = "resman-worlds")]
+use tokio::sync::mpsc::UnboundedSender;
+
 #[cfg(feature = "resman-worlds")]
 use super::super::app::Outcome;
+#[cfg(feature = "resman-worlds")]
+use super::super::app::{BackupRow, Reply};
 #[cfg(feature = "resman-worlds")]
 use super::super::text::clean;
 #[cfg(feature = "resman-worlds")]
@@ -26,10 +33,28 @@ pub use crate::shared::content::{remove, rows, toggle};
 pub use crate::shared::open;
 
 #[cfg(feature = "resman-worlds")]
-pub fn backup(dir: &Path, world: &str) -> Outcome<String> {
+fn tell(what: String, replies: UnboundedSender<Reply>) -> impl Fn(WorldProgress) {
+    let shown = std::cell::Cell::new(None);
+    move |progress: WorldProgress| {
+        let percent = Some(progress.percent());
+        if shown.replace(percent) != percent {
+            let text = format!("{what}: {}%", progress.percent());
+            let _ = replies.send(Reply::Progress(text));
+        }
+    }
+}
+
+#[cfg(feature = "resman-worlds")]
+pub fn backup(dir: &Path, world: &str, replies: UnboundedSender<Reply>) -> Outcome<String> {
     use rmlib::extra::resman::worlds::{BackupOptions, Worlds};
+    let tell = tell(format!("backing up {}", clean(world)), replies);
     let made = Worlds::at(dir)
-        .backup(world, &BackupOptions::default())
+        .backup_with_cancel(
+            world,
+            &BackupOptions::default(),
+            &CancellationToken::new(),
+            tell,
+        )
         .map_err(error)?;
     let skipped = match made.skipped.len() {
         0 => String::new(),
@@ -64,13 +89,21 @@ pub fn backups(dir: PathBuf, world: String) -> Outcome<(PathBuf, String, Vec<Bac
 }
 
 #[cfg(feature = "resman-worlds")]
-pub fn restore(dir: &Path, world: &str, backup: String) -> Outcome<String> {
+pub fn restore(
+    dir: &Path,
+    world: &str,
+    backup: String,
+    replies: UnboundedSender<Reply>,
+) -> Outcome<String> {
     use rmlib::extra::resman::worlds::{RestoreOptions, Worlds};
     let mut options = RestoreOptions::default();
     options.backup = Some(backup);
     // It was asked for
     options.replace = true;
-    let done = Worlds::at(dir).restore(world, &options).map_err(error)?;
+    let tell = tell(format!("restoring {}", clean(world)), replies);
+    let done = Worlds::at(dir)
+        .restore_with_cancel(world, &options, &CancellationToken::new(), tell)
+        .map_err(error)?;
     let before = done
         .replaced
         .map(|b| format!("; the world before is backup {}", b.id))
