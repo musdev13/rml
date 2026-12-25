@@ -307,15 +307,16 @@ impl Page for Modrinth {
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
         match message {
             Message::Targets(targets) => {
+                let had = self.target().is_some();
                 self.targets = targets;
                 let first = !std::mem::replace(&mut self.known, true);
                 if self.target().is_none() {
                     self.target = self.targets.first().map(|t| t.to.clone());
                 }
-                if first {
-                    if self.kind == 0 {
-                        self.kind = 1;
-                    }
+                if first && self.kind == 0 {
+                    self.kind = 1;
+                }
+                if !had && self.target().is_some() {
                     self.fit();
                 }
                 // Tests ask no network
@@ -581,7 +582,8 @@ impl Modrinth {
         let ui = &env.ui;
         let head = |word| ui.text(word).font(ui.fonts.medium);
         let games = choices(self.tags.games.iter().map(String::as_str));
-        let add = select(ui, games, None::<Choice>, Message::AddGame);
+        let hint = Choice(usize::MAX, words::ADD_VERSION.into());
+        let add = select(ui, games, Some(hint), Message::AddGame);
         let chosen = self.games.iter().map(|game| {
             text_button(ui, format!("{}  ×", sanitize(game)))
                 .small()

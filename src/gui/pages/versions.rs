@@ -1121,16 +1121,19 @@ impl Versions {
         if !users.is_empty() {
             facts.push((words::USED_BY, users.join(", ")));
         }
-        let facts = facts.into_iter().map(|(name, value)| {
-            row![
-                container(ui.text(name).color(ui.c.text_quiet)).width(80),
-                ui.text(value)
-                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                    .width(Fill)
-            ]
-            .spacing(8)
-            .into()
-        });
+        let facts = facts
+            .into_iter()
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(name, value)| {
+                row![
+                    container(ui.text(name).color(ui.c.text_quiet)).width(80),
+                    ui.text(value)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                        .width(Fill)
+                ]
+                .spacing(8)
+                .into()
+            });
         let button = |word, message| Element::from(text_button(ui, word).small().on_press(message));
         let install = text_button(ui, words::INSTALL)
             .primary()

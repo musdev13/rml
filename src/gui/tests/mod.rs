@@ -1,5 +1,6 @@
 //! The whole interface without a window: messages go in, pictures come out.
 
+mod catalog;
 mod flow;
 mod gallery;
 mod instance;

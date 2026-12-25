@@ -214,8 +214,24 @@ pages! {
 pub mod testing {
     pub use super::instance::testing::*;
     pub use super::library::{Library, Message as LibraryMessage};
+    pub use super::modrinth::Modrinth;
+    pub use super::project::{Message as ProjectMessage, ProjectPage, Tab as ProjectTab};
+    pub use super::target::Target;
+    pub use super::versions::{Message as VersionsMessage, Tab as VersionsTab, Versions};
 
     impl super::Pages {
+        pub fn modrinth(&mut self) -> &mut Modrinth {
+            &mut self.modrinth
+        }
+
+        pub fn project(&mut self) -> &mut ProjectPage {
+            &mut self.project
+        }
+
+        pub fn versions(&mut self) -> &mut Versions {
+            &mut self.versions
+        }
+
         pub fn library(&mut self) -> &mut Library {
             &mut self.library
         }
