@@ -277,9 +277,6 @@ pub fn ago(now: u64, then: u64) -> String {
 }
 
 // Pages to come
-pub const SOON: &str = "This page is not ready yet";
-pub const SOON_TEXT: &str =
-    "The terminal interface has it already: rml tui. In a shell, rml --help lists all commands.";
 pub const LAUNCH: &str = "Launch";
 
 // Forms of new things and launches
@@ -1489,4 +1486,674 @@ pub mod welcome {
     pub fn java(found: &str) -> String {
         format!("Java found: {found}.")
     }
+}
+
+// Your own servers
+pub mod hosting {
+    pub const NEW: &str = "New server";
+    pub const FILTER: &str = "Filter";
+    pub const YOURS: &str = "Your servers";
+    pub const JOINED: &str = "Servers you play on";
+    pub const JOINED_TEXT: &str = "Saved in the multiplayer list of your instances";
+    pub const GOES_ON: &str = "Servers go on when you close the launcher, until you stop them. \
+        They do not start by themselves when the computer does.";
+    pub const NONE: &str = "No servers of your own yet";
+    pub const NONE_TEXT: &str = "A server runs on this computer and friends join it. It can be \
+        plain Minecraft, or run mods or plugins.";
+    pub const UNREADABLE: &str = "The servers could not be read";
+    pub const ONE_UNREADABLE: &str = "This server could not be read";
+    pub const HIDDEN_ENTRY: &str = "hidden in the game";
+
+    pub const START: &str = "Start";
+    pub const START_AGAIN: &str = "Start again";
+    pub const RESTART: &str = "Restart";
+    pub const KILL: &str = "End by force…";
+    pub const KILL_BUTTON: &str = "End by force";
+    pub const DELETE: &str = "Delete…";
+    pub const DELETE_BUTTON: &str = "Delete server";
+    pub const OPEN: &str = "Open";
+    pub const FOLDER: &str = "Open the folder";
+    pub const JOIN: &str = "Join";
+    pub const PLAY_JOIN: &str = "Play and join";
+    pub const EULA_TITLE: &str = "Accept the Minecraft EULA?";
+    pub const EULA_TEXT: &str = "Mojang asks for it before a server may run. Read it at \
+        https://aka.ms/MinecraftEULA and accept it only if you agree.";
+    pub const EULA_BUTTON: &str = "I accept, start";
+    pub const STOP_BUTTON: &str = "Stop server";
+
+    pub const STOPPED: &str = "Stopped";
+    pub const STARTING: &str = "Starting";
+    pub const RUNNING: &str = "Running";
+    pub const STOPPING: &str = "Stopping";
+    pub const CRASHED: &str = "Crashed";
+    pub const ORPHANED: &str = "Orphaned";
+    pub const UNKNOWN: &str = "Unknown";
+    pub const ORPHAN_TEXT: &str = "The process that controls this server is gone. Its Java still \
+        runs and takes no commands. End it by force, then start it again.";
+    pub const OPEN_WARNING: &str = "Anyone who reaches this server can join under any name, also \
+        that of an operator: it does not check accounts and is open to the network.";
+    pub const NEEDS_STOP: &str = "Stop the server first.";
+    pub const WAIT: &str = "Wait until the last command is done.";
+
+    pub fn stop_what(name: &str) -> String {
+        format!("Stop {name}?")
+    }
+
+    pub fn restart_what(name: &str) -> String {
+        format!("Restart {name}?")
+    }
+
+    pub fn gone(players: &str) -> String {
+        format!("{players} will be disconnected. The world is saved first.")
+    }
+
+    pub fn kill_what(name: &str) -> String {
+        format!("End {name} by force?")
+    }
+
+    pub const KILL_TEXT: &str =
+        "Its Java is ended without being waited for. What the world has not saved yet is lost.";
+
+    pub fn delete_what(name: &str) -> String {
+        format!("Delete {name}?")
+    }
+
+    pub const DELETE_TEXT: &str = "Its folder is deleted, with the worlds, their backups, the \
+        settings and the logs. This cannot be undone.";
+
+    pub fn deleting(name: &str) -> String {
+        format!("Deleting {name}")
+    }
+
+    pub fn deleted(name: &str) -> String {
+        format!("Deleted {name}")
+    }
+
+    pub fn failed(name: &str, text: &str) -> String {
+        format!("{name}: {text}")
+    }
+
+    pub fn online(count: usize, max: &str) -> String {
+        format!("{count} of {max} online")
+    }
+
+    pub fn exit(exit: &str) -> String {
+        format!("Ended: {exit}")
+    }
+
+    pub fn join_from(instance: &str, address: &str) -> String {
+        format!("{address} · {instance}")
+    }
+
+    // One server
+    pub const TAB_CONSOLE: &str = "Console";
+    pub const TAB_PLAYERS: &str = "Players";
+    pub const TAB_SETTINGS: &str = "Settings";
+    pub const TAB_WORLD: &str = "World";
+    pub const TAB_MODS: &str = "Mods";
+    pub const TAB_PLUGINS: &str = "Plugins";
+
+    pub fn waits(changes: &str) -> String {
+        format!("Used after a restart: {changes}")
+    }
+
+    pub const WAITS_UNKNOWN: &str = "Changes may need a restart to be used.";
+
+    // Console
+    pub const FIND_LINES: &str = "Search the console";
+    pub const ALL: &str = "All";
+    pub const WARNINGS: &str = "Warnings";
+    pub const ERRORS: &str = "Errors";
+    pub const THIS_START: &str = "Last start";
+    pub const START_BEFORE: &str = "The one before";
+    pub const COMMAND: &str = "Command, without /";
+    pub const COMMAND_OFF: &str = "Start the server to send commands";
+    pub const COMMAND_BEFORE: &str = "This is the output of an earlier start";
+    pub const SEND: &str = "Send";
+    pub const NO_OUTPUT: &str = "No output yet.";
+    pub const ADDRESS: &str = "Address";
+    pub const ONLY_HERE: &str = "Only this computer can join.";
+    pub const FOR_NETWORK: &str = "For computers in your network.";
+    pub const PUBLIC: &str = "Show public address (asks api.ipify.org)";
+    pub const PUBLIC_ASKING: &str = "Asking api.ipify.org…";
+    pub const PUBLIC_TEXT: &str =
+        "For players from the internet, if your router forwards the port.";
+    pub const COPY: &str = "Copy";
+    pub const THIS_RUN: &str = "This run";
+    pub const PLAYERS: &str = "Players";
+    pub const NOBODY: &str = "Nobody is online.";
+    pub const WHILE_RUNNING: &str = "Shown while the server runs.";
+    pub const PROCESS: &str = "Process";
+    pub const RESTARTS: &str = "Restarts";
+    pub const MEMORY: &str = "Memory";
+
+    pub fn found(count: usize) -> String {
+        match count {
+            1 => "1 line".into(),
+            n => format!("{n} lines"),
+        }
+    }
+
+    // Players
+    pub const ONLINE: &str = "Online";
+    pub const WHITELIST: &str = "Whitelist";
+    pub const OPERATORS: &str = "Operators";
+    pub const BANS: &str = "Bans";
+    pub const PLAYER_NAME: &str = "Player name";
+    pub const NAME_OR_IP: &str = "Player name or IP address";
+    pub const REASON: &str = "Reason, optional: the player sees it";
+    pub const ADD: &str = "Add";
+    pub const KICK: &str = "Kick";
+    pub const BAN: &str = "Ban";
+    pub const MAKE_OP: &str = "Make operator";
+    pub const DEOP: &str = "Remove operator";
+    pub const PARDON: &str = "Unban";
+    pub const REMOVE: &str = "Remove";
+    pub const EMPTY_LIST: &str = "Empty.";
+    pub const LISTS_STOPPED: &str =
+        "The server does not run: you can take entries off the lists, adding needs it running.";
+    pub const SENT: &str = "Sent; the console shows the answer";
+    pub const REMOVED: &str = "Removed from the list";
+
+    pub fn op_what(name: &str) -> String {
+        format!("Make {name} an operator?")
+    }
+
+    pub const OP_TEXT: &str =
+        "Operators can use every command, also stop the server and ban others.";
+
+    pub fn ban_what(name: &str) -> String {
+        format!("Ban {name}?")
+    }
+
+    pub const BAN_TEXT: &str = "They cannot join any more until you take the ban back.";
+
+    // Settings
+    pub const LAUNCH_SETTINGS: &str = "This computer";
+    pub const PROPERTIES: &str = "All of server.properties";
+    pub const RAM: &str = "Memory";
+    pub const RAM_HELP: &str = "Such as 4G or 512M. Empty: 4G.";
+    pub const JAVA: &str = "Java";
+    pub const JAVA_HELP: &str =
+        "A runtime name, a path or a command. Empty: the one the version needs.";
+    pub const JVM: &str = "More arguments for Java";
+    pub const AUTO_RESTART: &str = "Start again after a crash, at most 3 times in 10 minutes";
+    pub const KEEP: &str = "Back up before each start, keep";
+    pub const KEEP_HELP: &str = "How many of these backups to keep. Empty is off.";
+    pub const ICON: &str = "Icon";
+    pub const SEARCH_PROPERTIES: &str = "Search server.properties";
+    pub const HIDDEN: &str = "hidden";
+    pub const SHOW: &str = "Show";
+    pub const HIDE: &str = "Hide";
+    pub const NEW_SECRET: &str = "Type to replace";
+    pub const DEFAULT: &str = "Put the default back";
+    pub const SAVE: &str = "Save";
+    pub const DISCARD: &str = "Discard";
+    pub const SAVED: &str = "Settings saved";
+    pub const BAD_PORT: &str = "A port is a number from 1 to 65535";
+    pub const BAD_KEEP: &str = "A number above zero, or empty";
+    pub const PROGRAM: &str = "Program";
+    pub const CHANGE: &str = "Core, build or version…";
+    pub const CHANGE_TITLE: &str = "Core, build and version";
+    pub const CHANGE_TEXT: &str =
+        "The world is backed up first. Mods and plugins stay where they are.";
+    pub const CHANGE_BUTTON: &str = "Back up and change";
+    pub const CORE: &str = "Core";
+    pub const VERSION: &str = "Minecraft version";
+    pub const BUILD: &str = "Build";
+    pub const NEWEST: &str = "Newest stable";
+    pub const BUILDS_LOADING: &str = "Looking for builds…";
+    pub const NO_BUILD: &str = "No build for this version";
+    pub const DOWNGRADE: &str = "Allow an older version: it may damage the world";
+    pub const DOWNLOADING: &str = "Downloading the server";
+    pub const LIBRARIES: &str = "Libraries of the server";
+    pub const INSTALLER: &str = "Running the installer";
+
+    pub fn saving(name: &str) -> String {
+        format!("Saving the settings of {name}")
+    }
+
+    pub fn changing(name: &str) -> String {
+        format!("Changing {name}")
+    }
+
+    pub fn changed(name: &str, version: &str) -> String {
+        format!("{name} is now on Minecraft {version}")
+    }
+
+    // World
+    pub const BACKUPS: &str = "Backups";
+    pub const BACK_UP: &str = "Back up now";
+    pub const KEEP_NEWEST: &str = "Keep only the newest (empty: all)";
+    pub const RESTORE: &str = "Restore…";
+    pub const RESTORE_BUTTON: &str = "Restore";
+    pub const NO_BACKUPS: &str = "No backups yet.";
+    pub const RESTORE_TEXT: &str = "The present world is backed up, then replaced.";
+    pub const PRUNE_TITLE: &str = "Delete older backups?";
+    pub const PRUNE_BUTTON: &str = "Back up and delete";
+    pub const DATAPACKS: &str = "Data packs";
+    pub const PACK_PATH: &str = "Path to a .zip, or a Modrinth slug";
+    pub const PACK_PATH_HELP: &str = "A running server needs a reload afterwards.";
+    pub const RELOAD: &str = "Reload";
+    pub const NO_PACKS: &str = "No data packs. They change recipes, loot or the world.";
+    pub const NO_DATAPACKS_HERE: &str = "This version has no data packs.";
+    pub const DELETE_FILE_BUTTON: &str = "Delete";
+    pub const FILE_TEXT: &str = "The file is deleted. This cannot be undone.";
+
+    pub fn restore_what(backup: &str) -> String {
+        format!("Restore the backup {backup}?")
+    }
+
+    pub fn prune_text(keep: u32) -> String {
+        format!("All backups but the {keep} newest are deleted. This cannot be undone.")
+    }
+
+    pub fn backing_up(name: &str) -> String {
+        format!("Backing up {name}")
+    }
+
+    pub fn backed_up(id: &str, removed: usize) -> String {
+        match removed {
+            0 => format!("Backed up as {id}"),
+            n => format!("Backed up as {id}; {n} older deleted"),
+        }
+    }
+
+    pub fn restoring(name: &str) -> String {
+        format!("Restoring {name}")
+    }
+
+    pub const RESTORED: &str = "The world is restored";
+
+    pub fn adding(what: &str) -> String {
+        format!("Adding {what}")
+    }
+
+    pub fn added(what: &str) -> String {
+        format!("Added {what}")
+    }
+
+    pub fn delete_file(name: &str) -> String {
+        format!("Delete {name}?")
+    }
+
+    // Mods or plugins
+    pub const ADD_FILE: &str = "Add a file";
+    pub const JAR_PATH: &str = "Path to a .jar file";
+    pub const UPGRADE: &str = "Upgrade…";
+    pub const PLAN_TITLE: &str = "Upgrades";
+    pub const PLANNING: &str = "Looking for upgrades…";
+    pub const UP_TO_DATE: &str = "Everything is up to date.";
+    pub const APPLY: &str = "Upgrade";
+    pub const ANYWAY: &str = "Upgrade despite the problems";
+    pub const FIND: &str = "Find on Modrinth";
+    pub const NO_CONTENT: &str = "Nothing here yet.";
+    pub const VANILLA: &str = "Vanilla takes no mods or plugins";
+    pub const VANILLA_TEXT: &str = "Data packs work: they are under World. For mods or plugins, \
+        let the server run on another core under Settings.";
+    pub const NOT_JAR: &str = "Give the full path of a .jar file.";
+    pub const ON: &str = "On";
+
+    pub fn exists(name: &str) -> String {
+        format!("{name} is already there")
+    }
+
+    pub fn unknown_files(count: usize) -> String {
+        format!("{count} files Modrinth does not know stay as they are.")
+    }
+
+    pub fn upgraded(upgraded: usize, added: usize) -> String {
+        format!("Upgraded {upgraded}, added {added}; a server that runs needs a restart")
+    }
+
+    pub fn upgrading(name: &str) -> String {
+        format!("Upgrading {name}")
+    }
+
+    // New server
+    pub const WANT: &str = "What do you want to run?";
+    pub const PLAIN: &str = "Plain Minecraft";
+    pub const MODS: &str = "Mods";
+    pub const PLUGINS: &str = "Plugins";
+    pub const FROM_PACK: &str = "From an .mrpack";
+    pub const PACK_FILE: &str = "Path to the .mrpack file";
+    pub const PACK_HELP: &str = "The pack names the version and the loader.";
+    pub const NAME: &str = "Name";
+    pub const PACK_NAME_HELP: &str = "Empty: the name of the pack.";
+    pub const NAME_AND_ICON: &str = "Name and icon";
+    pub const CONNECT: &str = "Who can connect, and memory";
+    pub const LOCAL: &str = "Only this computer";
+    pub const EVERY: &str = "Every network";
+    pub const ONE: &str = "One address";
+    pub const ONE_HELP: &str = "An IP address or host name of this computer";
+    pub const PORT: &str = "Port";
+    pub const RULES: &str = "World and rules";
+    pub const GAMEMODE: &str = "Game mode";
+    pub const DIFFICULTY: &str = "Difficulty";
+    pub const MAX_PLAYERS: &str = "Players at most";
+    pub const SEED: &str = "Seed, optional";
+    pub const ADVANCED: &str = "Advanced";
+    pub const MOTD: &str = "Text in the server list";
+    pub const WHITE_LIST: &str = "Only players on the whitelist may join";
+    pub const ACCOUNTS: &str = "Players need a Minecraft account";
+    pub const OTHER: &str = "Other lines of server.properties, KEY=VALUE";
+    pub const EULA: &str = "I accept the Minecraft EULA";
+    pub const EULA_WHY: &str = "Mojang asks for it before a server may run.";
+    pub const EULA_LINK: &str = "Copy the link to the EULA";
+    pub const EULA_NEEDED: &str = "Accept the EULA to create the server";
+    pub const CREATE: &str = "Create server";
+    pub const FORWARD: &str =
+        "Players from the internet need your router to forward the port to this computer.";
+    pub const LOG4SHELL: &str =
+        "Minecraft 1.7 to 1.18 has the Log4Shell hole; rml closes it at every start.";
+    pub const FOLIA: &str = "Most plugins do not support Folia: only those made for it work.";
+    pub const VERSIONS_FAILED: &str = "The list of versions did not load: type the version.";
+    pub const BAD_NAME: &str = "Give the server a name.";
+    pub const BAD_VERSION: &str = "Choose a Minecraft version.";
+    pub const BAD_LINE: &str = "Other lines are written as KEY=VALUE.";
+    pub const BAD_ADDRESS: &str = "Give an IP address or a host name.";
+    pub const BAD_PACK: &str = "Give the full path of an .mrpack file.";
+
+    pub fn creating(name: &str) -> String {
+        format!("Creating {name}")
+    }
+
+    pub fn created(name: &str) -> String {
+        format!("Created {name}")
+    }
+}
+
+// Settings
+pub mod settings {
+    pub const SUBTITLE: &str = "Folders, checks and the launcher itself";
+    pub const RELOAD: &str = "Reload";
+    pub const FOLDERS: &str = "Folders";
+    pub const NOT_MOVED: &str = "Changing a folder does not move files";
+    pub const CHANGE: &str = "Change…";
+    pub const TO_DEFAULT: &str = "Back to the default folder";
+    pub const ENVIRONMENT: &str = "environment";
+    pub const READ_ONLY: &str = "not writable";
+    pub const MADE_WHEN_NEEDED: &str = "Does not exist yet; made when needed.";
+    pub const FOLDER: &str = "Folder";
+    pub const NOT_MOVED_HELP: &str = "Files already there or in the old folder are not moved.";
+    pub const NOT_ABSOLUTE: &str = "Give the full path, or one that starts with ~.";
+    pub const SAVE: &str = "Save";
+    pub const SAVED: &str = "Saved to paths.json. Files were not moved.";
+    pub const CHECK_SETUP: &str = "Check the setup";
+    pub const RUN_CHECK: &str = "Run check";
+    pub const NETWORK: &str = "Also reach the Minecraft version list";
+    pub const CHECKING: &str = "Checking…";
+    pub const OK: &str = "OK";
+    pub const WARNING: &str = "Warning";
+    pub const REACHED: &str = "Minecraft version list reached";
+    pub const NOT_ASKED: &str = "Version list not asked: offline mode is on";
+    pub const NETWORK_PART: &str = "Network and more";
+    pub const OFFLINE: &str = "Offline mode";
+    pub const OFFLINE_ABOUT: &str =
+        "Games start without fetching anything or renewing tokens. Shared with rml tui.";
+    pub const OPEN_APPEARANCE: &str = "Open Appearance";
+    pub const OPEN_CLEAN: &str = "Open Clean up";
+    pub const FILE: &str = "Configuration file";
+    pub const COPY: &str = "Copy";
+    pub const RESTORE: &str = "Restore defaults…";
+    pub const RESTORE_TITLE: &str = "Restore the default configuration?";
+    pub const RESTORE_TEXT: &str = "This is rml init --force and cannot be undone. paths.json is \
+        rewritten, so your own folders are forgotten, and the sample themes and icons are \
+        written again. Files in your folders are not touched.";
+    pub const RESTORE_BUTTON: &str = "Restore defaults";
+    pub const RESTORING: &str = "Restoring the defaults";
+    pub const RESTORED: &str = "Defaults restored";
+    pub const UNREADABLE: &str = "paths.json is not valid";
+    pub const ABOUT: &str = "About";
+
+    pub fn folder(key: &str) -> (&'static str, &'static str) {
+        match key {
+            "versions_path" => ("Versions", "Minecraft versions"),
+            "assets_path" => ("Assets", "Sounds and textures"),
+            "libs_path" => ("Libraries", "Libraries of the game"),
+            "auth_path" => ("Accounts", "Saved accounts"),
+            "runtime_path" => ("Java", "Java runtimes"),
+            "servers_path" => ("Servers", "Your own servers"),
+            _ => ("Instances", "Instances"),
+        }
+    }
+
+    pub fn folder_title(name: &str) -> String {
+        format!("{name} folder")
+    }
+
+    pub fn saving(name: &str) -> String {
+        format!("Saving the {name} folder")
+    }
+
+    pub fn default_is(path: &str) -> String {
+        format!("Default: {path}")
+    }
+
+    pub fn overridden(key: &str) -> String {
+        let name = key.trim_end_matches("_path").to_uppercase();
+        format!("Set by RML_{name}_PATH for this run; paths.json is ignored while it is set.")
+    }
+
+    pub fn not_reached(error: &str) -> String {
+        format!("Version list not reached: {error}")
+    }
+}
+
+// Commands
+pub mod commands {
+    pub const SUBTITLE: &str = "Every command of rml, as a form";
+    pub const FIND: &str = "Find a command";
+    pub const NONE_MATCHES: &str = "No command matches.";
+    pub const ARGUMENTS: &str = "Arguments";
+    pub const OUTPUT: &str = "Output";
+    pub const OUTPUT_RUNNING: &str = "Output (running)";
+    pub const CHOOSE: &str = "Choose a command";
+    pub const CHOOSE_TEXT: &str = "Its arguments appear here, with the command line they make.";
+    pub const NO_ARGUMENTS: &str = "This command takes no arguments.";
+    pub const REQUIRED: &str = "required";
+    pub const SUGGEST: &str = "Suggestions";
+    pub const NOT_SET: &str = "Not set";
+    pub const CLEAR: &str = "Clear fields";
+    pub const RUN: &str = "Run";
+    pub const RUN_IT: &str = "Run it";
+    pub const NOTHING_RAN: &str = "Nothing has run yet";
+    pub const BUSY: &str = "A command runs already. Stop it or wait for it.";
+    pub const CANNOT_RUN: &str = "Not run";
+    pub const NEEDS_TERMINAL: &str =
+        "This command asks questions. Copy the command line and run it in a terminal.";
+    pub const EXPOSES: &str = "A password or token would be visible to every process in the \
+        arguments. Run this one in a terminal.";
+    pub const OFFLINE_IP: &str = "Offline mode is on: api.ipify.org is not asked.";
+
+    pub fn default_is(value: &str) -> String {
+        format!("Default: {value}")
+    }
+
+    pub fn more(count: usize) -> String {
+        format!("{count} more: keep typing")
+    }
+
+    pub fn confirm_title(command: &str) -> String {
+        format!("Run rml {command}?")
+    }
+
+    pub fn running(line: &str) -> String {
+        format!("Running: {line}")
+    }
+
+    pub fn done(line: &str) -> String {
+        format!("Done: {line}")
+    }
+
+    pub fn failed(line: &str, error: &str) -> String {
+        format!("Failed ({error}): {line}")
+    }
+}
+
+// Appearance
+pub mod appearance {
+    use crate::gui::prefs::{Font, HomeBlock};
+
+    pub const SUBTITLE: &str = "Changes show at once and are saved.";
+    pub const MODE: &str = "Light or dark";
+    pub const MODE_ABOUT: &str = "System follows the desktop.";
+    pub const DARK: &str = "Dark";
+    pub const LIGHT: &str = "Light";
+    pub const SYSTEM: &str = "System";
+    pub const THEME: &str = "Theme";
+    pub const NEW_THEME: &str = "New theme";
+    pub const EDIT: &str = "Edit and rename";
+    pub const COPY: &str = "Copy";
+    pub const DELETE: &str = "Delete";
+    pub const DELETED: &str = "Theme deleted";
+    pub const NAME: &str = "Name";
+    pub const ROLES: &str = "Colours of the theme (also of rml tui)";
+    pub const DARK_COLORS: &str = "Only here, dark mode";
+    pub const LIGHT_COLORS: &str = "Only here, light mode";
+    pub const DERIVED: &str = "derived";
+    pub const SAVE_THEME: &str = "Save theme";
+    pub const DISCARD: &str = "Discard";
+    pub const SAVED: &str = "Theme saved";
+    pub const BAD_COLOR: &str = "A colour is written as #rrggbb.";
+    pub const USE: &str = "Use";
+    pub const IN_USE: &str = "In use";
+    pub const IMPORT_THEME: &str = "Import theme…";
+    pub const EXPORT_THEME: &str = "Export theme";
+    pub const BACKGROUND: &str = "Background";
+    pub const EFFECT: &str = "Effect";
+    pub const EFFECT_ABOUT: &str = "Stops while the window is not focused.";
+    pub const OFF: &str = "Off";
+    pub const MOTION: &str = "Motion";
+    pub const MOTION_ABOUT: &str = "Effects stand still.";
+    pub const LESS_MOTION: &str = "Less motion";
+    pub const PICTURE: &str = "Picture";
+    pub const PICTURE_ABOUT: &str = "Behind the window.";
+    pub const CHOOSE_PICTURE: &str = "Choose picture…";
+    pub const REMOVE_PICTURE: &str = "Remove";
+    pub const DIM: &str = "Dimming";
+    pub const DIM_ABOUT: &str = "How much of the picture is covered.";
+    pub const SHAPE: &str = "Text and shape";
+    pub const FONT: &str = "Font";
+    pub const FONT_ABOUT: &str = "Of all text.";
+    pub const SCALE: &str = "Size of everything";
+    pub const SCALE_ABOUT: &str = "Text and controls.";
+    pub const DENSITY: &str = "Density";
+    pub const DENSITY_ABOUT: &str = "Room between rows and in buttons.";
+    pub const COMPACT: &str = "Compact";
+    pub const COZY: &str = "Cozy";
+    pub const COMFORTABLE: &str = "Comfortable";
+    pub const CORNERS: &str = "Corners";
+    pub const CORNERS_ABOUT: &str = "0 is square, like a block.";
+    pub const NAVIGATION: &str = "Navigation";
+    pub const POSITION: &str = "Position";
+    pub const POSITION_ABOUT: &str = "Where the sections are.";
+    pub const LEFT: &str = "Left";
+    pub const TOP: &str = "Top";
+    pub const ICONS: &str = "Icons";
+    pub const SECTIONS: &str = "Sections";
+    pub const UP: &str = "Move up";
+    pub const DOWN: &str = "Move down";
+    pub const SHOWN: &str = "Shown";
+    pub const HIDDEN: &str = "Hidden";
+    pub const HOME: &str = "Home";
+    pub const BLOCKS: &str = "Blocks of Home";
+    pub const LIBRARY: &str = "Library";
+    pub const LIBRARY_ABOUT: &str = "How instances are shown.";
+    pub const GRID: &str = "Grid";
+    pub const LIST: &str = "List";
+    pub const ALL_PREFERENCES: &str = "All preferences";
+    pub const EXPORT: &str = "Export…";
+    pub const IMPORT: &str = "Import…";
+    pub const RESET: &str = "Reset…";
+    pub const RESET_TITLE: &str = "Reset the appearance?";
+    pub const RESET_TEXT: &str = "Every preference of the window goes back to its default. \
+        Theme files are not touched.";
+    pub const RESET_BUTTON: &str = "Reset";
+    pub const FILE: &str = "File";
+    pub const FULL_PATH: &str = "The full path, or one that starts with ~.";
+    pub const NEW_FILE: &str = "The full path of a file that does not exist yet.";
+    pub const NOT_ABSOLUTE: &str = "Give the full path, or one that starts with ~.";
+    pub const OK: &str = "OK";
+    pub const EXPORTED: &str = "Exported";
+    pub const APPLIED: &str = "Preferences applied";
+    pub const NO_NAME: &str = "The theme has no name";
+    pub const NO_SUCH_FILE: &str = "There is no such file";
+
+    pub fn font(font: Font) -> &'static str {
+        match font {
+            Font::Inter => "Inter",
+            Font::Manrope => "Manrope",
+            Font::Mono => "Monospace",
+            Font::System => "System",
+        }
+    }
+
+    pub fn block(block: HomeBlock) -> &'static str {
+        match block {
+            HomeBlock::Play => "Play",
+            HomeBlock::Instances => "Recently played",
+            HomeBlock::Updates => "Updates",
+            HomeBlock::Servers => "Your servers",
+            HomeBlock::Discover => "Discover",
+            HomeBlock::Screenshots => "Screenshots",
+        }
+    }
+
+    pub fn copy_of(name: &str) -> String {
+        format!("{name} copy")
+    }
+
+    pub fn delete_title(name: &str) -> String {
+        format!("Delete the theme {name}?")
+    }
+
+    pub fn delete_text(path: &str) -> String {
+        format!("The file {path} is removed. This cannot be undone.")
+    }
+
+    pub fn imported(name: &str) -> String {
+        format!("Imported the theme {name}")
+    }
+
+    pub fn taken(name: &str) -> String {
+        format!("There is a theme {name} already")
+    }
+
+    pub fn broken(path: &str) -> String {
+        format!("Not a theme: {path}")
+    }
+
+    pub fn not_written(path: &str, error: &str) -> String {
+        format!("{path} was not written: {error}")
+    }
+
+    pub fn not_a_picture(path: &str) -> String {
+        format!("Not a picture: {path}")
+    }
+}
+
+// Command palette
+pub mod palette {
+    pub const TITLE: &str = "Go to";
+    pub const OPEN: &str = "Search   Ctrl+K";
+    pub const PLACEHOLDER: &str = "A page, instance, server or action";
+    pub const PAGE: &str = "page";
+    pub const INSTANCE: &str = "instance";
+    pub const SERVER: &str = "server";
+    pub const ACTION: &str = "action";
+    pub const NEW_INSTANCE: &str = "New instance";
+    pub const IMPORT: &str = "Import a modpack";
+    pub const NEW_SERVER: &str = "New server";
+    pub const LIGHT: &str = "Switch to the light mode";
+    pub const DARK: &str = "Switch to the dark mode";
+    pub const EFFECTS_ON: &str = "Turn the background effect on";
+    pub const EFFECTS_OFF: &str = "Turn the background effect off";
+}
+
+// The account menu
+pub mod account {
+    pub const NONE: &str = "No default account";
+    pub const ACCOUNTS: &str = "Accounts";
+    pub const SKINS: &str = "Skins";
 }

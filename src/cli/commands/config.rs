@@ -144,14 +144,14 @@ fn dir_name(kind: DataDir) -> Option<&'static str> {
 }
 
 /// The first directory that exists, from the path up, takes new files.
-fn writable(path: &Path) -> bool {
+pub(crate) fn writable(path: &Path) -> bool {
     path.ancestors()
         .find(|dir| dir.exists())
         .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok())
 }
 
 /// The runtimes in the runtime directory whose `java` is there.
-fn managed_java(runtime_path: &Path) -> Vec<JavaInstall> {
+pub(crate) fn managed_java(runtime_path: &Path) -> Vec<JavaInstall> {
     let mut found = available_java(runtime_path);
     found.retain(|java| java.kind == JavaKind::Managed && java.executable.is_file());
     found

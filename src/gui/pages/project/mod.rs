@@ -437,6 +437,7 @@ impl Page for ProjectPage {
     fn changed(&mut self, what: Changed, env: &Env) -> Effect<Message> {
         match what {
             Changed::Library => self.need(env),
+            Changed::Servers => Effect::none(),
         }
     }
 

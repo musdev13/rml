@@ -1,11 +1,6 @@
 //! Read and write directory and appearance settings.
 
-use rmlib::core::cancellation::CancellationToken;
-use rmlib::core::config::{
-    DEFAULT_PATHS_CONFIG, PATH_KEYS, Paths, configured_instances_path, configured_servers_path,
-    path_overrides, set_path,
-};
-use rmlib::core::dir_size::{DataDir, DirSize, data_dirs, dir_size};
+use rmlib::core::config::set_path;
 
 use super::super::app::{Outcome, SettingRow, Switches};
 use super::super::background::BackgroundEffect;
@@ -13,46 +8,33 @@ use super::super::text::sanitize;
 use super::error;
 use crate::shared::config;
 use crate::shared::library::short;
+use crate::shared::setup;
+pub use crate::shared::setup::sizes;
 
 pub fn rows() -> Outcome<Vec<SettingRow>> {
-    let stored = Paths::configured().map_err(error)?;
-    let instances = configured_instances_path().map_err(error)?;
-    let servers = configured_servers_path().map_err(error)?;
-    let over = path_overrides();
-    let mut rows: Vec<SettingRow> = PATH_KEYS
+    let mut rows: Vec<SettingRow> = setup::directories()?
         .into_iter()
-        .map(|key| {
-            let (configured, given, about) = match key {
-                "versions_path" => (&stored.versions, &over.versions, "Minecraft versions"),
-                "assets_path" => (&stored.assets, &over.assets, "Sounds and textures"),
-                "libs_path" => (&stored.libs, &over.libs, "Libraries of the game"),
-                "auth_path" => (&stored.auth, &over.auth, "Saved accounts"),
-                "runtime_path" => (&stored.runtime, &over.runtime, "Java runtimes"),
-                "servers_path" => (&servers, &over.servers, "Your own servers"),
-                _ => (&instances, &over.instances, "Instances"),
-            };
-            let path = given
-                .clone()
-                .unwrap_or_else(|| musutils::fs::expand(configured));
-            SettingRow {
-                key,
-                about,
-                configured: sanitize(configured),
-                effective: sanitize(&match given {
-                    Some(path) => path.display().to_string(),
-                    None => short(&path),
-                }),
-                default: DEFAULT_PATHS_CONFIG[key]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string(),
-                overridden: given.is_some(),
-                exists: path.is_dir(),
-                writable: path
-                    .ancestors()
-                    .find(|dir| dir.exists())
-                    .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok()),
-            }
+        .map(|one| SettingRow {
+            key: one.key,
+            about: match one.key {
+                "versions_path" => "Minecraft versions",
+                "assets_path" => "Sounds and textures",
+                "libs_path" => "Libraries of the game",
+                "auth_path" => "Saved accounts",
+                "runtime_path" => "Java runtimes",
+                "servers_path" => "Your own servers",
+                _ => "Instances",
+            },
+            configured: sanitize(&one.configured),
+            effective: sanitize(&if one.overridden {
+                one.path.display().to_string()
+            } else {
+                short(&one.path)
+            }),
+            default: one.default,
+            overridden: one.overridden,
+            exists: one.exists,
+            writable: one.writable,
         })
         .collect();
     let stored = stored_switches();
@@ -90,29 +72,6 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
         ..SettingRow::default()
     });
     Ok(rows)
-}
-
-/// Counts one data directory after the other and answers with each.
-pub fn sizes(cancel: &CancellationToken, mut found: impl FnMut(Outcome<(&'static str, DirSize)>)) {
-    let dirs = match data_dirs() {
-        Ok(dirs) => dirs,
-        Err(e) => return found(Err(error(e))),
-    };
-    for (kind, dir) in dirs {
-        let key = match kind {
-            DataDir::Versions => "versions_path",
-            DataDir::Assets => "assets_path",
-            DataDir::Libraries => "libs_path",
-            DataDir::Runtimes => "runtime_path",
-            DataDir::Instances => "instances_path",
-            DataDir::Servers => "servers_path",
-            _ => continue,
-        };
-        let Some(size) = dir_size(&dir, cancel) else {
-            return;
-        };
-        found(Ok((key, size)));
-    }
 }
 
 pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {

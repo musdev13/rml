@@ -9,7 +9,13 @@ pub mod command;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod content;
+#[cfg(any(feature = "tui", feature = "gui"))]
+pub mod form;
+#[cfg(feature = "server")]
+pub mod hosting;
 pub mod images;
+#[cfg(any(feature = "tui", feature = "gui"))]
+pub mod input;
 pub mod library;
 pub mod logs;
 #[cfg(feature = "modrinth")]
@@ -17,6 +23,12 @@ pub mod modrinth;
 pub mod process;
 #[cfg(unix)]
 pub mod pty;
+pub mod setup;
+#[cfg(any(feature = "tui", feature = "gui"))]
+pub mod suggest;
+#[cfg(any(feature = "tui", feature = "gui"))]
+pub mod suggest_find;
+pub mod tail;
 pub mod text;
 pub mod versions;
 

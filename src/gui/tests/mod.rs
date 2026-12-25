@@ -4,6 +4,7 @@ mod catalog;
 mod flow;
 mod forms;
 mod gallery;
+mod hosting;
 mod instance;
 mod prefs;
 mod rest;
@@ -41,6 +42,7 @@ impl Bench {
         let services = Services {
             store: Store::at(file),
             themes: Themes::bundled(),
+            dir: dir.path().join("config"),
             instances: Some(Instances::at(dir.path().join("instances"))),
         };
         let (app, _) = App::new(services, Section::Library);

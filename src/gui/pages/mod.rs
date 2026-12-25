@@ -4,9 +4,12 @@
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
 mod accounts;
+mod appearance;
 mod clean;
+mod commands;
 mod game;
 mod home;
+mod hosting;
 mod instance;
 mod instance_import;
 mod instance_new;
@@ -15,8 +18,8 @@ mod library;
 mod logs;
 mod modrinth;
 mod project;
+mod settings;
 mod skins;
-mod soon;
 mod target;
 mod versions;
 mod welcome;
@@ -31,10 +34,11 @@ use rmlib::extra::instances::Instances;
 use super::effect::Effect;
 use super::games::Games;
 use super::images::Images;
-use super::prefs::Prefs;
+use super::prefs::{Prefs, Store};
 use super::route::{Route, Section};
 use super::tasks::{Changed, Queue};
 use super::theme::Ui;
+use super::theme::files::Themes;
 use super::widgets::Element;
 use super::widgets::dialog::Dialog;
 use crate::shared::{Outcome, error};
@@ -43,7 +47,13 @@ use crate::shared::{Outcome, error};
 pub struct Env {
     pub ui: Ui,
     pub prefs: Prefs,
+    pub store: Store,
+    pub themes: Themes,
     pub images: Images,
+    /// The configuration directory of rml.
+    pub dir: std::path::PathBuf,
+    /// Nothing is fetched when a game starts.
+    pub offline: bool,
     pub tasks: Queue,
     pub games: Games,
     pub now: Instant,
@@ -157,6 +167,19 @@ pub trait Page: Default {
         Effect::none()
     }
 
+    /// The user goes elsewhere: what only counts for the page shown can end.
+    fn close(&mut self) {}
+
+    /// How often [`Page::poll`] is wanted while the page is shown.
+    fn every(&self) -> Option<std::time::Duration> {
+        None
+    }
+
+    /// Look again at what changes by itself.
+    fn poll(&mut self, _env: &Env) -> Effect<Self::Message> {
+        Effect::none()
+    }
+
     /// A key that no field took.
     fn key(&mut self, _key: &Key, _env: &Env) -> Effect<Self::Message> {
         Effect::none()
@@ -204,9 +227,27 @@ macro_rules! pages {
                 }
             }
 
+            pub fn close(&mut self, route: &Route) {
+                match route {
+                    $($route => self.$field.close()),+
+                }
+            }
+
             pub fn printed(&mut self, route: &Route, key: &str) -> Effect<Message> {
                 match route {
                     $($route => self.$field.printed(key).map(Message::$name)),+
+                }
+            }
+
+            pub fn every(&self, route: &Route) -> Option<std::time::Duration> {
+                match route {
+                    $($route => self.$field.every()),+
+                }
+            }
+
+            pub fn poll(&mut self, route: &Route, env: &Env) -> Effect<Message> {
+                match route {
+                    $($route => self.$field.poll(env).map(Message::$name)),+
                 }
             }
 
@@ -259,7 +300,12 @@ pages! {
     Logs(logs: logs::Logs) = Route::Section(Section::Logs),
     Clean(clean: clean::Clean) = Route::Section(Section::Clean),
     Welcome(welcome: welcome::Welcome) = Route::Welcome,
-    Soon(soon: soon::Soon) = _,
+    Servers(servers: hosting::list::Servers) = Route::Section(Section::Servers),
+    Server(server: hosting::server::ServerPage) = Route::Server { .. },
+    ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew,
+    Settings(settings: settings::Settings) = Route::Section(Section::Settings),
+    Commands(commands: commands::Commands) = Route::Section(Section::Commands),
+    Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
 }
 
 /// Whether the user typed a full path or one from the home directory. Asked of the
@@ -272,6 +318,9 @@ fn is_full(text: &str) -> bool {
 /// For the tests of the whole interface.
 #[cfg(test)]
 pub mod testing {
+    pub use super::appearance::Message as AppearanceMessage;
+    pub use super::commands::Message as CommandsMessage;
+    pub use super::hosting::testing::*;
     pub use super::instance::testing::*;
     pub use super::library::{Library, Message as LibraryMessage};
     pub use super::modrinth::Modrinth;
@@ -285,6 +334,10 @@ pub mod testing {
     pub use super::launch::{Field, Message as LaunchMessage, Start as LaunchStart};
 
     impl super::Pages {
+        pub fn server(&mut self) -> &mut ServerPage {
+            &mut self.server
+        }
+
         pub fn modrinth(&mut self) -> &mut Modrinth {
             &mut self.modrinth
         }

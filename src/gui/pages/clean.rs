@@ -210,6 +210,7 @@ impl Page for Clean {
                 self.report = self.take().or(self.report.take());
                 self.load(env)
             }
+            Changed::Servers => Effect::none(),
         }
     }
 

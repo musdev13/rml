@@ -7,6 +7,7 @@ mod games;
 mod icons;
 mod images;
 mod pages;
+mod palette;
 mod prefs;
 mod route;
 mod rules;

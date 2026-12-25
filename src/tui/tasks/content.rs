@@ -1,29 +1,16 @@
 //! Mods, packs, shaders, worlds, servers and screenshots of a game directory: what
 //! only the terminal does with them; the rest is in [`crate::shared::content`].
 
-#[cfg(all(feature = "server", feature = "resman-plugins"))]
-use std::path::Path;
 #[cfg(feature = "resman-worlds")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(feature = "resman-worlds")]
 use super::super::app::BackupRow;
-#[cfg(all(feature = "server", feature = "resman-plugins"))]
-use super::super::app::ContentRow;
-#[cfg(any(
-    feature = "resman-worlds",
-    all(feature = "server", feature = "resman-plugins")
-))]
+#[cfg(feature = "resman-worlds")]
 use super::super::app::Outcome;
-#[cfg(any(
-    feature = "resman-worlds",
-    all(feature = "server", feature = "resman-plugins")
-))]
+#[cfg(feature = "resman-worlds")]
 use super::super::text::clean;
-#[cfg(any(
-    feature = "resman-worlds",
-    all(feature = "server", feature = "resman-plugins")
-))]
+#[cfg(feature = "resman-worlds")]
 use super::error;
 #[cfg(feature = "resman-worlds")]
 use super::size;
@@ -33,31 +20,10 @@ pub use crate::shared::content::delete;
 #[cfg(feature = "resman-servers")]
 pub use crate::shared::content::remove_server;
 #[cfg(feature = "server")]
-pub use crate::shared::content::{mod_rows, shown_name};
+pub use crate::shared::content::shown_name;
 pub use crate::shared::content::{remove, rows, toggle};
 #[cfg(feature = "resman-screenshots")]
 pub use crate::shared::open;
-
-#[cfg(all(feature = "server", feature = "resman-plugins"))]
-pub(super) fn plugin_rows(dir: &Path) -> Outcome<Vec<ContentRow>> {
-    use rmlib::extra::resman::plugins;
-    let found = plugins::scan_dir(dir).map_err(error)?;
-    Ok(found
-        .into_iter()
-        .map(|p| {
-            let version = clean(p.version.as_deref().unwrap_or(""));
-            ContentRow {
-                file: shown_name(&p.path),
-                name: clean(&p.name),
-                version,
-                about: clean(p.description.as_deref().unwrap_or("")),
-                enabled: p.enabled,
-                path: p.path,
-                ..ContentRow::default()
-            }
-        })
-        .collect())
-}
 
 #[cfg(feature = "resman-worlds")]
 pub fn backup(dir: &Path, world: &str) -> Outcome<String> {

@@ -7,7 +7,7 @@ mod hosting;
 mod instances;
 mod modrinth;
 pub mod settings;
-pub mod suggest;
+pub use crate::shared::suggest_find as suggest;
 mod versions;
 
 #[cfg(feature = "profiles")]
@@ -29,7 +29,7 @@ pub use crate::shared::size;
 use crate::shared::{date, error};
 
 #[cfg(test)]
-pub use crate::shared::logs::read_tail;
+pub use crate::shared::tail::read_tail;
 pub use modrinth::is_rule;
 #[cfg(test)]
 pub use modrinth::{own_builds_first, plain};

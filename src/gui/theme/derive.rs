@@ -24,6 +24,11 @@ impl Rgb {
         Some(Self([part(0)?, part(2)?, part(4)?]))
     }
 
+    pub fn hex(self) -> String {
+        let [r, g, b] = self.0;
+        format!("#{r:02x}{g:02x}{b:02x}")
+    }
+
     fn rounded(parts: [f64; 3]) -> Self {
         Self(parts.map(|v| (v + 0.5).floor().clamp(0.0, 255.0) as u8))
     }
@@ -112,6 +117,13 @@ macro_rules! fields {
         const $names: &[&str] = &[$($id),+];
 
         impl<T> $name<T> {
+            fn list(&self) -> Vec<T>
+            where
+                T: Copy,
+            {
+                vec![$(self.$field),+]
+            }
+
             fn from_fn(mut read: impl FnMut(&str) -> T) -> Self {
                 Self { $($field: read($id)),+ }
             }
@@ -239,6 +251,20 @@ impl Theme {
         })
     }
 
+    /// The roles as a file has them.
+    pub fn role_colors(&self) -> Vec<(&'static str, String)> {
+        let pairs = ROLES.iter().zip(self.roles.list());
+        pairs.map(|(role, color)| (*role, color.hex())).collect()
+    }
+
+    /// What the file says for this mode beyond the roles; empty where it is derived.
+    pub fn gui_colors(&self, dark: bool) -> Vec<(&'static str, String)> {
+        let given = if dark { self.dark } else { self.light };
+        let hex = |color: Option<Rgb>| color.map(Rgb::hex).unwrap_or_default();
+        let pairs = EXTRA.iter().zip(given.list());
+        pairs.map(|(name, color)| (*name, hex(color))).collect()
+    }
+
     pub fn tokens(&self, dark: bool) -> Tokens {
         tokens(self, dark)
     }
@@ -327,6 +353,8 @@ tokens! {
     on_danger,
     danger_hover,
     danger_edge,
+    /// The particles behind the window.
+    effects,
 }
 
 fn tokens(theme: &Theme, dark: bool) -> Tokens {
@@ -486,6 +514,7 @@ fn tokens(theme: &Theme, dark: bool) -> Tokens {
         on_danger: WHITE,
         danger_hover: danger.mix(BLACK, 0.14),
         danger_edge: danger.mix(BLACK, 0.32),
+        effects: roles.background_effects,
         info: tone(roles.info),
         warning: tone(roles.warning),
         error: tone(roles.error),

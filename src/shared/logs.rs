@@ -1,13 +1,14 @@
 //! Logs and crash reports of a game directory.
 
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use rmlib::extra::instances::crash::{CrashContext, inspect};
 
 use super::library::{Target, TargetKind};
-use super::text::{clean, clean_lines};
-use super::{Outcome, error, file_name};
+pub use super::tail::Stamp;
+use super::tail::{Tail, read_tail};
+use super::text::clean;
+use super::{Outcome, error};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LogSource {
@@ -36,14 +37,6 @@ impl LogSource {
     }
 }
 
-/// Length and time of a log, to skip reading one that did not change.
-pub type Stamp = (u64, std::time::SystemTime);
-
-/// How much of the end of a log is shown.
-const LOG_TAIL: u64 = 1024 * 1024;
-
-type Tail = Option<(Vec<String>, Option<Stamp>)>;
-
 fn newest_report(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir.join("crash-reports"))
         .ok()?
@@ -64,34 +57,6 @@ pub fn load(dir: &Path, source: LogSource, known: Option<Stamp>) -> Outcome<Tail
             None => Ok(Some((vec!["no crash report: good".into()], None))),
         },
     }
-}
-
-pub fn read_tail(path: &Path, known: Option<Stamp>) -> Outcome<Tail> {
-    // Never a pipe or a device: reading it could block
-    let metadata = match std::fs::metadata(path) {
-        Ok(m) if m.is_file() => m,
-        _ => {
-            let missing = format!("no {} yet", file_name(path));
-            return Ok(Some((vec![missing], None)));
-        }
-    };
-    let stamp = metadata.modified().ok().map(|time| (metadata.len(), time));
-    if stamp.is_some() && stamp == known {
-        return Ok(None);
-    }
-    let mut file = std::fs::File::open(path).map_err(error)?;
-    let start = metadata.len().saturating_sub(LOG_TAIL);
-    file.seek(SeekFrom::Start(start)).map_err(error)?;
-    let mut bytes = Vec::new();
-    file.take(LOG_TAIL).read_to_end(&mut bytes).map_err(error)?;
-    let mut text = &bytes[..];
-    // The first line is cut off
-    if start > 0
-        && let Some(end) = text.iter().position(|&b| b == b'\n')
-    {
-        text = &text[end + 1..];
-    }
-    Ok(Some((clean_lines(&String::from_utf8_lossy(text)), stamp)))
 }
 
 pub fn crash(target: &Target) -> Outcome<Vec<String>> {

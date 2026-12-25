@@ -426,6 +426,7 @@ impl Page for Skins {
                 let effect = self.who(env);
                 effect.and_all(self.load(env))
             }
+            Changed::Servers => Effect::none(),
         }
     }
 

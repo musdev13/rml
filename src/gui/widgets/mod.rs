@@ -6,6 +6,7 @@ pub mod clamp;
 pub mod console;
 pub mod data;
 pub mod dialog;
+pub mod effects;
 pub mod feedback;
 pub mod forms;
 pub mod icon_grid;

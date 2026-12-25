@@ -158,15 +158,7 @@ impl Row for BackupRow {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct VersionRow {
-    pub id: String,
-    /// `release`, `snapshot`, ...; empty when only the installed ones are known.
-    pub kind: String,
-    pub date: String,
-    pub installed: bool,
-    pub loaders: Vec<String>,
-}
+pub use crate::shared::versions::VersionRow;
 
 impl Row for VersionRow {
     fn id(&self) -> String {
@@ -174,11 +166,7 @@ impl Row for VersionRow {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct LoaderRow {
-    pub version: String,
-    pub installed: bool,
-}
+pub use crate::shared::versions::LoaderRow;
 
 impl Row for LoaderRow {
     fn id(&self) -> String {

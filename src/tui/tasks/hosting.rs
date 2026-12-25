@@ -1,9 +1,6 @@
 //! Your own servers. Their processes are asked over the network and may be
 //! stuck, so each question has a thread of its own, which nothing waits for.
 
-use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 use rmlib::extra::instances::{UpgradeEvent, UpgradeKind, UpgradePlan};
@@ -13,18 +10,16 @@ use rmlib::extra::server::{
 };
 
 use super::super::app::{
-    ConsoleRead, ContentRow, HostAction, HostEffect, HostReply, HostRow, Outcome, PlanView, Reply,
-    Stamp, WorldRow,
+    ConsoleRead, ContentRow, HostEffect, HostReply, HostRow, Outcome, PlanView, Reply, Stamp,
+    WorldRow,
 };
-use super::super::form::{HIDDEN, Invocation};
+use super::super::form::HIDDEN;
 use super::super::images::Source;
-use super::super::process;
 use super::super::text::{clean, clean_lines, sanitize};
-use super::{Tasks, content, error, instances, logs};
+use super::{Tasks, content, error, instances};
+use crate::shared::hosting::{content_rows, restart_note, run, toggle};
+use crate::shared::tail::read_tail;
 use tokio::sync::mpsc::UnboundedSender;
-
-/// How many lines of what `rml server` printed are kept.
-const PRINTED: usize = 40;
 
 impl Tasks {
     /// The servers as configured now; in tests, those beside the instances.
@@ -217,7 +212,7 @@ impl Tasks {
                     move |r| HostReply::Log(name, r),
                     move || {
                         let file = servers()?.get(&of).map_err(error)?.console_log();
-                        let tail = logs::read_tail(&file, None)?;
+                        let tail = read_tail(&file, None)?;
                         Ok(tail.map(|t| t.0).unwrap_or_default())
                     },
                 );
@@ -240,40 +235,7 @@ fn list(servers: &Servers) -> Outcome<Vec<HostRow>> {
 }
 
 fn server_content(servers: &Servers, name: &str) -> Outcome<Vec<ContentRow>> {
-    let server = servers.get(name).map_err(error)?;
-    let core = server.core().map_err(error)?.core;
-    let mut rows = match core.content_dir() {
-        Some("mods") => content::mod_rows(&server.dir.join("mods"))?,
-        #[cfg(feature = "resman-plugins")]
-        Some("plugins") => content::plugin_rows(&server.dir.join("plugins"))?,
-        _ => Vec::new(),
-    };
-    rows.sort_by_cached_key(|row| {
-        let name = if row.name.is_empty() {
-            &row.file
-        } else {
-            &row.name
-        };
-        name.to_lowercase()
-    });
-    Ok(rows)
-}
-
-/// A mod or a plugin, told apart by its folder.
-fn toggle(path: &Path) -> Outcome<(PathBuf, bool)> {
-    #[cfg(feature = "resman-plugins")]
-    if path.parent().is_some_and(|dir| dir.ends_with("plugins")) {
-        return rmlib::extra::resman::plugins::toggle(path).map_err(error);
-    }
-    rmlib::extra::resman::mods::toggle(path).map_err(error)
-}
-
-/// A running server does not see a change of its files.
-fn restart_note(servers: &Servers, name: &str) -> &'static str {
-    match servers.status(name) {
-        Ok(status) if status.state.is_active() => "; restart the server to apply it",
-        _ => "",
-    }
+    content_rows(&servers.get(name).map_err(error)?)
 }
 
 fn server_plan(what: &str, plan: UpgradePlan) -> PlanView {
@@ -435,7 +397,7 @@ fn console(
 ) -> Outcome<ConsoleRead> {
     let file = || {
         let log = servers.get(name).map_err(error)?.console_log();
-        Ok(ConsoleRead::File(logs::read_tail(&log, stamp)?))
+        Ok(ConsoleRead::File(read_tail(&log, stamp)?))
     };
     let client = match servers.connect(name) {
         Ok(client) => client,
@@ -463,54 +425,6 @@ fn console(
     };
     Ok(ConsoleRead::Live(lines, next))
 }
-
-/// Runs `rml server …` in a session of its own, which outlives the interface and
-/// its terminal: what it starts must not be ended with us.
-async fn run(name: &str, action: HostAction) -> Result<(), Vec<String>> {
-    let failed = |e: std::io::Error| vec![format!("cannot run rml: {}", error(e))];
-    let mut output = tempfile::tempfile().map_err(failed)?;
-    let mut command = process::rml(&Invocation::new(action.args(name))).map_err(failed)?;
-    command
-        .stdin(Stdio::null())
-        .stdout(output.try_clone().map_err(failed)?)
-        .stderr(output.try_clone().map_err(failed)?);
-    detach(&mut command);
-    let status = command.status().await.map_err(failed)?;
-    if status.success() {
-        return Ok(());
-    }
-    let mut bytes = Vec::new();
-    let read = output
-        .seek(SeekFrom::Start(0))
-        .and_then(|_| output.read_to_end(&mut bytes));
-    read.map_err(failed)?;
-    let lines = clean_lines(&String::from_utf8_lossy(&bytes));
-    let skipped = lines.len().saturating_sub(PRINTED);
-    Err(lines[skipped..].to_vec())
-}
-
-#[cfg(unix)]
-fn detach(command: &mut tokio::process::Command) {
-    // SAFETY: `setsid` may be called between fork and exec
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-}
-
-#[cfg(windows)]
-fn detach(command: &mut tokio::process::Command) {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-    command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
-}
-
-#[cfg(not(any(unix, windows)))]
-fn detach(_command: &mut tokio::process::Command) {}
 
 #[cfg(test)]
 mod tests {

@@ -26,7 +26,7 @@ resman-servers = ["resman", "rmlib/resman-servers"]
 resman-plugins = ["resman", "rmlib/resman-plugins"]
 server = ["instances", "rmlib/server"]
 tui = ["instances", "modrinth", "resman-mods", "dep:ratatui", "dep:ratatui-image", "dep:image", "dep:reqwest", "dep:vt100"]
-gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "server", "dep:iced", "dep:iced_runtime", "dep:image", "dep:reqwest"]
+gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:image", "dep:reqwest"]
 
 [dependencies]
 musutils = { path = "../musutils", features = ["vec", "types", "color"] }

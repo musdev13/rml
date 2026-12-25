@@ -580,3 +580,20 @@ fn instance_empty(bench: &Bench) -> String {
     std::fs::write(dir.join("rml.json"), r#"{ "version_id": "26.2" }"#).unwrap();
     "Empty".into()
 }
+
+#[tokio::test]
+async fn appearance_commands_and_settings_are_drawn() {
+    use crate::gui::pages::{Message as Page, testing};
+    let mut bench = Bench::new(&prefs(Mode::Dark));
+    let go = |section| Message::Go(Route::Section(section));
+    bench.run(go(Section::Appearance)).await;
+    let edit = testing::AppearanceMessage::Edit("RML".into(), true);
+    bench.run(Message::Page(Page::Appearance(edit))).await;
+    assert!(drawn(&bench.shoot("theme-editor", WIDE).await));
+    bench.run(go(Section::Commands)).await;
+    let choose = testing::CommandsMessage::Choose("instance delete".into());
+    bench.run(Message::Page(Page::Commands(choose))).await;
+    assert!(drawn(&bench.shoot("commands", WIDE).await));
+    bench.run(go(Section::Settings)).await;
+    assert!(drawn(&bench.shoot("settings", WIDE).await));
+}

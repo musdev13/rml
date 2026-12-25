@@ -1,5 +1,6 @@
 //! What the page shows, read at once in the background.
 
+use crate::gui::widgets::icon_grid::Icons;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -42,6 +43,8 @@ pub struct Data {
     pub keep: Option<u32>,
     pub icon: Option<String>,
     pub icon_path: Option<PathBuf>,
+    /// Those that can be chosen.
+    pub icons: Icons,
     pub mods: Rows,
     pub packs: Rows,
     pub shaders: Rows,
@@ -184,6 +187,7 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
         keep: instances.world_backup_keep(name).unwrap_or_default(),
         icon: instances.icon(name).unwrap_or_default(),
         icon_path: instances.icon_path(name).unwrap_or_default(),
+        icons: Icons::read(),
         mods: content(ContentKind::Mods),
         packs: content(ContentKind::Packs),
         shaders: content(ContentKind::Shaders),

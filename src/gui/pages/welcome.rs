@@ -280,9 +280,8 @@ impl Welcome {
     fn forget_look(&mut self) -> Effect<Message> {
         (self.theme, self.mode) = (None, None);
         match self.was.take() {
-            Some((theme, mode)) => {
-                Effect::from(Do::Preview(Change::Theme(theme))).and(Do::Preview(Change::Mode(mode)))
-            }
+            Some((theme, mode)) => Effect::from(Do::PreviewPref(Change::Theme(theme)))
+                .and(Do::PreviewPref(Change::Mode(mode))),
             None => Effect::none(),
         }
     }
@@ -334,12 +333,12 @@ impl Page for Welcome {
             Message::Theme(theme) => {
                 self.remember(env);
                 self.theme = Some(theme.clone());
-                return Do::Preview(Change::Theme(theme)).into();
+                return Do::PreviewPref(Change::Theme(theme)).into();
             }
             Message::Mode(mode) => {
                 self.remember(env);
                 self.mode = Some(mode);
-                return Do::Preview(Change::Mode(mode)).into();
+                return Do::PreviewPref(Change::Mode(mode)).into();
             }
             Message::Name(name) => self.name = name,
             Message::Version(version) => self.version = Some(version),

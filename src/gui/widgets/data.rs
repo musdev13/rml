@@ -47,6 +47,29 @@ pub fn section<'a, M: 'a>(
     end: Option<Element<'a, M>>,
     content: impl Into<Element<'a, M>>,
 ) -> Element<'a, M> {
+    head(ui, title, count, end, content, 28.0)
+}
+
+/// [`section`] with a field at the end of its head, which needs its height.
+pub fn section_with_field<'a, M: 'a>(
+    ui: &Ui,
+    title: &'a str,
+    count: Option<usize>,
+    field: Element<'a, M>,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
+    let height = ui.size.control.max(28.0);
+    head(ui, title, count, Some(field), content, height)
+}
+
+fn head<'a, M: 'a>(
+    ui: &Ui,
+    title: &'a str,
+    count: Option<usize>,
+    end: Option<Element<'a, M>>,
+    content: impl Into<Element<'a, M>>,
+    height: f32,
+) -> Element<'a, M> {
     let count = count.map(|n| ui.sized(n.to_string(), XS).color(ui.c.text_quiet));
     let head = row![
         ui.heading(title, LG).color(ui.c.title),
@@ -55,7 +78,7 @@ pub fn section<'a, M: 'a>(
         end
     ]
     .spacing(12)
-    .height(28)
+    .height(height)
     .align_y(Center);
     column![head, content.into()].spacing(8).into()
 }

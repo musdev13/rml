@@ -2,7 +2,26 @@
 
 use std::path::Path;
 
+use rmlib::core::config::Paths;
+
 use super::text::sanitize;
+use super::{Outcome, error};
+
+#[derive(Debug, Clone, Default)]
+pub struct LoaderRow {
+    pub version: String,
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct VersionRow {
+    pub id: String,
+    /// `release`, `snapshot`, ...; empty when only the installed ones are known.
+    pub kind: String,
+    pub date: String,
+    pub installed: bool,
+    pub loaders: Vec<String>,
+}
 
 /// Ids of the versions in `dir`, the newest first as far as the numbers tell.
 pub fn installed(dir: &Path) -> Vec<String> {
@@ -66,4 +85,90 @@ pub fn installed_loaders(versions: &Path, id: &str) -> Vec<String> {
     }
     found.sort();
     found
+}
+
+/// Every version, marked if installed; without the network only the installed.
+pub async fn game_versions(offline: bool) -> Outcome<(Vec<VersionRow>, Option<String>)> {
+    let list = if offline {
+        Err("offline session: only installed versions".to_string())
+    } else {
+        rmlib::core::version::fetch_list()
+            .await
+            .map_err(|e| error(format!("only installed versions: {e}")))
+    };
+    let (remote, note) = match list {
+        Ok(remote) => (remote, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
+    let work = move || {
+        let dir = Paths::load().map_err(error)?.versions_pathbuf();
+        let mut here = installed(&dir);
+        let row = |id: String, kind: &str, date: &str, installed: bool| VersionRow {
+            loaders: if installed {
+                installed_loaders(&dir, &id)
+            } else {
+                Vec::new()
+            },
+            id,
+            kind: sanitize(kind),
+            date: sanitize(date.get(..10).unwrap_or(date)),
+            installed,
+        };
+        let mut rows = Vec::new();
+        for version in &remote {
+            let text = |key: &str| version[key].as_str().unwrap_or("");
+            let id = sanitize(text("id"));
+            let at = here.iter().position(|h| *h == id);
+            if let Some(at) = at {
+                here.remove(at);
+            }
+            rows.push(row(id, text("type"), text("releaseTime"), at.is_some()));
+        }
+        // Not in the list of Mojang
+        let own: Vec<VersionRow> = here.into_iter().map(|id| row(id, "", "", true)).collect();
+        rows.splice(0..0, own);
+        Ok((rows, note))
+    };
+    tokio::task::spawn_blocking(work).await.map_err(error)?
+}
+
+pub async fn loader_versions(loader: &str, id: &str, offline: bool) -> Outcome<Vec<LoaderRow>> {
+    let dir = Paths::load().map_err(error)?.versions_pathbuf();
+    let mut here = releases(&dir, loader, id);
+    let remote = if offline {
+        Vec::new()
+    } else {
+        fetch(loader, id).await?
+    };
+    let mut rows: Vec<LoaderRow> = Vec::new();
+    for version in remote {
+        let version = sanitize(&version);
+        let at = here.iter().position(|h| *h == version);
+        if let Some(at) = at {
+            here.remove(at);
+        }
+        rows.push(LoaderRow {
+            version,
+            installed: at.is_some(),
+        });
+    }
+    let own = here.into_iter().map(|version| LoaderRow {
+        version,
+        installed: true,
+    });
+    rows.splice(0..0, own);
+    Ok(rows)
+}
+
+async fn fetch(loader: &str, id: &str) -> Outcome<Vec<String>> {
+    let _ = id;
+    match loader {
+        #[cfg(feature = "fabric")]
+        "fabric" => rmlib::extra::fabric::fetch_list(id).await.map_err(error),
+        #[cfg(feature = "quilt")]
+        "quilt" => rmlib::extra::quilt::fetch_list(id).await.map_err(error),
+        #[cfg(feature = "neoforge")]
+        "neoforge" => rmlib::extra::neoforge::fetch_list(id).await.map_err(error),
+        _ => Err(format!("this build has no {loader}")),
+    }
 }

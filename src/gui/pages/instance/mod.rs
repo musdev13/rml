@@ -197,6 +197,7 @@ impl InstancePage {
             InstanceTab::Worlds => worlds::world_pictures(data),
             InstanceTab::Servers => self.worlds.server_pictures(data),
             InstanceTab::Screenshots => self.worlds.shot_pictures(data),
+            InstanceTab::Settings => data.icons.pictures().collect(),
             _ => Vec::new(),
         });
         Effect(sources.into_iter().map(Do::Image).collect())
@@ -384,6 +385,7 @@ impl Page for InstancePage {
     fn changed(&mut self, what: Changed, env: &Env) -> Effect<Message> {
         match what {
             Changed::Library => self.load(env),
+            Changed::Servers => Effect::none(),
         }
     }
 
