@@ -435,7 +435,7 @@ impl Page for InstancePage {
             Message::Actions(message) => return self.actions_update(message, env),
             Message::Pack(message) => return self.pack_update(message, env),
             Message::Settings(message) => return self.settings_update(message, env),
-            Message::Scrolled(position) => self.position = position,
+            Message::Scrolled(position) => self.position.moved(position),
         }
         Effect::none()
     }

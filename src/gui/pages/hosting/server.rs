@@ -1039,7 +1039,7 @@ impl Page for ServerPage {
                     return Do::Run(to_end(CONSOLE)).into();
                 }
             }
-            Message::Scrolled(position) => self.console.position = position,
+            Message::Scrolled(position) => self.console.position.moved(position),
             Message::Command(text) => self.console.command = text,
             Message::Send => {
                 let command = std::mem::take(&mut self.console.command);

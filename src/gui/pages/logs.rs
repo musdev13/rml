@@ -343,7 +343,7 @@ impl Page for Logs {
                     return self.read();
                 }
             }
-            Message::Scrolled(position) => self.position = position,
+            Message::Scrolled(position) => self.position.moved(position),
             Message::Follow(follow) => {
                 self.follow = follow;
                 if follow {

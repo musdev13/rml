@@ -125,7 +125,7 @@ impl Page for GamePage {
                 Do::Run(to_end(CONSOLE)).into()
             }
             Message::Scrolled(position) => {
-                self.position = position;
+                self.position.moved(position);
                 Effect::none()
             }
             Message::Stop => Do::StopGame(self.key.clone()).into(),

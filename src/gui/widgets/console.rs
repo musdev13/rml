@@ -108,6 +108,15 @@ impl From<scrollable::Viewport> for Position {
     }
 }
 
+impl Position {
+    /// Takes over where the view is now. Only going up ends the following: a log
+    /// that grew while the window was not drawn leaves its end behind as well.
+    pub fn moved(&mut self, now: Self) {
+        let follows = now.follows || self.follows && now.top >= self.top;
+        *self = Self { follows, ..now };
+    }
+}
+
 /// Goes to the last line.
 pub fn to_end<M: Send + 'static>(id: &'static str) -> Task<M> {
     iced::widget::operation::snap_to(Id::new(id), scrollable::RelativeOffset::END)
@@ -264,6 +273,25 @@ mod tests {
         log.extend((0..KEPT).map(|n| n.to_string()));
         assert_eq!(log.lines().count(), KEPT);
         assert_eq!(log.lines().next().unwrap().text, "0");
+    }
+
+    #[test]
+    fn only_going_up_ends_the_following() {
+        let at = |top, follows| Position {
+            top,
+            height: 500.0,
+            follows,
+        };
+        let mut position = at(100.0, true);
+        // The log grew by a lot
+        position.moved(at(100.0, false));
+        assert!(position.follows);
+        position.moved(at(60.0, false));
+        assert!(!position.follows);
+        position.moved(at(80.0, false));
+        assert!(!position.follows);
+        position.moved(at(900.0, true));
+        assert!(position.follows);
     }
 
     #[test]

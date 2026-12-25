@@ -619,7 +619,7 @@ impl Page for Commands {
                 self.outcome = Some(outcome);
             }
             Message::Printed(..) | Message::Ended(..) => {}
-            Message::Scrolled(position) => self.position = position,
+            Message::Scrolled(position) => self.position.moved(position),
             Message::Copy(text) => {
                 return Effect::toast(Tone::Success, strings::COPIED)
                     .and(Do::Run(iced::clipboard::write(text)));
