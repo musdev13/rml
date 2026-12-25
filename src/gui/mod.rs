@@ -13,6 +13,7 @@ mod route;
 mod rules;
 mod secret;
 mod shell;
+mod skin3d;
 mod strings;
 mod tasks;
 mod terminal;
