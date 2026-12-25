@@ -232,6 +232,21 @@ impl Form {
             (Some(at), true) => Some(at + 1).filter(|at| *at <= last),
             (Some(at), false) => at.checked_sub(1),
         };
+        self.take(&found, base, to)
+    }
+
+    /// Takes the suggestion of this number, as [`Form::suggestions`] lists them.
+    pub fn choose(&mut self, at: usize) -> bool {
+        let found = self.suggestions().0;
+        if at >= found.len() {
+            return false;
+        }
+        let base = self.base().unwrap_or_default().to_string();
+        self.take(&found, base, Some(at))
+    }
+
+    fn take(&mut self, found: &[Candidate], base: String, to: Option<usize>) -> bool {
+        let several = self.several();
         let field = &self.spec.fields[self.at];
         if matches!(field.kind, Kind::Choice(_)) {
             self.values[self.at] = Value::Choice(to);

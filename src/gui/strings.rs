@@ -1515,3 +1515,54 @@ pub mod settings {
         format!("Version list not reached: {error}")
     }
 }
+
+// Commands
+pub mod commands {
+    pub const SUBTITLE: &str = "Every command of rml, as a form";
+    pub const FIND: &str = "Find a command";
+    pub const NONE_MATCHES: &str = "No command matches.";
+    pub const ARGUMENTS: &str = "Arguments";
+    pub const OUTPUT: &str = "Output";
+    pub const OUTPUT_RUNNING: &str = "Output (running)";
+    pub const CHOOSE: &str = "Choose a command";
+    pub const CHOOSE_TEXT: &str = "Its arguments appear here, with the command line they make.";
+    pub const NO_ARGUMENTS: &str = "This command takes no arguments.";
+    pub const REQUIRED: &str = "required";
+    pub const SUGGEST: &str = "Suggestions";
+    pub const NOT_SET: &str = "Not set";
+    pub const CLEAR: &str = "Clear fields";
+    pub const RUN: &str = "Run";
+    pub const RUN_IT: &str = "Run it";
+    pub const NOTHING_RAN: &str = "Nothing has run yet";
+    pub const BUSY: &str = "A command runs already. Stop it or wait for it.";
+    pub const CANNOT_RUN: &str = "Not run";
+    pub const NEEDS_TERMINAL: &str =
+        "This command asks questions. Copy the command line and run it in a terminal.";
+    pub const EXPOSES: &str = "A password or token would be visible to every process in the \
+        arguments. Run this one in a terminal.";
+    pub const OFFLINE_IP: &str = "Offline mode is on: api.ipify.org is not asked.";
+
+    pub fn default_is(value: &str) -> String {
+        format!("Default: {value}")
+    }
+
+    pub fn more(count: usize) -> String {
+        format!("{count} more: keep typing")
+    }
+
+    pub fn confirm_title(command: &str) -> String {
+        format!("Run rml {command}?")
+    }
+
+    pub fn running(line: &str) -> String {
+        format!("Running: {line}")
+    }
+
+    pub fn done(line: &str) -> String {
+        format!("Done: {line}")
+    }
+
+    pub fn failed(line: &str, error: &str) -> String {
+        format!("Failed ({error}): {line}")
+    }
+}

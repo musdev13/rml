@@ -3,6 +3,7 @@
 //! A page is one file: its state, its messages, [`Page::update`] and the drawing.
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
+mod commands;
 mod game;
 mod home;
 mod hosting;
@@ -255,6 +256,7 @@ pages! {
     Server(server: hosting::server::ServerPage) = Route::Server { .. },
     ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew,
     Settings(settings: settings::Settings) = Route::Section(Section::Settings),
+    Commands(commands: commands::Commands) = Route::Section(Section::Commands),
     Soon(soon: soon::Soon) = _,
 }
 
