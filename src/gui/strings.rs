@@ -1518,6 +1518,49 @@ pub mod welcome {
 
 // Your own servers
 pub mod hosting {
+    pub const CARE: &str = "Needs attention";
+    pub const FRIENDS: &str = "Let friends join…";
+    pub const FRIENDS_HERE: &str = "On this computer";
+    pub const FRIENDS_HOME: &str = "In your home network";
+    pub const FRIENDS_CLOSED: &str = "Not yet: the server listens only on this computer. After it is \
+        opened, restart the server.";
+    pub const FRIENDS_OPEN: &str = "Open it to every network";
+    pub const FRIENDS_FIREWALL: &str = "The firewall of this computer has to let Java through.";
+    pub const FRIENDS_FAR: &str = "Over the internet";
+    pub const FRIENDS_VPN: &str = "Some providers give no public address of your own. A VPN that puts \
+        you and your friends in one network works then, and needs no open port.";
+    pub const FRIENDS_ACCOUNTS: &str = "A server that does not check accounts lets anyone in under any \
+        name. Use the whitelist if you turn that off.";
+    pub const CHECK_ACCOUNTS: &str = "Check accounts";
+    pub const BACK_UP_WORLD: &str = "Back up the world";
+    pub const QUICK: &str = "Commands";
+    pub const QUICK_LIST: &str = "Who is online";
+    pub const QUICK_SAVE: &str = "Save the world";
+    pub const QUICK_SAY: &str = "Say to all…";
+    pub const QUICK_DAY: &str = "Make it day";
+    pub const QUICK_CLEAR: &str = "Clear the weather";
+    pub const QUICK_RELOAD: &str = "Reload data packs";
+    pub const QUICK_HELP: &str = "All commands";
+
+    pub fn friends_of(name: &str) -> String {
+        format!("Let friends join {name}")
+    }
+
+    pub fn friends_forward(port: u16) -> String {
+        format!(
+            "In the settings of your router, forward TCP port {port} to this computer. Then give \
+             friends your public address."
+        )
+    }
+
+    pub fn setting(key: &str) -> String {
+        format!("Changing {key}")
+    }
+
+    pub fn was_set(key: &str) -> String {
+        format!("{key} is changed; a running server uses it after a restart")
+    }
+
     pub const NEW: &str = "New server";
     pub const FILTER: &str = "Filter";
     pub const YOURS: &str = "Your servers";

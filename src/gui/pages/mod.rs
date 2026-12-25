@@ -287,7 +287,8 @@ pages! {
     Library(library: library::Library) = Route::Section(Section::Library),
     Game(game: game::GamePage) = Route::Game(_),
     Home(home: home::Home) = Route::Section(Section::Home),
-    InstanceNew(instance_new: instance_new::InstanceNew) = Route::InstanceNew,
+    InstanceNew(instance_new: instance_new::InstanceNew) =
+        Route::InstanceNew | Route::InstanceOf(_),
     InstanceImport(instance_import: instance_import::InstanceImport) = Route::InstanceImport,
     Launch(launch: launch::Launch) = Route::Launch(_),
     Instance(instance: instance::InstancePage) = Route::Instance { .. },

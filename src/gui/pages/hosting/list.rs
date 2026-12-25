@@ -384,7 +384,32 @@ impl Page for Servers {
                 256.0,
                 Message::Filter,
             );
+            let care: Vec<Element<_>> = rows
+                .iter()
+                .filter(|r| matches!(r.state, ServerState::Crashed | ServerState::Orphaned))
+                .map(|r| {
+                    let text = match &r.crash {
+                        _ if r.state == ServerState::Orphaned => words::ORPHAN_TEXT.to_string(),
+                        Some((why, fix)) => format!("{why} {fix}"),
+                        None => words::exit(r.exit.as_deref().unwrap_or(strings::NOTHING)),
+                    };
+                    let text = format!("{}: {text}", r.name);
+                    let text = container(note(ui, Icon::Warning, ui.c.error.text, text));
+                    let open = text_button(ui, words::OPEN)
+                        .small()
+                        .on_press(Message::Open(r.name.clone(), ServerTab::Console));
+                    row![text.width(Fill), open]
+                        .spacing(12)
+                        .align_y(Center)
+                        .into()
+                })
+                .collect();
+            let care = (!care.is_empty()).then(|| {
+                let title = ui.strong(words::CARE).color(ui.c.title);
+                column![title, column(care).spacing(8)].spacing(8)
+            });
             let content = column![
+                care,
                 list(ui, shown),
                 note(ui, Icon::Info, ui.c.text_quiet, words::GOES_ON.into())
             ]

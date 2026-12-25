@@ -13,7 +13,7 @@ use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::{Picture, block};
 use crate::gui::prefs::HomeBlock;
-use crate::gui::route::{InstanceTab, Route, Section};
+use crate::gui::route::{InstanceTab, Route, Section, ServerTab};
 use crate::gui::strings;
 use crate::gui::tasks::Changed;
 use crate::gui::theme::{self, Ui};
@@ -133,6 +133,7 @@ pub struct Update {
 
 #[derive(Clone, Debug)]
 pub struct Project {
+    pub id: String,
     pub title: String,
     pub about: String,
     pub icon: Option<Source>,
@@ -320,6 +321,7 @@ async fn find_projects() -> Outcome<Vec<Project>> {
     };
     let found = search(&options).await.map_err(error)?;
     let projects = found.hits.into_iter().map(|hit| Project {
+        id: hit.project_id.clone(),
         title: sanitize(&hit.title),
         about: sanitize(&hit.description),
         icon: hit.icon_url.filter(|url| !url.is_empty()).map(Source::Url),
@@ -723,7 +725,12 @@ impl Home {
                             let icon = icon.unwrap_or_else(|| block("chest"));
                             let mark = slot(ui, 36.0, picture(icon, 36.0));
                             let kind = badge(ui, None, None, strings::MODPACK);
-                            let go = Message::Go(Route::Section(Section::Modrinth));
+                            let go = Message::Go(Route::Project {
+                                id: project.id.clone(),
+                                into: None,
+                                install: false,
+                                version: None,
+                            });
                             let (name, about) = (project.title.clone(), project.about.clone());
                             entry(ui, mark, name, about, kind, Some(go))
                         }),
@@ -928,7 +935,10 @@ fn server_entry<'a>(env: &'a Env, server: &'a OwnServer) -> Element<'a, Message>
         ServerWord::Orphaned => (ui.c.warning.mark, strings::STATE_ORPHANED),
     };
     let state = feedback::state(ui, color, word);
-    let go = Message::Go(Route::Section(Section::Servers));
+    let go = Message::Go(Route::Server {
+        name: server.name.clone(),
+        tab: ServerTab::Console,
+    });
     let name = sanitize(&server.name);
     entry(ui, mark, name, server.about.clone(), state, Some(go))
 }

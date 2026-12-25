@@ -427,6 +427,7 @@ async fn home_and_the_forms() {
             let found = Ok(vec![update.clone()]);
             bench.send(home(HomeMessage::Updates(asked, found))).await;
             let project = Project {
+                id: "fabulously-optimized".into(),
                 title: "Cozy Journey".into(),
                 about: "A calm pack for long evenings with friends.".into(),
                 icon: None,

@@ -720,7 +720,11 @@ impl Page for Launch {
             crumbs,
             subtitle,
             lead: Some(slot(ui, 72.0, picture(icon, 72.0))),
-            ..Header::new(sanitize(&thing.name))
+            ..Header::new(if thing.kind == TargetKind::Instance {
+                strings::LAUNCH.to_string()
+            } else {
+                sanitize(&thing.name)
+            })
         }
     }
 

@@ -106,6 +106,8 @@ pub enum Route {
         tab: InstanceTab,
     },
     InstanceNew,
+    /// The same with this version of Minecraft chosen.
+    InstanceOf(String),
     InstanceImport,
     /// The choices before a launch, for the thing of this name.
     Launch(String),
@@ -139,6 +141,7 @@ impl Route {
             Self::Section(section) => *section,
             Self::Instance { .. }
             | Self::InstanceNew
+            | Self::InstanceOf(_)
             | Self::InstanceImport
             | Self::Launch(_)
             | Self::Game(_) => Section::Library,

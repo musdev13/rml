@@ -29,6 +29,8 @@ const NAME: &str = "new-name";
 
 #[derive(Default)]
 pub struct InstanceNew {
+    /// The version the page was opened for.
+    wanted: Option<String>,
     step: Step,
     loaded: Option<Result<(), String>>,
     asked: u64,
@@ -491,9 +493,14 @@ impl InstanceNew {
 impl Page for InstanceNew {
     type Message = Message;
 
-    fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
+    fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
+        let wanted = match route {
+            Route::InstanceOf(version) => Some(version.clone()),
+            _ => None,
+        };
         *self = Self {
             asked: self.asked,
+            wanted,
             ..Self::default()
         };
         self.load(env)
@@ -515,8 +522,13 @@ impl Page for InstanceNew {
                 self.accounts = start.accounts;
                 self.icons = start.icons;
                 self.loaded = Some(Ok(()));
+                let wanted = self.wanted.take();
+                let wanted = self
+                    .versions
+                    .iter()
+                    .find(|v| Some(&v.id) == wanted.as_ref());
                 let release = self.versions.iter().find(|v| v.kind == "release");
-                if let Some(first) = release.or(self.versions.first()) {
+                if let Some(first) = wanted.or(release).or(self.versions.first()) {
                     let id = first.id.clone();
                     let mut effect = self.choose(id, env);
                     let icons = self.icons.pictures().map(Do::Image);

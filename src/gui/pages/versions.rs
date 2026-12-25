@@ -1139,12 +1139,22 @@ impl Versions {
                 .into()
             });
         let button = |word, message| Element::from(text_button(ui, word).small().on_press(message));
-        let install = text_button(ui, words::INSTALL)
-            .primary()
-            .icon(Icon::Download)
-            .on_press(Message::AskInstall(Some(id.clone())));
-        let mut buttons: Vec<Element<'a, Message>> = vec![install.into()];
-        buttons.push(button(words::NEW_INSTANCE, Message::Go(Route::InstanceNew)));
+        let new = Message::Go(Route::InstanceOf(id.clone()));
+        let mut buttons: Vec<Element<'a, Message>> = Vec::new();
+        if here.is_some() {
+            let main = text_button(ui, words::NEW_INSTANCE)
+                .primary()
+                .icon(Icon::Plus)
+                .on_press(new);
+            buttons.push(main.into());
+        } else {
+            let install = text_button(ui, words::INSTALL)
+                .primary()
+                .icon(Icon::Download)
+                .on_press(Message::AskInstall(Some(id.clone())));
+            buttons.push(install.into());
+            buttons.push(button(words::NEW_INSTANCE, new));
+        }
         if here.is_some() {
             buttons.push(button(words::VERIFY, Message::Verify(id.clone(), false)));
             buttons.push(button(words::REPAIR, Message::Verify(id.clone(), true)));

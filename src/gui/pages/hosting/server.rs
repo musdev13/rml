@@ -20,7 +20,7 @@ use crate::gui::images::block;
 use crate::gui::pages::{Env, Header, Page};
 use crate::gui::route::{Route, Section, ServerTab};
 use crate::gui::strings::{self, hosting as words};
-use crate::gui::tasks::Changed;
+use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, link, text_button};
 use crate::gui::widgets::clamp::clamp;
 use crate::gui::widgets::console::{Level, Line, Log, Position, console, to_end};
@@ -141,6 +141,8 @@ pub struct Console {
     /// Where in the history the command is from.
     at: usize,
     draft: String,
+    /// Whether the menu of commands is open.
+    quick: bool,
     find: String,
     level: u8,
 }
@@ -228,6 +230,7 @@ pub struct Joiner {
 #[derive(Debug)]
 pub(super) enum Open {
     Join(Option<Vec<Joiner>>),
+    Friends,
     Players(players::Ask),
     Change(settings::Change),
     Plan(content::Plan),
@@ -274,6 +277,15 @@ pub enum Message {
     Joiners(Vec<Joiner>),
     Join(String),
     AskPublic,
+    Friends,
+    /// A line of server.properties that makes the server open or safe.
+    Property(&'static str, &'static str),
+    Backup,
+    Quick(bool),
+    /// A command that is sent at once.
+    SendThis(&'static str),
+    /// A command that is only begun.
+    Begin(&'static str),
     Public(Outcome<String>),
     Output(u64, Outcome<Output>),
     Scrolled(Position),
@@ -411,7 +423,11 @@ impl ServerPage {
             actions.push(join.into());
         }
         let more = icon_button(ui, Icon::More, strings::MORE, false, Message::More);
-        let mut items = vec![Item::Do(Icon::Folder, words::FOLDER, Message::Folder)];
+        let mut items = vec![
+            Item::Do(Icon::Globe, words::FRIENDS, Message::Friends),
+            Item::Do(Icon::Archive, words::BACK_UP_WORLD, Message::Backup),
+            Item::Do(Icon::Folder, words::FOLDER, Message::Folder),
+        ];
         items.push(Item::Line);
         if server.off() {
             items.push(Item::Danger(Icon::Trash, words::DELETE, Message::AskDelete));
@@ -465,12 +481,12 @@ impl ServerPage {
             ));
         }
         if server.open {
-            all.push(note(
-                ui,
-                Icon::Warning,
-                ui.c.warning.text,
-                words::OPEN_WARNING.into(),
-            ));
+            let check = text_button(ui, words::CHECK_ACCOUNTS)
+                .small()
+                .on_press(Message::Property("online-mode", "true"));
+            let text = words::OPEN_WARNING.into();
+            let text = container(note(ui, Icon::Warning, ui.c.warning.text, text)).width(Fill);
+            all.push(row![text, check].spacing(12).align_y(Center).into());
         }
         if !server.off() {
             let waits = match &server.waiting {
@@ -478,7 +494,17 @@ impl ServerPage {
                 Some(changes) => Some(words::waits(&changes.join(", "))),
                 None => Some(words::WAITS_UNKNOWN.into()),
             };
-            all.extend(waits.map(|text| note(ui, Icon::Info, ui.c.info.text, text)));
+            let restart = (server.state == ServerState::Running).then(|| {
+                let restart = Control::Ask(Arc::new(server.clone()), HostAction::Restart);
+                text_button(ui, words::RESTART)
+                    .small()
+                    .icon(Icon::Refresh)
+                    .on_press(Message::Control(restart))
+            });
+            all.extend(waits.map(|text| {
+                let text = container(note(ui, Icon::Info, ui.c.info.text, text)).width(Fill);
+                row![text, restart].spacing(12).align_y(Center).into()
+            }));
         }
         all
     }
@@ -551,6 +577,8 @@ impl ServerPage {
                 }
             }
         }
+        let friends = text_button(ui, words::FRIENDS).small();
+        address = address.push(friends.on_press(Message::Friends));
         let pid = server.pid.map(|p| p.to_string());
         let restarts = server.restarts.to_string();
         let ended = server
@@ -659,7 +687,24 @@ impl ServerPage {
         let send = text_button(ui, words::SEND)
             .icon(Icon::Send)
             .on_press_maybe((takes && !state.command.trim().is_empty()).then_some(Message::Send));
-        let line = row![command, send].spacing(8).align_y(Center);
+        let quick =
+            text_button(ui, words::QUICK).on_press_maybe(takes.then_some(Message::Quick(true)));
+        let items = (state.quick && takes).then(|| {
+            let send = |word, command| Item::Do(Icon::Send, word, Message::SendThis(command));
+            let begin = |word, command| Item::Do(Icon::Edit, word, Message::Begin(command));
+            let items = [
+                send(words::QUICK_LIST, "list"),
+                send(words::QUICK_SAVE, "save-all"),
+                begin(words::QUICK_SAY, "say "),
+                send(words::QUICK_DAY, "time set day"),
+                send(words::QUICK_CLEAR, "weather clear"),
+                send(words::QUICK_RELOAD, "reload"),
+                send(words::QUICK_HELP, "help"),
+            ];
+            menu(ui, items)
+        });
+        let quick = popup(quick, items, Place::End, Message::Quick(false));
+        let line = row![command, quick, send].spacing(8).align_y(Center);
         let main = column![bar, container(output).height(Fill), line]
             .spacing(8)
             .height(Fill);
@@ -676,6 +721,51 @@ impl ServerPage {
                 .height(Fill)
                 .into()
         }
+    }
+
+    /// How others reach the server, from the nearest to the farthest.
+    fn friends_dialog<'a>(&'a self, env: &'a Env, server: &'a Row) -> Dialog<'a, Message> {
+        let ui = &env.ui;
+        let title = |text| ui.strong(text).color(ui.c.title);
+        let mut home = column![title(words::FRIENDS_HOME)].spacing(6);
+        if server.lan.is_empty() {
+            // Else the next step would let anyone in under any name
+            let open = text_button(ui, words::FRIENDS_OPEN)
+                .primary()
+                .small()
+                .on_press(Message::Property("server-ip", "0.0.0.0"));
+            home = home.push(ui.muted(words::FRIENDS_CLOSED)).push(open);
+        } else {
+            home = home.push(ui.muted(words::FRIENDS_FIREWALL));
+            for lan in &server.lan {
+                home = home.push(self.address(env, lan.clone()));
+            }
+        }
+        let mut far = column![
+            title(words::FRIENDS_FAR),
+            ui.muted(words::friends_forward(server.port))
+        ]
+        .spacing(6);
+        far = match &self.public {
+            Some(Ok(found)) => far.push(self.address(env, found.clone())),
+            Some(Err(e)) => far.push(ui.text(e.as_str()).color(ui.c.error.text)),
+            None if self.asking_public => far.push(ui.muted(words::PUBLIC_ASKING)),
+            None => far.push(
+                text_button(ui, words::PUBLIC)
+                    .small()
+                    .on_press(Message::AskPublic),
+            ),
+        };
+        far = far.push(ui.muted(words::FRIENDS_VPN));
+        let here = column![
+            title(words::FRIENDS_HERE),
+            self.address(env, server.join_address())
+        ]
+        .spacing(6);
+        let names = ui.muted(words::FRIENDS_ACCOUNTS);
+        let body = column![here, home, far, names].spacing(20);
+        let body = container(dialog::scroll(ui, body)).max_height(env.ui.window.height - 220.0);
+        form(env, words::friends_of(&self.name), body, Vec::new())
     }
 
     fn join_dialog<'a>(
@@ -894,6 +984,36 @@ impl Page for ServerPage {
                     return Do::Play(spec).into();
                 }
             }
+            Message::Friends => {
+                self.more = false;
+                self.open = Some(Open::Friends);
+            }
+            Message::Property(key, value) => {
+                let (servers, name) = (servers(env), self.name.clone());
+                let title = words::setting(key);
+                let job = Job::files(title, Changed::Servers, move || {
+                    let server = servers()?.get(&name).map_err(crate::shared::error)?;
+                    let mut all = server.properties().map_err(crate::shared::error)?;
+                    all.set(key, value);
+                    server.save_properties(&all).map_err(crate::shared::error)?;
+                    Ok(words::was_set(key))
+                });
+                return Do::Start(job).into();
+            }
+            Message::Backup => {
+                self.more = false;
+                return self.world_update(world::Message::Backup(None), env);
+            }
+            Message::Quick(open) => self.console.quick = open,
+            Message::SendThis(command) => {
+                self.console.quick = false;
+                return self.send(env, command.to_string());
+            }
+            Message::Begin(command) => {
+                self.console.quick = false;
+                self.console.command = command.to_string();
+                return Do::Run(iced::widget::operation::focus(Id::new(COMMAND))).into();
+            }
             Message::AskPublic => {
                 let Some(port) = self.row.as_ref().map(|r| r.port) else {
                     return Effect::none();
@@ -921,7 +1041,10 @@ impl Page for ServerPage {
             }
             Message::Scrolled(position) => self.console.position = position,
             Message::Command(text) => self.console.command = text,
-            Message::Send => return self.send(env),
+            Message::Send => {
+                let command = std::mem::take(&mut self.console.command);
+                return self.send(env, command);
+            }
             Message::Sent(Ok(())) => return self.look(env),
             Message::Sent(Err(e)) => return Effect::toast(Kind::Error, e),
             Message::Find(text) => self.console.find = text,
@@ -1027,6 +1150,7 @@ impl Page for ServerPage {
     fn dialog<'a>(&'a self, env: &'a Env) -> Option<Dialog<'a, Message>> {
         Some(match self.open.as_ref()? {
             Open::Join(list) => self.join_dialog(env, list.as_deref()),
+            Open::Friends => self.friends_dialog(env, self.row.as_deref()?),
             Open::Players(ask) => players::dialog(env, ask),
             Open::Change(change) => settings::dialog(env, change),
             Open::Plan(plan) => content::dialog(env, plan),
@@ -1035,12 +1159,11 @@ impl Page for ServerPage {
 }
 
 impl ServerPage {
-    fn send(&mut self, env: &Env) -> Effect<Message> {
-        let command = self.console.command.trim().to_string();
+    fn send(&mut self, env: &Env, command: String) -> Effect<Message> {
+        let command = command.trim().to_string();
         if command.is_empty() {
             return Effect::none();
         }
-        self.console.command.clear();
         self.console.remember(&command);
         self.console
             .log
