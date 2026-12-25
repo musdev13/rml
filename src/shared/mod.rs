@@ -7,6 +7,8 @@ pub mod command;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod content;
+#[cfg(feature = "server")]
+pub mod hosting;
 pub mod images;
 pub mod library;
 #[cfg(feature = "modrinth")]
@@ -14,6 +16,7 @@ pub mod modrinth;
 pub mod process;
 #[cfg(unix)]
 pub mod pty;
+pub mod tail;
 pub mod text;
 pub mod versions;
 

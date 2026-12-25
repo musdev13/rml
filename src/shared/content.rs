@@ -316,6 +316,27 @@ fn worlds(game: &Path) -> Outcome<Vec<ContentRow>> {
     Ok(rows)
 }
 
+#[cfg(all(feature = "server", feature = "resman-plugins"))]
+pub fn plugin_rows(dir: &Path) -> Outcome<Vec<ContentRow>> {
+    use rmlib::extra::resman::plugins;
+    let found = plugins::scan_dir(dir).map_err(error)?;
+    Ok(found
+        .into_iter()
+        .map(|p| {
+            let version = clean(p.version.as_deref().unwrap_or(""));
+            ContentRow {
+                file: shown_name(&p.path),
+                name: clean(&p.name),
+                version,
+                about: clean(p.description.as_deref().unwrap_or("")),
+                enabled: p.enabled,
+                path: p.path,
+                ..ContentRow::default()
+            }
+        })
+        .collect())
+}
+
 pub fn toggle(kind: ContentKind, path: &Path) -> Outcome<String> {
     let (path, enabled) = match kind {
         ContentKind::Mods => rm::toggle(path).map_err(error)?,

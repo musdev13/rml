@@ -25,10 +25,10 @@ use super::process::Running;
 use crate::shared::library;
 pub use crate::shared::library::short;
 pub use crate::shared::size;
-use crate::shared::{date, error, file_name};
+use crate::shared::{date, error};
 
 #[cfg(test)]
-pub use logs::read_tail;
+pub use crate::shared::tail::read_tail;
 pub use modrinth::is_rule;
 #[cfg(test)]
 pub use modrinth::{own_builds_first, plain};
