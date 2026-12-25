@@ -87,7 +87,7 @@ pub fn backups(dir: PathBuf, world: String) -> Outcome<(PathBuf, String, Vec<Bac
             label: clean(&format!(
                 "{}  {} UTC  {:>9}  {}",
                 b.id,
-                super::date_of(b.created),
+                crate::shared::date_of(b.created),
                 size(b.size),
                 b.reason.as_str()
             )),
