@@ -1155,7 +1155,6 @@ pub mod accounts {
     pub const CLEAR_DEFAULT: &str = "No default";
     pub const RENEW: &str = "Renew session";
     pub const USE: &str = "Use for an instance…";
-    pub const SKINS: &str = "Skins";
     pub const DELETE: &str = "Delete…";
     pub const DELETE_BUTTON: &str = "Delete";
     pub const OPEN_BROWSER: &str = "Open in browser";
@@ -1183,7 +1182,13 @@ pub mod accounts {
     pub const USE_BUTTON: &str = "Use";
     pub const NO_INSTANCES: &str = "There is no instance yet.";
     pub const CHOOSE_INSTANCE: &str = "Choose an instance";
-    pub const SITE: &str = "Skin site login";
+    pub const SITE: &str = "Skin site accounts";
+    pub const SITE_ACCOUNT: &str = "Site account";
+    pub const NO_SITE: &str = "None";
+    pub const NO_SITES: &str = "No account of the site is saved.";
+    pub const CURRENT: &str = "Current";
+    pub const MAKE_CURRENT: &str = "Make current";
+    pub const OPEN_SKINS: &str = "Skins";
     pub const SITE_ABOUT: &str = "A game account signs you in to Minecraft; this signs you in to the ely.by website so that rml can change your skin there. One does not give you the other.";
     pub const SITE_NONE: &str = "Not signed in to the site.";
     pub const SITE_VARIABLE: &str = "The key comes from ELY_COOKIE and is not saved.";
@@ -1197,8 +1202,10 @@ pub mod accounts {
     pub const BROWSER_TITLE: &str = "Take the login from a browser?";
     pub const BROWSER_TEXT: &str = "rml reads the ely.by cookie of Firefox, Floorp, Chrome or Chromium where you are signed in, checks it with the site and saves it.";
     pub const BROWSER_BUTTON: &str = "Read it";
-    pub const FORGET_TITLE: &str = "Forget the login of the Ely.by site?";
-    pub const FORGET_TEXT: &str = "Accounts for the game are not touched.";
+    pub const FORGET_TITLE: &str = "Forget this account of the Ely.by site?";
+    pub fn forget_site(name: &str) -> String {
+        format!("The key of {name} is removed. Accounts for the game are not touched.")
+    }
     pub const SITE_SAVED: &str = "Signed in to the skin site";
     pub const SITE_FORGOTTEN: &str = "The login of the site is forgotten";
     pub const ADVANCED: &str = "Advanced";
@@ -1268,8 +1275,20 @@ pub mod accounts {
     }
 }
 
+/// How a saved account of the skin site is called.
+pub fn site_name(name: &str) -> String {
+    if rmlib::extra::ely::skins::is_unnamed_site(name) {
+        format!("Unnamed account {name}").trim_end().into()
+    } else {
+        crate::shared::text::sanitize(name)
+    }
+}
+
 // Skins
 pub mod skins {
+    pub const ACCOUNT: &str = "Site account";
+    pub const WORN_NOW: &str = "Worn now";
+    pub const DRAG: &str = "Drag to turn, scroll to zoom";
     pub const SUBTITLE: &str = "Your skin on ely.by";
     pub const UPLOAD: &str = "Upload skin";
     pub const CATALOGUE: &str = "Catalogue";

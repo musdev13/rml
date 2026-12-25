@@ -169,6 +169,19 @@ pub async fn worn(
     })
 }
 
+/// The session of the saved site account `account`; without one, the current session.
+#[cfg(feature = "ely")]
+pub fn site_session(
+    dir: Option<&std::path::Path>,
+    account: Option<&str>,
+) -> Result<rmlib::extra::ely::skins::ElySession, rmlib::extra::ely::skins::ElySkinsError> {
+    use rmlib::extra::ely::skins::{resolve_session, site_session_at};
+    match account {
+        Some(name) => site_session_at(dir, name),
+        None => resolve_session(None, dir),
+    }
+}
+
 /// Who is signed in to the site, if anybody.
 #[cfg(feature = "ely")]
 pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
@@ -204,12 +217,15 @@ pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
 pub async fn skins(
     source: SkinSource,
     filter: rmlib::extra::ely::skins::SkinFilter,
+    account: Option<String>,
 ) -> Outcome<(Vec<SkinRow>, u32)> {
-    use rmlib::extra::ely::skins::{ElySkins, resolve_session};
+    use rmlib::extra::ely::skins::ElySkins;
     let signed = || {
-        resolve_session(None, None).map(ElySkins::new).map_err(|_| {
-            "this needs the login of the Ely.by site: see 'Skin site login'".to_string()
-        })
+        site_session(None, account.as_deref())
+            .map(ElySkins::new)
+            .map_err(|_| {
+                "this needs the login of the Ely.by site: see 'Skin site login'".to_string()
+            })
     };
     let found = match source {
         SkinSource::Catalogue => ElySkins::anonymous().list(&filter).await,

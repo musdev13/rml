@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock};
 use iced::Task;
 use iced::widget::image::Handle;
 
+use crate::gui::skin3d::{self, View};
 use crate::shared::images::{Raw, Source, decode};
 
 /// Pictures kept at once.
@@ -16,6 +17,7 @@ const SIDE: u32 = 256;
 const WIDE_SIDE: u32 = 1600;
 /// Up to this side a picture is pixel art.
 const PIXELS: u32 = 64;
+const CARD: (u32, u32) = (200, 320);
 
 #[derive(Clone, Debug)]
 pub struct Picture {
@@ -42,6 +44,16 @@ impl Picture {
             handle: Handle::from_rgba(picture.width(), picture.height(), picture.into_raw()),
         }
     }
+}
+
+/// The player of a card: at a fixed angle, at twice the size it is mostly shown.
+fn card(skin: &image::RgbaImage, slim: bool, outer: bool) -> Option<Picture> {
+    let (width, height) = CARD;
+    let picture = skin3d::render(skin, slim, outer, View::THREE_QUARTER, width, height)?;
+    Some(Picture {
+        pixels: false,
+        handle: Handle::from_rgba(width, height, picture.into_raw()),
+    })
 }
 
 /// The block pictures in the program: `grass`, `chest`, `sword`, `server`, `unknown`.
@@ -87,7 +99,15 @@ impl Images {
                 Source::Banner(_) => WIDE_SIDE,
                 _ => SIDE,
             };
-            let made = move |p| Some(Picture::within(p, most));
+            let model = match source {
+                Source::Model { slim, outer, .. } => Some((slim, outer)),
+                _ => None,
+            };
+            // The model is drawn here too, off the thread of the window
+            let made = move |p: image::DynamicImage| match model {
+                Some((slim, outer)) => card(&p.into_rgba8(), slim, outer),
+                None => Some(Picture::within(p, most)),
+            };
             let picture = raw.load(source.clone(), false, made);
             let picture = picture.await;
             (source, picture)
@@ -95,6 +115,16 @@ impl Images {
     }
 
     pub fn accept(&mut self, (source, picture): Loaded) {
+        self.pictures.insert(source, picture);
+    }
+
+    /// In tests, where nothing is downloaded: the picture of a skin made of this texture.
+    #[cfg(test)]
+    pub fn put(&mut self, source: Source, skin: &image::RgbaImage) {
+        let picture = match source {
+            Source::Model { slim, outer, .. } => card(skin, slim, outer),
+            _ => Some(Picture::new(skin.clone().into())),
+        };
         self.pictures.insert(source, picture);
     }
 

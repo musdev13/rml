@@ -1,38 +1,44 @@
 //! Skins of Ely.by: the catalogue, the own ones, and what is worn.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use iced::widget::{Id, column, container, row, space};
-use iced::{Center, Fill, Task};
+use iced::widget::image::{FilterMethod, Handle};
+use iced::widget::{Id, column, container, mouse_area, row, space};
+use iced::{Center, ContentFit, Fill, Point, Task, mouse};
 use rmlib::extra::ely::skins::{
-    ElySkins, MAX_SKIN_SIZE, SkinEdit, SkinFilter, SkinFormat, SkinInfo, SkinKind, SkinSort,
-    SkinType, png_dimensions, resolve_session, save_png,
+    ElySkins, MAX_SKIN_SIZE, SiteAccounts, SkinEdit, SkinFilter, SkinFormat, SkinInfo, SkinKind,
+    SkinSort, SkinType, png_dimensions, save_png, site_accounts_at,
 };
 
-use super::{Env, Header, Page, blocking};
+use super::{Env, Header, Page, SiteChoice, blocking};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::route::{Route, Section};
+use crate::gui::skin3d::{self, View};
 use crate::gui::strings::{self, skins as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{surface, text_button};
 use crate::gui::widgets::data::badge;
-use crate::gui::widgets::dialog::{Confirm, Dialog};
+use crate::gui::widgets::dialog::{Confirm, Dialog, scroll};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::forms::{card, check};
 use crate::gui::widgets::input::{Segment, field, labelled, segments, select, tabs};
 use crate::gui::widgets::tiles::tiles;
 use crate::gui::widgets::{Element, icon};
-use crate::shared::accounts::{SkinRow, SkinSource, skins};
+use crate::shared::accounts::{SkinRow, SkinSource, site_session, skins, worn};
 use crate::shared::images::Source;
 use crate::shared::text::sanitize;
 use crate::shared::{Outcome, error};
 
-/// The session of the site, from the directory `dir` or the configured one.
-fn site(dir: Option<&Path>) -> Outcome<ElySkins> {
-    resolve_session(None, dir)
+/// The size the large model is drawn at; it is fitted into its place.
+const MODEL: (u32, u32) = (400, 640);
+
+/// The session of the site of `account`, from the directory `dir` or the configured one.
+fn site(dir: Option<&Path>, account: Option<&str>) -> Outcome<ElySkins> {
+    site_session(dir, account)
         .map(ElySkins::new)
         .map_err(|_| words::NEEDS_LOGIN.to_string())
 }
@@ -65,7 +71,13 @@ impl From<SkinInfo> for Detail {
 #[derive(Clone, Debug, Default)]
 pub struct Me {
     pub nickname: String,
-    pub worn: Option<u64>,
+    pub worn: Option<SkinRow>,
+}
+
+impl Me {
+    fn worn_id(&self) -> Option<u64> {
+        self.worn.as_ref().map(|skin| skin.id)
+    }
 }
 
 /// A value of a filter that may be any.
@@ -171,13 +183,33 @@ pub struct Skins {
     suggested: Vec<String>,
     suggesting: u64,
     for_uploader: bool,
+    sites: SiteAccounts,
+    /// The site account that is used; `None` for the current one.
+    account: Option<String>,
+    /// Answers about an account that is no longer chosen are dropped.
+    asked_me: u64,
+    /// Of the large model.
+    view: Option<View>,
+    pointer: Option<Point>,
+    held: bool,
+    /// The large model as it was last drawn, and of what.
+    drawn: RefCell<Option<(Drawn, Handle)>>,
 }
+
+/// Texture, slim arms, outer layer and the view of a picture of the model.
+type Drawn = (Source, bool, bool, View);
 
 #[derive(Clone, Debug)]
 pub enum Message {
     Loaded(u64, Outcome<(Vec<SkinRow>, u32)>),
-    Session(bool),
-    Me(Option<Me>),
+    Session(u64, bool),
+    Me(u64, Option<Me>),
+    Sites(Outcome<SiteAccounts>),
+    Account(Option<String>),
+    Grab,
+    Release,
+    Drag(Point),
+    Zoom(f32),
     Source(SkinSource),
     Tag(String),
     Uploader(String),
@@ -255,13 +287,13 @@ fn download(id: u64, path: PathBuf, convert: bool, overwrite: bool) -> Effect<Me
 }
 
 /// A change of what is worn.
-fn wear(dir: Option<PathBuf>, id: Option<u64>) -> Effect<Message> {
+fn wear(dir: Option<PathBuf>, account: Option<String>, id: Option<u64>) -> Effect<Message> {
     let job = Job::online(
         words::changing(),
         Changed::Library,
         move |progress| async move {
             progress.whole(true);
-            let site = site(dir.as_deref())?;
+            let site = site(dir.as_deref(), account.as_deref())?;
             let done = match id {
                 Some(id) => site.apply(id).await,
                 None => site.takeoff().await,
@@ -284,25 +316,104 @@ impl Skins {
             return Effect::none();
         }
         let (asked, source, filter) = (self.asked, self.source, self.filter.of(self.page));
-        let found = skins(source, filter);
+        let found = skins(source, filter, self.account.clone());
         Do::Run(Task::future(found).map(move |r| Message::Loaded(asked, r))).into()
     }
 
-    fn who(&self, env: &Env) -> Effect<Message> {
+    fn who(&mut self, env: &Env) -> Effect<Message> {
+        self.asked_me += 1;
         if env.sandbox().is_some() {
             return Effect::none();
         }
-        Do::Run(Task::future(async {
-            let Ok(site) = site(None) else {
-                return Message::Session(false);
+        let (asked, account) = (self.asked_me, self.account.clone());
+        Do::Run(Task::future(async move {
+            let Ok(site) = site(None, account.as_deref()) else {
+                return Message::Session(asked, false);
             };
-            let me = site.whoami().await.ok().map(|account| Me {
-                nickname: sanitize(&account.nickname),
-                worn: account.skin_id(),
-            });
-            Message::Me(me)
+            let me = match site.whoami().await {
+                Ok(account) => Some(Me {
+                    nickname: sanitize(&account.nickname),
+                    worn: worn(&site, account).await,
+                }),
+                Err(_) => None,
+            };
+            Message::Me(asked, me)
         }))
         .into()
+    }
+
+    fn accounts(env: &Env) -> Effect<Message> {
+        let dir = env.auth();
+        // Only the sandbox of the tests may be read there
+        blocking(
+            move || site_accounts_at(dir.as_deref()).map_err(error),
+            Message::Sites,
+        )
+    }
+
+    fn worn_skin(&self) -> Option<&SkinRow> {
+        self.me.as_ref()?.worn.as_ref()
+    }
+
+    /// The skin on the large model: the chosen one, or else the one worn.
+    fn shown(&self) -> Option<&SkinRow> {
+        self.chosen.as_deref().or_else(|| self.worn_skin())
+    }
+
+    /// The texture of a skin, and whether its arms are slim.
+    fn texture(row: &SkinRow) -> Option<(Source, bool)> {
+        match row.icon.as_ref()? {
+            Source::Skin { url, slim, .. } => Some((Source::Texture(url.clone()), *slim)),
+            _ => None,
+        }
+    }
+
+    fn load_texture(row: &SkinRow) -> Effect<Message> {
+        let texture = Self::texture(row).map(|(source, _)| Do::Image(source));
+        Effect(texture.into_iter().collect())
+    }
+
+    /// The picture of the card of a skin.
+    fn picture(&self, row: &SkinRow) -> Option<Source> {
+        match row.icon.as_ref()? {
+            Source::Skin { url, slim, .. } => Some(Source::Model {
+                url: url.clone(),
+                slim: *slim,
+                outer: !self.inner,
+            }),
+            other => Some(other.clone()),
+        }
+    }
+
+    fn view_of_model(&self) -> View {
+        self.view.unwrap_or(View::THREE_QUARTER)
+    }
+
+    /// Draws the large model, unless nothing about it has changed.
+    fn model(&self, env: &Env) -> Option<Handle> {
+        let (source, slim) = Self::texture(self.shown()?)?;
+        let key: Drawn = (source, slim, !self.inner, self.view_of_model());
+        let mut drawn = self.drawn.borrow_mut();
+        if let Some((was, handle)) = &*drawn
+            && *was == key
+        {
+            return Some(handle.clone());
+        }
+        let Handle::Rgba {
+            width,
+            height,
+            pixels,
+            ..
+        } = &env.images.get(&key.0)?.handle
+        else {
+            return None;
+        };
+        let skin = image::RgbaImage::from_raw(*width, *height, pixels.to_vec())?;
+        let (width, height) = MODEL;
+        let picture = skin3d::render(&skin, key.1, key.2, key.3, width, height)?;
+        let handle = Handle::from_rgba(width, height, picture.into_raw());
+        *drawn = Some((key, handle.clone()));
+        Some(handle)
     }
 
     fn search(&mut self, env: &Env) -> Effect<Message> {
@@ -334,7 +445,7 @@ impl Skins {
     }
 
     fn submit(&mut self, env: &Env) -> Effect<Message> {
-        let dir = env.auth();
+        let (dir, account) = (env.auth(), self.account.clone());
         match self.window.take() {
             Some(Window::Upload { path, checked }) => {
                 if !matches!(checked, Some(Ok(_))) {
@@ -347,7 +458,7 @@ impl Skins {
                     Changed::Library,
                     move |progress| async move {
                         let (png, ..) = read_png(&path)?;
-                        let site = site(dir.as_deref())?;
+                        let site = site(dir.as_deref(), account.as_deref())?;
                         progress.whole(true);
                         let done = site.upload(png).await.map_err(error)?;
                         Ok(if done.mine {
@@ -394,7 +505,7 @@ impl Skins {
                     words::EDIT_TITLE,
                     Changed::Library,
                     move |progress| async move {
-                        let site = site(dir.as_deref())?;
+                        let site = site(dir.as_deref(), account.as_deref())?;
                         progress.whole(true);
                         site.edit(id, &change).await.map_err(error)?;
                         Ok(words::EDITED.into())
@@ -405,18 +516,23 @@ impl Skins {
             None => Effect::none(),
         }
     }
-
-    fn picture(&self, row: &SkinRow) -> Option<Source> {
-        row.icon.as_ref().map(|s| s.with_outer(!self.inner))
-    }
 }
 
 impl Page for Skins {
     type Message = Message;
 
-    fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
+    fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
         self.window = None;
-        let effect = self.who(env);
+        let account = match route {
+            Route::SkinsOf(name) => Some(name.clone()),
+            _ => None,
+        };
+        if account != self.account {
+            self.account = account;
+            self.forget_account();
+        }
+        self.held = false;
+        let effect = Self::accounts(env).and_all(self.who(env));
         effect.and_all(self.load(env))
     }
 
@@ -444,8 +560,44 @@ impl Page for Skins {
                 return Effect(icons.map(Do::Image).collect());
             }
             Message::Loaded(_, Err(e)) => (self.loaded, self.error) = (true, Some(e)),
-            Message::Session(signed) => (self.signed, self.me) = (signed, None),
-            Message::Me(me) => (self.signed, self.me) = (true, me),
+            Message::Session(asked, _) | Message::Me(asked, _) if asked != self.asked_me => {}
+            Message::Session(_, signed) => (self.signed, self.me) = (signed, None),
+            Message::Me(_, me) => {
+                (self.signed, self.me) = (true, me);
+                return self
+                    .worn_skin()
+                    .map_or_else(Effect::none, Self::load_texture);
+            }
+            Message::Sites(sites) => {
+                // What cannot be read shows when it is used
+                self.sites = sites.unwrap_or_default();
+                let gone = |name: &String| !self.sites.names.contains(name);
+                if self.account.as_ref().is_some_and(gone) {
+                    self.account = None;
+                    self.forget_account();
+                    let effect = self.who(env);
+                    return effect.and_all(self.load(env));
+                }
+            }
+            Message::Account(account) => {
+                if account != self.account {
+                    self.account = account;
+                    self.forget_account();
+                    let effect = self.who(env);
+                    return effect.and_all(self.search(env));
+                }
+            }
+            Message::Grab => self.held = true,
+            Message::Release => self.held = false,
+            Message::Drag(at) => {
+                if let Some(from) = self.pointer.replace(at)
+                    && self.held
+                {
+                    let view = self.view_of_model();
+                    self.view = Some(view.dragged(at.x - from.x, at.y - from.y));
+                }
+            }
+            Message::Zoom(steps) => self.view = Some(self.view_of_model().zoomed(steps)),
             Message::Source(source) => {
                 (self.source, self.chosen, self.detail) = (source, None, None);
                 self.rows.clear();
@@ -503,7 +655,8 @@ impl Page for Skins {
             Message::Choose(row) => {
                 let (id, picture) = (row.id, self.picture(&row));
                 (self.chosen, self.detail) = (Some(row), None);
-                let effect = Effect(picture.map(Do::Image).into_iter().collect());
+                let texture = Self::load_texture(self.chosen.as_deref().expect("just set"));
+                let effect = Effect(picture.map(Do::Image).into_iter().collect()).and_all(texture);
                 if env.sandbox().is_some() {
                     return effect;
                 }
@@ -535,7 +688,7 @@ impl Page for Skins {
                 })
                 .into();
             }
-            Message::Wear(id) => return wear(env.auth(), Some(id)),
+            Message::Wear(id) => return wear(env.auth(), self.account.clone(), Some(id)),
             Message::AskTakeOff => {
                 return Do::Confirm(Confirm {
                     title: words::TAKE_OFF_TITLE.into(),
@@ -547,7 +700,7 @@ impl Page for Skins {
                 })
                 .into();
             }
-            Message::TakeOff => return wear(env.auth(), None),
+            Message::TakeOff => return wear(env.auth(), self.account.clone(), None),
             Message::AskDelete(id) => {
                 return Do::Confirm(Confirm {
                     title: words::delete_title(id),
@@ -560,10 +713,10 @@ impl Page for Skins {
                 .into();
             }
             Message::Delete(id) => {
-                let dir = env.auth();
+                let (dir, account) = (env.auth(), self.account.clone());
                 let title = words::deleted(id);
                 let job = Job::online(title, Changed::Library, move |progress| async move {
-                    let site = site(dir.as_deref())?;
+                    let site = site(dir.as_deref(), account.as_deref())?;
                     progress.whole(true);
                     site.delete(id).await.map_err(error)?;
                     Ok(words::deleted(id))
@@ -667,9 +820,14 @@ impl Page for Skins {
         ];
         Header {
             subtitle: words::SUBTITLE.into(),
-            actions: vec![upload.into()],
+            actions: self
+                .chooser(env)
+                .into_iter()
+                .chain([upload.into()])
+                .collect(),
             tabs: Some(tabs(ui, names, self.source, Message::Source)),
-            toolbar: (self.source != SkinSource::Worn).then(|| self.toolbar(env)),
+            // The list scrolls on its own, beside the model
+            fill: true,
             ..Header::new(Section::Skins.title())
         }
     }
@@ -694,22 +852,20 @@ impl Page for Skins {
                 .on_press(Message::Search);
             feedback::failed(ui, words::FAILED, error, vec![again.into()])
         } else if !self.loaded {
-            feedback::loading_tiles(ui, 3, 6)
+            feedback::loading_tiles(ui, 2, 6)
         } else {
-            let width = ui.page_width();
-            let side = if width > 700.0 { 280.0 } else { 0.0 };
-            let columns = (((width - side - 24.0) / 150.0) as usize).max(2);
-            let grid = self.grid(env, columns);
-            let detail = self.side(env);
-            if side > 0.0 {
-                row![container(grid).width(Fill), container(detail).width(side)]
-                    .spacing(24)
-                    .into()
-            } else {
-                column![detail, grid].spacing(16).into()
-            }
+            let columns =
+                (((ui.page_width() - self.side_width(env) - 24.0) / 150.0) as usize).max(2);
+            self.grid(env, columns)
         };
-        column![banner, body].spacing(16).into()
+        // Here and not in the header, so that the model has the whole height beside it
+        let toolbar = (self.source != SkinSource::Worn).then(|| self.toolbar(env));
+        let list = column![toolbar, body].spacing(16);
+        let list = scroll(ui, container(list).padding(iced::Padding::ZERO.right(12)))
+            .width(Fill)
+            .height(Fill);
+        let page = row![list, self.side(env)].spacing(16).height(Fill);
+        column![banner, page].spacing(16).into()
     }
 
     fn dialog<'a>(&'a self, env: &'a Env) -> Option<Dialog<'a, Message>> {
@@ -869,17 +1025,75 @@ impl Skins {
         column![line, suggested].spacing(8).into()
     }
 
+    fn side_width(&self, env: &Env) -> f32 {
+        (env.ui.page_width() * 0.4).clamp(260.0, 400.0)
+    }
+
+    /// The choice of the site account, when there is more than one.
+    fn chooser<'a>(&'a self, env: &'a Env) -> Option<Element<'a, Message>> {
+        if self.sites.names.len() < 2 {
+            return None;
+        }
+        let names = self.sites.names.iter().cloned();
+        let options: Vec<SiteChoice> = names.map(|n| SiteChoice(Some(n))).collect();
+        let chosen = self.account.clone().or_else(|| self.sites.current.clone());
+        Some(
+            row![
+                env.ui.small(words::ACCOUNT),
+                select(&env.ui, options, Some(SiteChoice(chosen)), |c| {
+                    Message::Account(c.0)
+                })
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into(),
+        )
+    }
+
     fn figure<'a>(&self, env: &'a Env, row: &SkinRow, height: f32) -> Element<'a, Message> {
         let ui = &env.ui;
         let picture = self.picture(row);
         let content: Element<'a, Message> = match picture.and_then(|s| env.images.get(&s)) {
             Some(picture) => iced::widget::image(picture.handle.clone())
+                .width(Fill)
                 .height(height)
-                .filter_method(iced::widget::image::FilterMethod::Nearest)
+                .content_fit(ContentFit::Contain)
                 .into(),
             None => icon(Icon::Shirt, 40.0, ui.c.text_quiet).into(),
         };
         container(content).center_x(Fill).center_y(height).into()
+    }
+
+    /// The large model, which is turned with the mouse.
+    fn stage<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let content: Element<'a, Message> = match self.model(env) {
+            Some(handle) => iced::widget::image(handle)
+                .width(Fill)
+                .height(Fill)
+                .content_fit(ContentFit::Contain)
+                .filter_method(FilterMethod::Linear)
+                .into(),
+            None => icon(Icon::Shirt, 64.0, ui.c.text_quiet).into(),
+        };
+        let cursor = if self.held {
+            mouse::Interaction::Grabbing
+        } else {
+            mouse::Interaction::Grab
+        };
+        mouse_area(container(content).center_x(Fill).center_y(Fill))
+            .on_press(Message::Grab)
+            .on_release(Message::Release)
+            .on_exit(Message::Release)
+            .on_move(Message::Drag)
+            .on_scroll(|delta| {
+                Message::Zoom(match delta {
+                    mouse::ScrollDelta::Lines { y, .. } => y,
+                    mouse::ScrollDelta::Pixels { y, .. } => y / 40.0,
+                })
+            })
+            .interaction(cursor)
+            .into()
     }
 
     fn grid<'a>(&'a self, env: &'a Env, columns: usize) -> Element<'a, Message> {
@@ -887,14 +1101,14 @@ impl Skins {
         if self.rows.is_empty() {
             return feedback::empty(ui, block("chest"), words::NONE, words::NONE_TEXT, vec![]);
         }
-        let worn = self.me.as_ref().and_then(|m| m.worn);
+        let worn = self.me.as_ref().and_then(Me::worn_id);
         let chosen = self.chosen.as_ref().map(|c| c.id);
         let cards = self.rows.iter().map(|row_| {
             let mark =
                 (worn == Some(row_.id)).then(|| badge(ui, Some(ui.c.success), None, words::WORN));
             let line =
                 row![ui.small(format!("#{}", row_.id)), space().width(Fill), mark].align_y(Center);
-            let content = column![self.figure(env, row_, 150.0), line].spacing(8);
+            let content = column![self.figure(env, row_, 200.0), line].spacing(8);
             let ground = if chosen == Some(row_.id) {
                 ui.c.hover
             } else {
@@ -932,10 +1146,45 @@ impl Skins {
         .into()
     }
 
+    /// The model and, under it, what is known about its skin.
     fn side<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
+        let outer = check(ui, words::OUTER, !self.inner, Message::Outer);
+        // There is no room for it beside the switch in a narrow window
+        let foot =
+            (self.side_width(env) > 330.0).then(|| ui.small(words::DRAG).color(ui.c.text_quiet));
+        let about = (env.ui.window.height * 0.22).clamp(120.0, 280.0);
+        let about = container(scroll(
+            ui,
+            container(self.about(env)).padding(iced::Padding::ZERO.right(10)),
+        ))
+        .max_height(about);
+        let content = column![
+            self.stage(env),
+            row![outer, space().width(Fill), foot].align_y(Center),
+            about
+        ]
+        .spacing(10);
+        container(card(ui, content))
+            .width(self.side_width(env))
+            .height(Fill)
+            .into()
+    }
+
+    fn about<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
+        let ui = &env.ui;
         let Some(skin) = &self.chosen else {
-            return card(ui, ui.muted(words::CHOOSE));
+            let worn = self.worn_skin().map(|skin| {
+                column![
+                    ui.heading(
+                        format!("{} · #{}", words::WORN_NOW, skin.id),
+                        crate::gui::theme::LG
+                    ),
+                    text_button(ui, words::TAKE_OFF).on_press(Message::AskTakeOff)
+                ]
+                .spacing(8)
+            });
+            return column![worn, ui.muted(words::CHOOSE)].spacing(10).into();
         };
         let id = skin.id;
         let detail = self.detail.as_ref().and_then(|d| d.as_ref().ok());
@@ -975,7 +1224,7 @@ impl Skins {
             .into()
         }))
         .spacing(6);
-        let worn = self.me.as_ref().and_then(|m| m.worn) == Some(id);
+        let worn = self.me.as_ref().and_then(Me::worn_id) == Some(id);
         let own = self.source == SkinSource::Mine
             || self
                 .me
@@ -1015,18 +1264,20 @@ impl Skins {
                     .into(),
             );
         }
-        card(
-            ui,
-            column![
-                self.figure(env, skin, 220.0),
-                ui.heading(title, crate::gui::theme::LG),
-                check(ui, words::OUTER, !self.inner, Message::Outer),
-                facts,
-                problem.map(|e| ui.small(e.as_str()).color(ui.c.error.text)),
-                row(actions).spacing(8).wrap()
-            ]
-            .spacing(12),
-        )
+        column![
+            ui.heading(title, crate::gui::theme::LG),
+            row(actions).spacing(8).wrap(),
+            problem.map(|e| ui.small(e.as_str()).color(ui.c.error.text)),
+            facts
+        ]
+        .spacing(10)
+        .into()
+    }
+
+    fn forget_account(&mut self) {
+        (self.signed, self.me) = (false, None);
+        (self.chosen, self.detail, self.window) = (None, None, None);
+        self.rows.clear();
     }
 }
 
@@ -1040,14 +1291,48 @@ impl Skins {
         self.signed = true;
         self.me = Some(Me {
             nickname: "miralind".into(),
-            worn: self.rows.get(1).map(|r| r.id),
+            worn: self.rows.get(1).map(|r| (**r).clone()),
         });
+        self.sites = SiteAccounts {
+            names: vec!["miralind".into(), "kestrel".into()],
+            current: Some("miralind".into()),
+            ..SiteAccounts::default()
+        };
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answers_about_another_account_are_dropped() {
+        let bench = crate::gui::tests::Bench::new("{}");
+        let env = &bench.app.env;
+        let mut page = Skins::default();
+        let _ = page.update(Message::Account(Some("kestrel".into())), env);
+        let late = Message::Me(page.asked_me - 1, Some(Me::default()));
+        let _ = page.update(late, env);
+        assert!(page.me.is_none() && !page.signed);
+        let _ = page.update(Message::Me(page.asked_me, Some(Me::default())), env);
+        assert!(page.me.is_some() && page.signed);
+    }
+
+    #[test]
+    fn a_drag_turns_the_model_and_the_tilt_is_limited() {
+        let bench = crate::gui::tests::Bench::new("{}");
+        let env = &bench.app.env;
+        let mut page = Skins::default();
+        let before = page.view_of_model();
+        let _ = page.update(Message::Drag(Point::new(0.0, 0.0)), env);
+        let _ = page.update(Message::Drag(Point::new(10.0, 0.0)), env);
+        assert_eq!(page.view_of_model(), before);
+        let _ = page.update(Message::Grab, env);
+        let _ = page.update(Message::Drag(Point::new(40.0, 900.0)), env);
+        let view = page.view_of_model();
+        assert!(view.yaw > before.yaw);
+        assert_eq!(view.pitch, skin3d::MAX_PITCH);
+    }
 
     #[test]
     fn a_download_does_not_replace_a_file_unasked() {
