@@ -417,6 +417,9 @@ impl App {
     /// What only counted for the page shown ends.
     fn leave_page(&mut self) {
         self.pages.close(&self.route);
+        // Its yes would go to what the page shows next: another instance, for example
+        self.confirm
+            .take_if(|confirm| matches!(confirm.yes, Answer::Page(_)));
         if self.preview.take().is_some() {
             self.restyle();
         }

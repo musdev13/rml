@@ -334,3 +334,20 @@ async fn settings_are_saved_and_unset() {
     assert_eq!(stored["window"], serde_json::Value::Null);
     assert_eq!(stored["quilt"], serde_json::Value::Null);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_does_not_outlive_its_page() {
+    let mut bench = Bench::new("{}");
+    let (first, second) = (instance(&bench, "First"), instance(&bench, "Second"));
+    bench.open("First", InstanceTab::Overview).await;
+    bench.open("Second", InstanceTab::Overview).await;
+    let delete = InstanceMessage::Actions(ActionMessage::AskDelete);
+    bench.on(delete).await;
+    assert!(bench.app.confirm.is_some());
+    // As the button of the mouse does, which the dialog does not hold back
+    bench.run(Message::Back).await;
+    assert!(bench.app.confirm.is_none());
+    bench.app.typed = "Second".into();
+    bench.run(Message::Yes).await;
+    assert!(first.is_dir() && second.is_dir());
+}
