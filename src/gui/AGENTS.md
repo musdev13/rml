@@ -14,15 +14,27 @@
 | `tasks.rs`, `games.rs` | The queue of changes; games that were started |
 | `widgets/` | Components: functions of `Ui`. They know no page |
 | `theme/` | `Ui` (colours `ui.c`, sizes `ui.size`, fonts, text helpers), theme files, derivation |
-| `prefs.rs`, `images.rs`, `icons.rs`, `strings.rs` | `gui.json`; pictures; icons; all words |
+| `prefs.rs`, `images.rs`, `icons.rs`, `strings.rs` | `gui.json`; pictures; icons; names of all texts |
 | `../shared/` | What the terminal interface uses too: library, child `rml`, versions, pictures, cleaning |
 
 ## Add a page
 
 1. Copy the order of `pages/library.rs`: state, `Message`, loading, `impl Page`, drawing.
 2. Enter it in `pages/mod.rs`: `mod name;` and a line in `pages!`, with its routes. A new kind of route goes into `route.rs`, with its section.
-3. Words go into `strings.rs`, under a heading of the page.
+3. Texts go into the language files, with names in `strings.rs` (below).
 4. Add its states to `tests/shots.rs` (ready, loading, empty, error), run `make gui-shots` and look at the pictures next to the mockup, dark and light, 1280x800 and 960x640. Behaviour goes into `tests/flow.rs`.
+
+## Texts and languages
+
+Texts are in `../../assets/langs/`: `part` → `name` → text, the same keys in every file. `strings.rs` names them, `lang.rs` reads them.
+
+- Add a text to every file. Without places, add the name to `texts!` of its part. With places (`{name}`) write a function there that calls `lang::fill`.
+- A text that depends on a number is an object of forms (`one`, `other` in English; `one`, `few`, `many` in Ukrainian and Russian) read with `lang::count`, which fills `{count}`.
+- One key is a whole sentence: never glue one from translated pieces.
+- `shared` is English for the terminal too: show its labels and values through `strings::shared`.
+- Columns of labels must fit a label half as long again as the English one.
+
+A language: its file, a line in `FILES` of `lang.rs`, a variant of `Language` in `prefs.rs` with its name on the Appearance page, and its cases in `lang::form` and the tests there.
 
 ## Rules
 
@@ -34,6 +46,6 @@
 - Ask with `Do::Confirm`; set `word` for what cannot be undone.
 - Messages carry the thing they are about (`Arc<Row>`), never an index: the list may be new by then.
 - Text from files, logs and the network goes through `shared::text::sanitize` (names) or `clean` (errors) before it is shown. Output of programs goes through `Masker`.
-- No colour, size of text or space of your own if `Ui` has one. No words outside of `strings.rs`, English, no emoji.
+- No colour, size of text or space of your own if `Ui` has one. No texts outside of the language files, no emoji.
 - Text that can be long is a `clamp`, a list of tiles is `tiles`, a menu is a `popup` with a `menu`.
 - Tests use `Bench`, which has a directory of its own; nothing of the user is read, and no window is opened.
