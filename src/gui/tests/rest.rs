@@ -7,9 +7,12 @@ use iced::Size;
 
 use super::Bench;
 use crate::gui::app::Message;
+use crate::gui::pages;
 use crate::gui::pages::testing_rest::{
-    AccountsLoaded, Cause, CleanItem, Entry, LogsTab, Plan, SkinDetail, Verdict,
+    AccountsLoaded, Cause, CleanItem, Entry, LogsTab, Plan, SkinDetail, Verdict, WelcomeMessage,
+    WelcomeStep,
 };
+use crate::gui::prefs::Mode;
 use crate::gui::route::{Route, Section};
 use crate::shared::accounts::{AccountRow, SiteRow, SkinRow};
 use crate::shared::library::Target;
@@ -144,4 +147,37 @@ async fn clean() {
         versions: 412 << 20,
     });
     shoot(&mut bench, "clean").await;
+}
+
+fn everything(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let entries = std::fs::read_dir(dir).unwrap().flatten();
+    let mut found: Vec<_> = entries
+        .map(|e| (e.path(), std::fs::read(e.path()).unwrap_or_default()))
+        .collect();
+    found.sort();
+    found
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn first_run_writes_nothing_before_it_is_finished() {
+    let mut bench = go(Route::Welcome).await;
+    let before = everything(bench.dir.path());
+    shoot(&mut bench, "welcome").await;
+    use WelcomeMessage as W;
+    for message in [
+        W::Next,
+        W::Offline("Alex".into()),
+        W::Next,
+        W::Mode(Mode::Light),
+        W::Next,
+        W::Name("World".into()),
+        W::Version("1.21.1".into()),
+        W::Back,
+        W::Skip,
+        W::SkipAll,
+    ] {
+        let message = pages::Message::Welcome(message);
+        bench.run(Message::Page(message)).await;
+    }
+    assert_eq!(everything(bench.dir.path()), before);
 }

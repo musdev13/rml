@@ -153,6 +153,12 @@ impl App {
         (app, Task::batch([page, system]))
     }
 
+    /// Goes to the first run, which nothing comes before.
+    pub fn welcome(&mut self) -> Task<Message> {
+        self.route = Route::Welcome;
+        self.open()
+    }
+
     pub fn title(&self) -> String {
         strings::APP.into()
     }
@@ -311,6 +317,11 @@ impl App {
                 Do::Open(path) => background(move || crate::shared::open(&path)),
                 Do::ForgetImages => {
                     self.env.images.forget_files();
+                    Task::none()
+                }
+                Do::Preview(change) => {
+                    self.env.prefs.apply(change);
+                    self.restyle();
                     Task::none()
                 }
             });

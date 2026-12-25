@@ -64,6 +64,10 @@ impl Themes {
         self.list.iter().find(same).unwrap_or(&self.list[0])
     }
 
+    pub fn names(&self) -> Vec<String> {
+        self.list.iter().map(|t| t.name.clone()).collect()
+    }
+
     #[cfg(test)]
     pub fn all(&self) -> &[Theme] {
         &self.list

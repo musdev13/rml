@@ -42,7 +42,15 @@ pub fn run(args: &GuiArgs) -> crate::shared::Outcome<()> {
         return Err(strings::NO_DISPLAY.into());
     }
     let start = args.page.unwrap_or(Section::Home);
-    let boot = move || App::new(Services::of_user(), start);
+    let first = args.page.is_none() && pages::first_run();
+    let boot = move || {
+        let (mut app, task) = App::new(Services::of_user(), start);
+        if first {
+            let welcome = app.welcome();
+            return (app, iced::Task::batch([task, welcome]));
+        }
+        (app, task)
+    };
     let mut window = iced::application(boot, App::update, shell::view)
         .title(App::title)
         .theme(App::theme)

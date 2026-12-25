@@ -111,6 +111,8 @@ pub enum Route {
     },
     /// Accounts, with the sign-in with Microsoft open.
     AddAccount,
+    /// The first run.
+    Welcome,
 }
 
 impl Route {
@@ -125,6 +127,7 @@ impl Route {
             | Self::Game(_) => Section::Library,
             Self::Project { .. } => Section::Modrinth,
             Self::AddAccount => Section::Accounts,
+            Self::Welcome => Section::Home,
         }
     }
 }

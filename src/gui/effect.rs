@@ -33,6 +33,8 @@ pub enum Do<M> {
     Open(PathBuf),
     /// Read files of pictures again.
     ForgetImages,
+    /// Show a preference without storing it.
+    Preview(Change),
 }
 
 #[must_use]
@@ -74,6 +76,7 @@ impl<M> Effect<M> {
             Do::Image(source) => Do::Image(source),
             Do::Open(path) => Do::Open(path),
             Do::ForgetImages => Do::ForgetImages,
+            Do::Preview(change) => Do::Preview(change),
         };
         Effect(self.0.into_iter().map(map).collect())
     }

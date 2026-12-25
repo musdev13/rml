@@ -36,7 +36,7 @@ impl Page for Soon {
             Some(Route::Launch(_) | Route::Game(_)) => strings::LAUNCH.into(),
             Some(Route::Project { .. }) => strings::NAV_MODRINTH.into(),
             Some(Route::AddAccount) => Section::Accounts.title().into(),
-            None => String::new(),
+            Some(Route::Welcome) | None => String::new(),
         };
         let inside = !matches!(self.route, Some(Route::Section(_)) | None);
         let library = (

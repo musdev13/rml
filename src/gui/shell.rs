@@ -24,7 +24,9 @@ pub const PAGE: &str = "page";
 pub fn view(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
     let main = page(app);
-    let window: Element<'_, Message> = if ui.nav == NavPosition::Top {
+    let window: Element<'_, Message> = if app.route == Route::Welcome {
+        main
+    } else if ui.nav == NavPosition::Top {
         column![bar(app), nav(app), main].into()
     } else {
         column![bar(app), row![nav(app), main].height(Fill)].into()

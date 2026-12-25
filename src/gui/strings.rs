@@ -1443,3 +1443,50 @@ pub mod clean {
         format!("{count} items could not be removed")
     }
 }
+
+// First run
+pub mod welcome {
+    pub const TITLE: &str = "Welcome";
+    pub const ABOUT: &str = "A launcher for Minecraft Java Edition. Four short steps: skip any of them, everything can be changed later. Nothing is written until you finish.";
+    pub const SKIP_ALL: &str = "Skip setup";
+    pub const STEPS: [&str; 4] = ["Folders", "Account", "Look", "First instance"];
+    pub const FOLDERS: &str = "Where files go";
+    pub const FOLDERS_ABOUT: &str = "rml creates its settings file, sample themes and icons, and uses one folder for everything it downloads.";
+    pub const ROOT: &str = "Main folder";
+    pub const ROOT_HELP: &str = "Each folder can be set on its own later, under Settings.";
+    pub const ROOT_WRONG: &str = "Give a full path or one that starts with ~.";
+    pub const CHECK: &str = "Check this computer";
+    pub const WRITABLE: &str = "The folder can be written.";
+    pub const NOT_WRITABLE: &str = "The folder cannot be written.";
+    pub const NO_JAVA: &str = "No Java found: rml installs one with the game.";
+    pub const ACCOUNT: &str = "Who plays";
+    pub const ACCOUNT_ABOUT: &str = "Sign in after the setup, or just pick a name.";
+    pub const MICROSOFT: &str = "Sign in with Microsoft when I finish";
+    pub const NAME: &str = "Or an offline name";
+    pub const NAME_HELP: &str = "Official servers refuse it.";
+    pub const LOOK: &str = "Pick a theme";
+    pub const LOOK_ABOUT: &str = "It shows at once. More under Appearance.";
+    pub const DARK: &str = "Dark";
+    pub const LIGHT: &str = "Light";
+    pub const SYSTEM: &str = "As the system";
+    pub const INSTANCE: &str = "Your first instance";
+    pub const INSTANCE_ABOUT: &str = "An instance is a separate game with its own version, mods and worlds. The game is downloaded when you first play it.";
+    pub const INSTANCE_NAME: &str = "Name";
+    pub const VERSION: &str = "Minecraft version";
+    pub const LOADER: &str = "Mod loader";
+    pub const VANILLA: &str = "None (vanilla)";
+    pub const NO_VERSIONS: &str = "The version list did not load. Check your connection, or skip and create an instance later.";
+    pub const LOADING: &str = "Loading the version list…";
+    pub const BACK: &str = "Back";
+    pub const SKIP: &str = "Skip";
+    pub const NEXT: &str = "Next";
+    pub const FINISH: &str = "Create and finish";
+    pub const SKIP_FINISH: &str = "Skip and finish";
+    pub const SETTING_UP: &str = "Setting up";
+    pub const COMPLETIONS_ABOUT: &str = "Shell completions: run this, with bash, zsh or fish.";
+    pub const COMPLETIONS: &str = "rml completions bash";
+
+    pub fn java(found: &str) -> String {
+        format!("Java found: {found}.")
+    }
+}

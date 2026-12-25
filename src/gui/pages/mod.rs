@@ -19,8 +19,11 @@ mod skins;
 mod soon;
 mod target;
 mod versions;
+mod welcome;
 
 use std::time::Instant;
+
+pub use welcome::first_run;
 
 use iced::keyboard::Key;
 use rmlib::extra::instances::Instances;
@@ -255,6 +258,7 @@ pages! {
     Skins(skins: skins::Skins) = Route::Section(Section::Skins),
     Logs(logs: logs::Logs) = Route::Section(Section::Logs),
     Clean(clean: clean::Clean) = Route::Section(Section::Clean),
+    Welcome(welcome: welcome::Welcome) = Route::Welcome,
     Soon(soon: soon::Soon) = _,
 }
 
@@ -317,6 +321,7 @@ pub mod testing_rest {
     pub use super::clean::{Item as CleanItem, Plan};
     pub use super::logs::{Cause, Tab as LogsTab, Verdict};
     pub use super::skins::Detail as SkinDetail;
+    pub use super::welcome::Message as WelcomeMessage;
 
     impl super::Pages {
         pub fn accounts(&mut self) -> &mut super::accounts::Accounts {
