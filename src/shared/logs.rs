@@ -5,9 +5,39 @@ use std::path::{Path, PathBuf};
 
 use rmlib::extra::instances::crash::{CrashContext, inspect};
 
-use super::super::app::{LogSource, Outcome, Stamp, Target, TargetKind};
-use super::super::text::{clean, clean_lines};
-use super::{error, file_name};
+use super::library::{Target, TargetKind};
+use super::text::{clean, clean_lines};
+use super::{Outcome, error, file_name};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LogSource {
+    #[default]
+    Launcher,
+    Game,
+    /// The newest file of `crash-reports`.
+    Report,
+}
+
+impl LogSource {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Launcher => "rml-latest.log",
+            Self::Game => "latest.log",
+            Self::Report => "crash report",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Launcher => Self::Game,
+            Self::Game => Self::Report,
+            Self::Report => Self::Launcher,
+        }
+    }
+}
+
+/// Length and time of a log, to skip reading one that did not change.
+pub type Stamp = (u64, std::time::SystemTime);
 
 /// How much of the end of a log is shown.
 const LOG_TAIL: u64 = 1024 * 1024;

@@ -3,12 +3,15 @@
 // Each of them uses only a part of it
 #![cfg_attr(not(all(feature = "tui", feature = "gui")), allow(dead_code))]
 
+#[cfg(feature = "profiles")]
+pub mod accounts;
 pub mod command;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod content;
 pub mod images;
 pub mod library;
+pub mod logs;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
 pub mod process;

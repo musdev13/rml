@@ -1,34 +1,101 @@
 //! Saved accounts and Ely.by skins.
 
+use std::path::Path;
+
 use rmlib::extra::profiles::{
-    DefaultAccount, ProfileKind, default_account, list_profiles, load_profile, offline_players,
+    DefaultAccount, ProfileKind, default_account_at, list_profiles_at, load_profile_at,
+    offline_players_at,
 };
 
-use super::super::app::{AccountRow, Outcome};
-#[cfg(feature = "ely")]
-use super::super::app::{SiteRow, SkinRow, SkinSource};
-use super::super::images::Source;
-use super::super::text::sanitize;
-use super::error;
+use super::images::Source;
+use super::text::sanitize;
+use super::{Outcome, error};
+
+#[derive(Debug, Clone, Default)]
+pub struct AccountRow {
+    /// `ms`, `ely` or `offline`.
+    pub provider: &'static str,
+    /// Used by launches that name no account.
+    pub default: bool,
+    pub name: String,
+    pub uuid: String,
+    pub license: Option<bool>,
+    pub icon: Option<Source>,
+}
+
+/// The login of the Ely.by website, which only the skins use.
+#[derive(Debug, Clone, Default)]
+pub struct SiteRow {
+    /// Empty if the site was not asked, or did not say.
+    pub nickname: String,
+    pub id: Option<u64>,
+    /// The key comes from `ELY_COOKIE`, not from the saved session.
+    pub variable: bool,
+    pub problem: Option<String>,
+    pub icon: Option<Source>,
+    /// What the account wears.
+    pub skin: Option<SkinRow>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SkinRow {
+    pub id: u64,
+    pub slim: bool,
+    pub tags: Vec<String>,
+    pub wearers: u64,
+    pub views: u64,
+    pub icon: Option<Source>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SkinSource {
+    #[default]
+    Catalogue,
+    Mine,
+    Stored,
+    /// The one the account wears.
+    Worn,
+}
+
+impl SkinSource {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Catalogue => "catalogue",
+            Self::Mine => "uploaded by me",
+            Self::Stored => "my wardrobe",
+            Self::Worn => "what I wear now",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Catalogue => Self::Mine,
+            Self::Mine => Self::Stored,
+            Self::Stored => Self::Worn,
+            Self::Worn => Self::Catalogue,
+        }
+    }
+}
 
 /// The face of a player of Ely.by.
-fn face(name: &str) -> Option<Source> {
+pub fn face(name: &str) -> Option<Source> {
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
     let url = format!("https://skinsystem.ely.by/skins/{name}.png");
     (!name.is_empty() && name.chars().all(plain)).then_some(Source::Face(url))
 }
 
-pub fn accounts() -> Outcome<Vec<AccountRow>> {
-    let default = default_account().map_err(error)?;
+/// Of the accounts directory `auth`, or of the configured one.
+pub fn accounts(auth: Option<&Path>) -> Outcome<Vec<AccountRow>> {
+    let default = default_account_at(auth).map_err(error)?;
     let is_default = |provider: ProfileKind, username: &str| {
         matches!(&default, Some(DefaultAccount::Profile { kind, username: name })
             if *kind == provider && name == username)
     };
     let mut rows = Vec::new();
     for (kind, provider) in [(ProfileKind::Ms, "ms"), (ProfileKind::Ely, "ely")] {
-        for name in list_profiles(kind).map_err(error)? {
+        for name in list_profiles_at(auth, kind).map_err(error)? {
             // One that cannot be read is listed, so it can be deleted
-            let profile = load_profile(kind, &name).ok().flatten();
+            let profile = load_profile_at(auth, kind, &name).ok().flatten();
             let uuid = profile.as_ref().and_then(|p| p.uuid.clone());
             let uuid = sanitize(&uuid.unwrap_or_default());
             let icon = match provider {
@@ -46,7 +113,7 @@ pub fn accounts() -> Outcome<Vec<AccountRow>> {
             });
         }
     }
-    let mut offline = offline_players().map_err(error)?;
+    let mut offline = offline_players_at(auth).map_err(error)?;
     let chosen = match &default {
         Some(DefaultAccount::Offline { username }) => Some(username),
         _ => None,
@@ -65,7 +132,7 @@ pub fn accounts() -> Outcome<Vec<AccountRow>> {
 
 /// The full address of a texture of the site.
 #[cfg(feature = "ely")]
-fn texture(url: Option<String>, slim: bool) -> Option<Source> {
+pub fn texture(url: Option<String>, slim: bool) -> Option<Source> {
     let url = url?;
     Some(Source::Skin {
         url: match url.strip_prefix("//") {
@@ -79,7 +146,7 @@ fn texture(url: Option<String>, slim: bool) -> Option<Source> {
 
 /// The skin the account wears, if it wears one.
 #[cfg(feature = "ely")]
-async fn worn(
+pub async fn worn(
     site: &rmlib::extra::ely::skins::ElySkins,
     account: rmlib::extra::ely::skins::ElyAccount,
 ) -> Option<SkinRow> {
@@ -136,18 +203,12 @@ pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
 #[cfg(feature = "ely")]
 pub async fn skins(
     source: SkinSource,
-    page: u32,
-    words: Vec<std::ffi::OsString>,
+    filter: rmlib::extra::ely::skins::SkinFilter,
 ) -> Outcome<(Vec<SkinRow>, u32)> {
-    use crate::cli::commands::ely::filter_of;
-    use rmlib::extra::ely::skins::{ElySkins, SkinFilter, resolve_session};
-    let filter = SkinFilter {
-        page,
-        ..filter_of(&words).unwrap_or_default()
-    };
+    use rmlib::extra::ely::skins::{ElySkins, resolve_session};
     let signed = || {
         resolve_session(None, None).map(ElySkins::new).map_err(|_| {
-            "this needs the login of the Ely.by site: see the tab 'Skin site login'".to_string()
+            "this needs the login of the Ely.by site: see 'Skin site login'".to_string()
         })
     };
     let found = match source {
