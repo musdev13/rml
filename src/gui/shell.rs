@@ -153,9 +153,7 @@ fn bar(app: &App) -> Element<'_, Message> {
 /// The account shown in the title bar, and the menu of them.
 fn account(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
-    let chosen = &app.env.prefs.account;
-    let current = app.accounts.iter().find(|a| *a == chosen);
-    let current = current.or_else(|| app.accounts.first());
+    let current = app.default_account.as_ref();
     let name = current.map_or_else(|| strings::account::NONE.into(), |a| sanitize(a));
     let button = text_button(ui, name)
         .icon(Icon::User)
@@ -174,13 +172,13 @@ fn account(app: &App) -> Element<'_, Message> {
         let mut items: Vec<Element<'_, Message>> = app
             .accounts
             .iter()
-            .map(|a| {
-                let shape = if Some(a) == current {
+            .map(|(name, kind)| {
+                let shape = if Some(name) == current {
                     Icon::Check
                 } else {
                     Icon::User
                 };
-                item(sanitize(a), shape, Message::Account(a.clone()))
+                item(sanitize(name), shape, Message::Account(name.clone(), *kind))
             })
             .collect();
         if !items.is_empty() {

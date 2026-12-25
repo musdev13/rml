@@ -677,3 +677,37 @@ impl Page for Commands {
             .into()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secrets_are_not_shown_or_put_into_arguments() {
+        let mut checked = 0;
+        for spec in specs() {
+            let Some(at) = spec.fields.iter().position(|f| f.secret) else {
+                continue;
+            };
+            let mut form = Form::new(spec);
+            if let Value::Text(input) | Value::Optional(_, input) = &mut form.values[at] {
+                *input = "hunter2".to_string().into();
+            }
+            if let Value::Optional(on, _) = &mut form.values[at] {
+                *on = true;
+            }
+            assert!(!form.preview().contains("hunter2"), "{}", form.spec.title());
+            // What would put it there is refused by the page
+            if let Ok(invocation) = form.build()
+                && !form.exposes()
+            {
+                let args = format!("{:?}", invocation.args);
+                assert!(!args.contains("hunter2"), "{}", form.spec.title());
+            }
+            checked += 1;
+        }
+        assert!(checked > 0);
+        let message = Message::Text(0, Typed("hunter2".into()));
+        assert!(!format!("{message:?}").contains("hunter2"));
+    }
+}

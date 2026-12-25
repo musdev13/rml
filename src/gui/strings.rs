@@ -1729,7 +1729,7 @@ pub mod palette {
 
 // The account menu
 pub mod account {
-    pub const NONE: &str = "No account";
+    pub const NONE: &str = "No default account";
     pub const ACCOUNTS: &str = "Accounts";
     pub const SKINS: &str = "Skins";
 }

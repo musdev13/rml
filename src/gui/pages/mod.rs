@@ -268,6 +268,8 @@ pages! {
 /// For the tests of the whole interface.
 #[cfg(test)]
 pub mod testing {
+    pub use super::appearance::Message as AppearanceMessage;
+    pub use super::commands::Message as CommandsMessage;
     pub use super::hosting::testing::*;
     pub use super::instance::testing::*;
     pub use super::library::{Library, Message as LibraryMessage};

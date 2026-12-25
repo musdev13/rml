@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::{Size, Subscription, Task, keyboard, mouse, window};
 use rmlib::extra::instances::Instances;
+use rmlib::extra::profiles::{
+    DefaultAccount, ProfileKind, default_account, list_profiles, set_default_account,
+};
 
 use super::effect::{Do, Effect};
 use super::games::{self, Games, Spec, State as GameState, preparation};
@@ -70,8 +73,10 @@ pub struct App {
     pub tray: bool,
     pub palette: Option<Palette>,
     pub account_menu: bool,
-    /// The names of the saved accounts.
-    pub accounts: Vec<String>,
+    /// The saved accounts.
+    pub accounts: Vec<(String, ProfileKind)>,
+    /// The name of the one of `rml profiles default`.
+    pub default_account: Option<String>,
     /// Closes as soon as nothing runs any more.
     pub quitting: bool,
 }
@@ -116,8 +121,9 @@ pub enum Message {
     Picture(String, Outcome<Option<iced::widget::image::Handle>>),
     Tray(bool),
     AccountMenu(bool),
-    Accounts(Vec<String>),
-    Account(String),
+    Accounts(Vec<(String, ProfileKind)>, Option<String>),
+    /// Makes it the default one.
+    Account(String, ProfileKind),
     Palette,
     PaletteTyped(String),
     PaletteFound(Vec<(String, &'static str, Route)>),
@@ -178,6 +184,7 @@ impl App {
             palette: None,
             account_menu: false,
             accounts: Vec::new(),
+            default_account: None,
             quitting: false,
         };
         app.restyle();
@@ -309,10 +316,16 @@ impl App {
                     return self.load_accounts();
                 }
             }
-            Message::Accounts(accounts) => self.accounts = accounts,
-            Message::Account(name) => {
+            Message::Accounts(accounts, default) => {
+                (self.accounts, self.default_account) = (accounts, default);
+            }
+            Message::Account(username, kind) => {
                 self.account_menu = false;
-                return self.set(Change::Account(name));
+                self.default_account = Some(username.clone());
+                return background(move || {
+                    let account = DefaultAccount::Profile { kind, username };
+                    set_default_account(&account).map_err(crate::shared::error)
+                });
             }
             Message::Palette => {
                 self.tray = false;
@@ -498,13 +511,21 @@ impl App {
         }
         Task::future(async {
             let read = tokio::task::spawn_blocking(|| {
-                use rmlib::extra::profiles::{ProfileKind, list_profiles};
                 let kinds = [ProfileKind::Ms, ProfileKind::Ely].into_iter();
-                kinds
-                    .flat_map(|kind| list_profiles(kind).unwrap_or_default())
-                    .collect()
+                let accounts = kinds
+                    .flat_map(|kind| {
+                        let names = list_profiles(kind).unwrap_or_default();
+                        names.into_iter().map(move |name| (name, kind))
+                    })
+                    .collect();
+                let default = default_account().unwrap_or_default().map(|one| match one {
+                    DefaultAccount::Profile { username, .. }
+                    | DefaultAccount::Offline { username } => username,
+                });
+                (accounts, default)
             });
-            Message::Accounts(read.await.unwrap_or_default())
+            let (accounts, default) = read.await.unwrap_or_default();
+            Message::Accounts(accounts, default)
         })
     }
 
