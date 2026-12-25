@@ -9,6 +9,12 @@ rml tui --query sodium
 
 A full-screen interface for everything `rml` does. It needs a terminal on standard input and output. `rml` without a command still prints the help.
 
+The command is in the release files `rml-tui` and `rml-all`, and in a build with the feature `tui`, which is off by default:
+
+```sh
+cargo build --release --features tui
+```
+
 ## Options
 
 | Option | Meaning |

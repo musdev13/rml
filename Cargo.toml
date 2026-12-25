@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/musdev13/rml"
 
 [features]
-default = ["ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "tui"]
+default = ["ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server"]
 ely = ["rmlib/ely", "dep:rpassword", "dep:serde"]
 fabric = ["rmlib/fabric"]
 quilt = ["rmlib/quilt"]
