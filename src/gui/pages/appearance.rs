@@ -1,9 +1,10 @@
 //! How the window looks. Every choice is applied and saved at once.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::widget::{column, container, row};
 use iced::{Center, Fill, Task};
+use serde_json::{Value, json};
 
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
@@ -11,6 +12,7 @@ use crate::gui::icons::Icon;
 use crate::gui::prefs::{Backdrop, Change, Density, Font, LibraryView, Mode, NavPosition, Prefs};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, appearance as words};
+use crate::gui::theme::derive::{Rgb, Theme};
 use crate::gui::theme::files::{self, Themes};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::{icon_button, text_button};
@@ -23,6 +25,83 @@ use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
 
 const FIELD: &str = "appearance-file";
+
+/// A theme that is edited: a copy that is not saved yet, or one of the user.
+pub struct Editor {
+    name: String,
+    /// The name it was opened with.
+    old: String,
+    path: Option<PathBuf>,
+    base: Value,
+    /// Whether of the roles (`None`) or of one mode, the key, what is typed.
+    colors: Vec<(Option<bool>, &'static str, String)>,
+}
+
+impl Editor {
+    fn new(theme: &Theme, base: &Value, path: Option<PathBuf>, name: String) -> Self {
+        let mut colors: Vec<_> = theme
+            .role_colors()
+            .into_iter()
+            .map(|(key, color)| (None, key, color))
+            .collect();
+        for dark in [true, false] {
+            let own = theme.gui_colors(dark).into_iter();
+            colors.extend(own.map(|(key, color)| (Some(dark), key, color)));
+        }
+        Self {
+            name,
+            old: theme.name.clone(),
+            path,
+            base: base.clone(),
+            colors,
+        }
+    }
+
+    /// The file as it would be, without the colours that are not ones.
+    fn value(&self) -> Value {
+        let mut value = self.base.clone();
+        if !value.is_object() {
+            value = json!({});
+        }
+        value["name"] = json!(self.name);
+        if let Some(object) = value.as_object_mut() {
+            object.remove("color");
+        }
+        if !value["roles"].is_object() {
+            value["roles"] = json!({});
+        }
+        for (mode, key, color) in &self.colors {
+            let color = color.trim();
+            let good = Rgb::parse(color).is_some();
+            let Some(dark) = mode else {
+                if good {
+                    value["roles"][*key] = json!(color);
+                }
+                continue;
+            };
+            let mode = if *dark { "dark" } else { "light" };
+            if good {
+                value["gui"][mode][*key] = json!(color);
+            } else if color.is_empty()
+                && let Some(object) = value["gui"][mode].as_object_mut()
+            {
+                object.remove(*key);
+            }
+        }
+        value
+    }
+
+    fn wrong(mode: Option<bool>, color: &str) -> bool {
+        // What a mode does not say is derived
+        let empty = mode.is_some() && color.trim().is_empty();
+        !empty && Rgb::parse(color.trim()).is_none()
+    }
+
+    fn preview(&self) -> Effect<Message> {
+        let theme = Theme::parse(&self.value(), &self.name);
+        Do::Preview(theme.map(Box::new)).into()
+    }
+}
 
 /// What a file is asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +118,7 @@ pub struct Appearance {
     /// What the dialog is for, and what is typed in it.
     file: Option<(File, String)>,
     wrong: Option<&'static str>,
+    editor: Option<Editor>,
 }
 
 #[derive(Clone, Debug)]
@@ -50,10 +130,20 @@ pub enum Message {
     Close,
     /// The theme files were read again after something was done with them.
     Themes(Outcome<String>, Box<Themes>),
+    /// The editor was saved; whether it is the theme in use.
+    Saved(Outcome<String>, bool, Box<Themes>),
     Imported(Outcome<Box<Prefs>>),
     Exported(Outcome<String>),
     AskReset,
     Reset,
+    /// Opens the editor; with `true` on a copy.
+    Edit(String, bool),
+    Name(String),
+    Color(usize, String),
+    Save,
+    Discard,
+    AskDelete(String),
+    Delete(PathBuf),
 }
 
 async fn background<T: Send + 'static>(
@@ -165,7 +255,7 @@ impl Appearance {
     fn theme<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         let prefs = &env.prefs;
-        let rows = env.themes.entries().map(|(theme, ..)| {
+        let rows = env.themes.entries().map(|(theme, _, path)| {
             let name = theme.name.as_str();
             let tokens = theme.tokens(ui.dark);
             let dots = [tokens.bg, tokens.surface, tokens.accent, tokens.tab].map(|c| {
@@ -191,10 +281,33 @@ impl Appearance {
                 true,
                 Message::Ask(File::ExportTheme(name.to_string())),
             );
+            let tool = |shape, label, message| icon_button(ui, shape, label, true, message);
+            let edit = path.map(|_| {
+                tool(
+                    Icon::Edit,
+                    words::EDIT,
+                    Message::Edit(name.to_string(), false),
+                )
+            });
+            let copy = tool(
+                Icon::Copy,
+                words::COPY,
+                Message::Edit(name.to_string(), true),
+            );
+            let delete = path.map(|_| {
+                tool(
+                    Icon::Trash,
+                    words::DELETE,
+                    Message::AskDelete(name.to_string()),
+                )
+            });
             row![
                 row(dots).spacing(3),
                 container(ui.strong(name)).width(Fill),
                 button,
+                edit,
+                copy,
+                delete,
                 export
             ]
             .spacing(12)
@@ -202,6 +315,13 @@ impl Appearance {
             .align_y(Center)
             .into()
         });
+        let create = text_button(ui, words::NEW_THEME)
+            .icon(Icon::Plus)
+            .small()
+            .on_press(Message::Edit(
+                env.themes.named(&prefs.theme).name.clone(),
+                true,
+            ));
         let import = text_button(ui, words::IMPORT_THEME)
             .icon(Icon::Import)
             .small()
@@ -219,10 +339,76 @@ impl Appearance {
         );
         column![
             forms::setting(ui, words::MODE, words::MODE_ABOUT, mode, None),
-            section(ui, words::THEME, None, Some(import.into()), list(ui, rows)),
+            section(
+                ui,
+                words::THEME,
+                None,
+                Some(row![create, import].spacing(8).into()),
+                list(ui, rows)
+            ),
+            self.editor.as_ref().map(|editor| self.editing(env, editor)),
         ]
         .spacing(16)
         .into()
+    }
+
+    fn editing<'a>(&'a self, env: &'a Env, editor: &'a Editor) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let name = input::field(ui, "theme-name", "", &editor.name, false, Message::Name);
+        let fields = |mode: Option<bool>| {
+            let colors = editor.colors.iter().enumerate();
+            let fields = colors
+                .filter(|c| c.1.0 == mode)
+                .map(|(at, (_, key, color))| {
+                    let shown = Rgb::parse(color.trim())
+                        .map(|Rgb([r, g, b])| iced::Color::from_rgb8(r, g, b));
+                    let line = ui.c.line;
+                    let swatch =
+                        container(iced::widget::space().width(20).height(20)).style(move |_| {
+                            container::Style {
+                                background: shown.map(Into::into),
+                                border: crate::gui::widgets::border(line, 3.0),
+                                ..container::Style::default()
+                            }
+                        });
+                    let hint = if mode.is_some() { words::DERIVED } else { "" };
+                    let wrong = Editor::wrong(mode, color);
+                    let field =
+                        input::field(ui, "", hint, color, wrong, move |t| Message::Color(at, t));
+                    let label = container(ui.small(key.replace('_', " "))).width(120);
+                    row![label, swatch, container(field).width(110)]
+                        .spacing(8)
+                        .align_y(Center)
+                        .into()
+                });
+            row(fields.collect::<Vec<Element<'a, Message>>>())
+                .spacing(12)
+                .wrap()
+        };
+        let buttons = row![
+            text_button(ui, words::SAVE_THEME)
+                .icon(Icon::Save)
+                .primary()
+                .on_press(Message::Save),
+            text_button(ui, words::DISCARD).on_press(Message::Discard),
+        ]
+        .spacing(8);
+        forms::card(
+            ui,
+            column![
+                input::labelled(ui, words::NAME, name, None, None),
+                ui.strong(words::ROLES),
+                fields(None),
+                ui.strong(if ui.dark {
+                    words::DARK_COLORS
+                } else {
+                    words::LIGHT_COLORS
+                }),
+                fields(Some(ui.dark)),
+                buttons,
+            ]
+            .spacing(12),
+        )
     }
 
     fn background<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
@@ -383,7 +569,7 @@ impl Page for Appearance {
     type Message = Message;
 
     fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
-        (self.file, self.wrong) = (None, None);
+        (self.file, self.wrong, self.editor) = (None, None, None);
         // Files may have changed; tests read none of the user
         if env.fixed.is_some() {
             return Effect::none();
@@ -394,6 +580,99 @@ impl Page for Appearance {
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
         match message {
             Message::Set(change) => return Do::Set(change).into(),
+            Message::Edit(name, copy) => {
+                let found = env.themes.entries().find(|e| e.0.name == name);
+                let Some((theme, value, path)) = found else {
+                    return Effect::none();
+                };
+                let (path, name) = if copy {
+                    (None, words::copy_of(&name))
+                } else {
+                    (path.map(Path::to_path_buf), name)
+                };
+                let editor = Editor::new(theme, value, path, name);
+                let effect = editor.preview();
+                self.editor = Some(editor);
+                return effect;
+            }
+            Message::Name(text) => {
+                if let Some(editor) = &mut self.editor {
+                    editor.name = text;
+                }
+            }
+            Message::Color(at, text) => {
+                if let Some(editor) = &mut self.editor {
+                    if let Some(color) = editor.colors.get_mut(at) {
+                        color.2 = text;
+                    }
+                    return editor.preview();
+                }
+            }
+            Message::Discard => {
+                self.editor = None;
+                return Do::Preview(None).into();
+            }
+            Message::Save => {
+                let Some(editor) = &self.editor else {
+                    return Effect::none();
+                };
+                if editor.colors.iter().any(|c| Editor::wrong(c.0, &c.2)) {
+                    return Effect::toast(Kind::Warning, words::BAD_COLOR);
+                }
+                let (name, path, value) =
+                    (editor.name.clone(), editor.path.clone(), editor.value());
+                let used = path.is_some() && env.prefs.theme.eq_ignore_ascii_case(&editor.old);
+                let dir = env.dir.join("themes");
+                return Do::Run(Task::future(async move {
+                    let done = tokio::task::spawn_blocking(move || {
+                        let done = match &path {
+                            Some(path) => files::save(&dir, path, &name, value),
+                            None => files::create(&dir, &name, value),
+                        };
+                        (done.map_err(|e| clean(&e)), Themes::load(&dir))
+                    });
+                    match done.await {
+                        Ok((done, all)) => Message::Saved(done, used, Box::new(all)),
+                        Err(_) => Message::Exported(Err(strings::INTERNAL_ERROR.into())),
+                    }
+                }))
+                .into();
+            }
+            // What was typed stays for another try
+            Message::Saved(Err(e), ..) => return Effect::toast(Kind::Error, e),
+            Message::Saved(Ok(name), used, all) => {
+                self.editor = None;
+                let effect = Effect::from(Do::Themes(all)).and(Do::Preview(None));
+                let effect = if used {
+                    effect.and(Do::Set(Change::Theme(name)))
+                } else {
+                    effect
+                };
+                return effect.and_all(Effect::toast(Kind::Success, words::SAVED));
+            }
+            Message::AskDelete(name) => {
+                let found = env.themes.entries().find(|e| e.0.name == name);
+                let Some(path) = found.and_then(|e| e.2) else {
+                    return Effect::none();
+                };
+                return Do::Confirm(Confirm {
+                    title: words::delete_title(&sanitize(&name)),
+                    text: words::delete_text(&sanitize(&path.display().to_string())),
+                    button: words::DELETE,
+                    danger: true,
+                    word: None,
+                    yes: Message::Delete(path.to_path_buf()),
+                })
+                .into();
+            }
+            Message::Delete(path) => {
+                self.editor = None;
+                let deleted = themes(env, move |_| {
+                    files::delete(&path)?;
+                    Ok(words::DELETED.into())
+                });
+                return Effect::from(Do::Preview(None)).and_all(deleted);
+            }
             Message::Ask(file) => {
                 self.file = Some((file, String::new()));
                 self.wrong = None;
@@ -542,6 +821,21 @@ impl Page for Appearance {
 mod tests {
     use super::*;
     use crate::gui::prefs::{HomeBlock, Store};
+
+    #[test]
+    fn themes_are_not_replaced_by_mistake() {
+        let dir = tempfile::tempdir().unwrap();
+        let value = serde_json::json!({"color": "#112233"});
+        let name = files::create(dir.path(), "Mine", value.clone()).unwrap();
+        let path = dir.path().join("mine.json");
+        assert!(files::create(dir.path(), "mine", value.clone()).is_err());
+        assert!(files::save(dir.path(), &path, "RML", value.clone()).is_err());
+        files::save(dir.path(), &path, &name, value.clone()).unwrap();
+        std::fs::write(&path, "{broken").unwrap();
+        assert!(files::save(dir.path(), &path, "Other", value).is_err());
+        assert!(files::delete(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{broken");
+    }
 
     #[test]
     fn nothing_is_overwritten_by_export_or_over_a_broken_file() {

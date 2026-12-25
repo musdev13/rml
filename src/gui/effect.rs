@@ -9,6 +9,7 @@ use super::games::Spec;
 use super::prefs::{Change, Prefs};
 use super::route::Route;
 use super::tasks::Job;
+use super::theme::derive::Theme;
 use super::theme::files::Themes;
 use super::widgets::dialog::Confirm;
 use super::widgets::feedback::{Kind, Toast};
@@ -28,6 +29,8 @@ pub enum Do<M> {
     /// Ask, then end the game with this key.
     StopGame(String),
     Set(Change),
+    /// Draw with this theme until the page is left, or with the chosen one again.
+    Preview(Option<Box<Theme>>),
     /// The theme files were read again.
     Themes(Box<Themes>),
     /// All preferences were replaced.
@@ -79,6 +82,7 @@ impl<M> Effect<M> {
             Do::StopGame(key) => Do::StopGame(key),
             Do::Set(change) => Do::Set(change),
             Do::Themes(themes) => Do::Themes(themes),
+            Do::Preview(theme) => Do::Preview(theme),
             Do::Prefs(prefs) => Do::Prefs(prefs),
             Do::Offline(on) => Do::Offline(on),
             Do::Image(source) => Do::Image(source),

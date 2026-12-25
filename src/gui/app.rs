@@ -15,6 +15,7 @@ use super::prefs::{Backdrop, Change, Mode, Store};
 use super::route::{Route, Section};
 use super::strings;
 use super::tasks::{Changed, Ended, Queue, State as TaskState};
+use super::theme::derive::Theme;
 use super::theme::{Ui, files::Themes};
 use super::widgets::dialog::{CONFIRM_FIELD, Confirm};
 use super::widgets::feedback::{Kind, Toast};
@@ -52,6 +53,8 @@ pub struct App {
     pub route: Route,
     /// Where Back goes, the last at the end.
     pub history: Vec<Route>,
+    /// A theme that is edited, drawn instead of the chosen one.
+    preview: Option<Theme>,
     /// The picture behind the window.
     pub picture: Option<iced::widget::image::Handle>,
     /// How long the effect behind the window has run.
@@ -156,6 +159,7 @@ impl App {
             },
             route: Route::Section(start),
             history: Vec::new(),
+            preview: None,
             picture: None,
             clock: 4.0,
             focused: true,
@@ -247,7 +251,7 @@ impl App {
             Message::Go(route) => return self.go(route),
             Message::Back => {
                 if let Some(route) = self.history.pop() {
-                    self.pages.close(&self.route);
+                    self.leave_page();
                     self.route = route;
                     return self.open();
                 }
@@ -338,7 +342,8 @@ impl App {
             Mode::Light => false,
             Mode::System => self.system_dark,
         };
-        let theme = self.env.themes.named(&prefs.theme);
+        let chosen = self.env.themes.named(&prefs.theme);
+        let theme = self.preview.as_ref().unwrap_or(chosen);
         self.env.ui = Ui::new(prefs, theme, dark, self.env.ui.window);
     }
 
@@ -354,12 +359,20 @@ impl App {
 
     fn go(&mut self, route: Route) -> Task<Message> {
         if route != self.route {
-            self.pages.close(&self.route);
+            self.leave_page();
             self.history.push(std::mem::replace(&mut self.route, route));
             let extra = self.history.len().saturating_sub(HISTORY);
             self.history.drain(..extra);
         }
         self.open()
+    }
+
+    /// What only counted for the page shown ends.
+    fn leave_page(&mut self) {
+        self.pages.close(&self.route);
+        if self.preview.take().is_some() {
+            self.restyle();
+        }
     }
 
     fn toast(&mut self, toast: Toast) {
@@ -396,6 +409,11 @@ impl App {
                 Do::Play(spec) => self.play(spec),
                 Do::StopGame(key) => self.ask_stop(key),
                 Do::Set(change) => self.set(change),
+                Do::Preview(theme) => {
+                    self.preview = theme.map(|theme| *theme);
+                    self.restyle();
+                    Task::none()
+                }
                 Do::Themes(themes) => {
                     self.env.themes = *themes;
                     self.restyle();

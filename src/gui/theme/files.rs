@@ -140,15 +140,15 @@ fn theme_at(path: &Path) -> Outcome<Value> {
         .ok_or_else(|| words::broken(&clean(&path.display().to_string())))
 }
 
-fn free_name(dir: &Path, name: &str) -> Outcome<String> {
+fn free_name(dir: &Path, name: &str, but: Option<&Path>) -> Outcome<String> {
     let name = name.trim();
     if name.is_empty() {
         return Err(words::NO_NAME.into());
     }
     let themes = Themes::load(dir);
-    let taken = themes
-        .entries()
-        .any(|(theme, _, _)| theme.name.eq_ignore_ascii_case(name));
+    let taken = themes.entries().any(|(theme, _, path)| {
+        theme.name.eq_ignore_ascii_case(name) && (but.is_none() || path != but)
+    });
     if taken {
         return Err(words::taken(&clean(name)));
     }
@@ -157,11 +157,26 @@ fn free_name(dir: &Path, name: &str) -> Outcome<String> {
 
 /// A new file in `dir`; nothing that is there is replaced.
 pub fn create(dir: &Path, name: &str, mut value: Value) -> Outcome<String> {
-    let name = free_name(dir, name)?;
+    let name = free_name(dir, name, None)?;
     value["name"] = Value::String(name.clone());
     std::fs::create_dir_all(dir).map_err(error)?;
     write_new(&file_for(dir, &name), &value)?;
     Ok(name)
+}
+
+/// Replaces the content of a theme of the user and gives it this name; the file
+/// stays. A file that is not a theme any more is left alone.
+pub fn save(dir: &Path, path: &Path, name: &str, mut value: Value) -> Outcome<String> {
+    theme_at(path)?;
+    let name = free_name(dir, name, Some(path))?;
+    value["name"] = Value::String(name.clone());
+    musutils::fs::write_atomic(path, text(&value)?).map_err(error)?;
+    Ok(name)
+}
+
+pub fn delete(path: &Path) -> Outcome<()> {
+    theme_at(path)?;
+    std::fs::remove_file(path).map_err(error)
 }
 
 /// Takes the theme of the file `source` into `dir`.

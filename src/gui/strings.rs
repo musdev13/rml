@@ -1578,6 +1578,20 @@ pub mod appearance {
     pub const LIGHT: &str = "Light";
     pub const SYSTEM: &str = "System";
     pub const THEME: &str = "Theme";
+    pub const NEW_THEME: &str = "New theme";
+    pub const EDIT: &str = "Edit and rename";
+    pub const COPY: &str = "Copy";
+    pub const DELETE: &str = "Delete";
+    pub const DELETED: &str = "Theme deleted";
+    pub const NAME: &str = "Name";
+    pub const ROLES: &str = "Colours of the theme (also of rml tui)";
+    pub const DARK_COLORS: &str = "Only here, dark mode";
+    pub const LIGHT_COLORS: &str = "Only here, light mode";
+    pub const DERIVED: &str = "derived";
+    pub const SAVE_THEME: &str = "Save theme";
+    pub const DISCARD: &str = "Discard";
+    pub const SAVED: &str = "Theme saved";
+    pub const BAD_COLOR: &str = "A colour is written as #rrggbb.";
     pub const USE: &str = "Use";
     pub const IN_USE: &str = "In use";
     pub const IMPORT_THEME: &str = "Import theme…";
@@ -1660,6 +1674,18 @@ pub mod appearance {
             HomeBlock::Discover => "Discover",
             HomeBlock::Screenshots => "Screenshots",
         }
+    }
+
+    pub fn copy_of(name: &str) -> String {
+        format!("{name} copy")
+    }
+
+    pub fn delete_title(name: &str) -> String {
+        format!("Delete the theme {name}?")
+    }
+
+    pub fn delete_text(path: &str) -> String {
+        format!("The file {path} is removed. This cannot be undone.")
     }
 
     pub fn imported(name: &str) -> String {
