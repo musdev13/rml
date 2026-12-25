@@ -9,7 +9,7 @@ mod instances;
 mod logs;
 mod modrinth;
 pub mod settings;
-pub mod suggest;
+pub use crate::shared::suggest_find as suggest;
 mod versions;
 
 use std::path::PathBuf;

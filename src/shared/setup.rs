@@ -1,6 +1,6 @@
 //! The directories of rml, and what `rml doctor` checks.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rmlib::core::cancellation::CancellationToken;
 use rmlib::core::config::{
@@ -8,9 +8,9 @@ use rmlib::core::config::{
     path_overrides,
 };
 use rmlib::core::dir_size::{DataDir, DirSize, data_dirs, dir_size};
-use rmlib::core::java::{JavaInstall, JavaKind, available_java};
 
 use super::{Outcome, error};
+use crate::cli::commands::config::{managed_java, writable};
 
 /// One directory of `paths.json`.
 #[derive(Clone, Debug)]
@@ -25,20 +25,6 @@ pub struct Directory {
     pub overridden: bool,
     pub exists: bool,
     pub writable: bool,
-}
-
-/// The first directory that exists, from the path up, takes new files.
-pub fn writable(path: &Path) -> bool {
-    path.ancestors()
-        .find(|dir| dir.exists())
-        .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok())
-}
-
-/// The runtimes in the runtime directory whose `java` is there.
-pub fn managed_java(runtime_path: &Path) -> Vec<JavaInstall> {
-    let mut found = available_java(runtime_path);
-    found.retain(|java| java.kind == JavaKind::Managed && java.executable.is_file());
-    found
 }
 
 pub fn directories() -> Outcome<Vec<Directory>> {

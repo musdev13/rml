@@ -1,12 +1,12 @@
 use crate::cli::fail;
-use crate::shared::setup::{managed_java, writable};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Subcommand, ValueEnum};
 use musutils::types::Status;
 use rmlib::core::cancellation::CancellationToken;
 use rmlib::core::config::{Paths, get_instances_path, get_servers_path, set_path};
 use rmlib::core::dir_size::{DataDir, data_dirs, dir_size};
+use rmlib::core::java::{JavaInstall, JavaKind, available_java};
 
 #[derive(Subcommand)]
 pub enum ConfigCommand {
@@ -141,6 +141,20 @@ fn dir_name(kind: DataDir) -> Option<&'static str> {
         DataDir::Servers => "servers",
         _ => return None,
     })
+}
+
+/// The first directory that exists, from the path up, takes new files.
+pub(crate) fn writable(path: &Path) -> bool {
+    path.ancestors()
+        .find(|dir| dir.exists())
+        .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok())
+}
+
+/// The runtimes in the runtime directory whose `java` is there.
+pub(crate) fn managed_java(runtime_path: &Path) -> Vec<JavaInstall> {
+    let mut found = available_java(runtime_path);
+    found.retain(|java| java.kind == JavaKind::Managed && java.executable.is_file());
+    found
 }
 
 pub async fn doctor(network: bool, json: bool) {
