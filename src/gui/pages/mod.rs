@@ -262,6 +262,13 @@ pages! {
     Soon(soon: soon::Soon) = _,
 }
 
+/// Whether the user typed a full path or one from the home directory. Asked of the
+/// text: `expand` would take any other from the directory the window was started in.
+fn is_full(text: &str) -> bool {
+    let path = std::path::Path::new(text.trim());
+    path.is_absolute() || path.starts_with("~")
+}
+
 /// For the tests of the whole interface.
 #[cfg(test)]
 pub mod testing {

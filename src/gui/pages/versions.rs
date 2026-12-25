@@ -269,9 +269,12 @@ async fn fetch() -> Outcome<Arc<Vec<Listed>>> {
 }
 
 async fn loader_builds(loader: usize, core: ServerCore, game: String) -> Builds {
+    #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
     let plain = |all: Vec<String>| {
         let stable = |v: &String| !v.contains("beta") && !v.contains("alpha");
-        all.into_iter().map(|v| (v.clone(), stable(&v))).collect()
+        all.into_iter()
+            .map(|v| (v.clone(), stable(&v)))
+            .collect::<Vec<_>>()
     };
     let found: Vec<(String, bool)> = match LOADERS.get(loader) {
         #[cfg(feature = "fabric")]
@@ -317,7 +320,7 @@ async fn install_loader(loader: &'static str, game: String, build: String) -> Ou
         "neoforge" => rmlib::extra::neoforge::install(game, build, None, None, None)
             .await
             .map_err(error),
-        _ => Err(format!("this build has no {loader}")),
+        _ => Err(format!("this build has no {loader} for {game} ({build})")),
     }
 }
 
@@ -424,7 +427,7 @@ impl Versions {
         };
         let json = form.id.is_none().then(|| {
             let path = musutils::fs::expand(form.json.trim());
-            form.wrong = !path.is_absolute();
+            form.wrong = !super::is_full(&form.json);
             path
         });
         if form.wrong || !form.parts.contains(&true) {

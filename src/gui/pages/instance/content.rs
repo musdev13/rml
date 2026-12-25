@@ -391,7 +391,7 @@ impl InstancePage {
         let source = musutils::fs::expand(text);
         *wrong = if text.is_empty() {
             Some(words::PATH_NONE)
-        } else if !source.is_absolute() {
+        } else if !super::super::is_full(text) {
             Some(words::PATH_RELATIVE)
         } else {
             None

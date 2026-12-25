@@ -223,7 +223,7 @@ impl Library {
         let known = |row: &Row| row.target.kind == TargetKind::Directory && row.target.dir == path;
         self.folder_error = if text.is_empty() {
             Some(strings::FOLDER_NONE)
-        } else if !path.is_absolute() {
+        } else if !super::is_full(text) {
             Some(strings::FOLDER_RELATIVE)
         } else if self.rows.iter().any(known) {
             Some(strings::FOLDER_KNOWN)

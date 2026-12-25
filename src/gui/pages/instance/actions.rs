@@ -304,7 +304,7 @@ impl InstancePage {
             return Effect::none();
         };
         let output = musutils::fs::expand(file.trim());
-        if !output.is_absolute() {
+        if !super::super::is_full(file) {
             *wrong = Some(words::FILE_RELATIVE);
             return Effect::none();
         }

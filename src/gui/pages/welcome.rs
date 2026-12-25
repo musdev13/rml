@@ -142,7 +142,7 @@ pub enum Message {
 
 fn full(root: &str) -> Option<PathBuf> {
     let path = musutils::fs::expand(root.trim());
-    (!root.trim().is_empty() && path.is_absolute()).then_some(path)
+    super::is_full(root).then_some(path)
 }
 
 /// Looks without writing anything.
