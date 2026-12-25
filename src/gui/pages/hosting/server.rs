@@ -867,7 +867,7 @@ impl Page for ServerPage {
                 if let Some(refused) = self.refused() {
                     return refused;
                 }
-                return delete(env, &self.name, Message::Delete);
+                return delete(&self.name, Message::Delete);
             }
             Message::Delete => {
                 let job = delete_job(env, self.name.clone());
@@ -1054,5 +1054,31 @@ impl ServerPage {
             Message::Sent(sent.await)
         }))
         .into()
+    }
+}
+
+#[cfg(test)]
+impl ServerPage {
+    /// As if the server ran with these players.
+    pub fn pretend_runs(&mut self, players: &[&str]) {
+        let mut row = (**self.row.as_ref().expect("the server was read")).clone();
+        row.state = ServerState::Running;
+        row.players = players.iter().map(|p| p.to_string()).collect();
+        row.lan = vec!["192.0.2.10:25565".into()];
+        row.pid = Some(4711);
+        row.eula = true;
+        self.row = Some(Arc::new(row));
+    }
+
+    pub fn row(&self) -> Arc<Row> {
+        self.row.clone().expect("the server was read")
+    }
+}
+
+#[cfg(test)]
+impl ServerPage {
+    /// What the tab Settings holds, as text.
+    pub fn stored(&self) -> String {
+        format!("{:?}", self.part)
     }
 }

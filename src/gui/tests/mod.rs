@@ -3,6 +3,7 @@
 mod catalog;
 mod flow;
 mod gallery;
+mod hosting;
 mod instance;
 mod prefs;
 mod shots;

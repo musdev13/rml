@@ -250,7 +250,11 @@ impl ServerPage {
             words::ONLINE,
             running.then_some(server.players.len()),
             None,
-            rows(online),
+            if running {
+                rows(online)
+            } else {
+                ui.muted(words::WHILE_RUNNING).into()
+            },
         );
 
         let white = switch(ui, words::ON, lists.whitelisted_only, move |on| {

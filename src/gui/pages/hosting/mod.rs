@@ -347,8 +347,7 @@ fn controls<'a, M: Clone + 'a>(
 }
 
 /// Deletes a stopped server, after its name is typed.
-fn delete<M>(env: &Env, name: &str, yes: M) -> Effect<M> {
-    let _ = env;
+fn delete<M>(name: &str, yes: M) -> Effect<M> {
     Do::Confirm(Confirm {
         title: words::delete_what(name),
         text: words::DELETE_TEXT.into(),
@@ -388,4 +387,15 @@ fn note<'a, M: 'a>(ui: &Ui, shape: Icon, color: Color, text: String) -> Element<
         .spacing(8)
         .align_y(Center)
         .into()
+}
+
+/// The tests of the whole interface reach the pages through these.
+#[cfg(test)]
+pub mod testing {
+    pub use super::Control;
+    pub use super::content::Message as ServerContent;
+    pub use super::new::{Field as NewField, Message as ServerNewMessage, Want};
+    pub use super::server::{Message as ServerMessage, ServerPage};
+    pub use super::settings::{Key as ServerKey, Message as ServerSettings};
+    pub use super::world::Message as ServerWorld;
 }

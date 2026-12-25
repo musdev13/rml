@@ -39,6 +39,13 @@ pub enum Key {
 #[derive(Clone, Default, PartialEq)]
 pub struct Typed(String);
 
+#[cfg(test)]
+impl From<String> for Typed {
+    fn from(text: String) -> Self {
+        Self(text)
+    }
+}
+
 impl std::fmt::Debug for Typed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("…")
@@ -412,10 +419,11 @@ impl ServerPage {
             })
         };
 
-        let build = stored.build.as_deref().map(sanitize).unwrap_or_default();
+        let build = stored.build.as_deref().map(|b| format!(" {}", sanitize(b)));
         let runs = format!(
-            "{} {build} · Minecraft {}",
+            "{}{} · Minecraft {}",
             stored.core.title(),
+            build.unwrap_or_default(),
             sanitize(&stored.version)
         );
         let change = text_button(ui, words::CHANGE)
