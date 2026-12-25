@@ -8,7 +8,6 @@ use rmlib::extra::ely::skins::{ElySession, ElySkins};
 use serde::Serialize;
 
 use crate::cli::fail;
-use crate::shared::accounts::site_session;
 
 #[cfg(feature = "tui")]
 pub use skins::filter_of;
@@ -74,7 +73,10 @@ impl Context {
         let dir = self.auth_path.as_deref();
         match self.cookie.as_deref() {
             Some(key) => ElySession::parse(key),
-            None => site_session(dir, self.site_account.as_deref()),
+            None => match &self.site_account {
+                Some(name) => rmlib::extra::ely::skins::site_session_at(dir, name),
+                None => rmlib::extra::ely::skins::resolve_session(None, dir),
+            },
         }
         .map(ElySkins::new)
         .unwrap_or_else(|e| fail(format_args!("{e} (see `rml ely session --help`)")))

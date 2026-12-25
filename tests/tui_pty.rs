@@ -857,7 +857,8 @@ fn a_server_started_from_the_interface_survives_it_and_its_terminal() {
     wait_until("the server did not survive the terminal", running);
 
     let mut tui = Tui::spawn(&home, &["tui", "hosting"], true);
-    tui.wait_for("Done (0.1s)!");
+    // The line is wrapped after "Done"
+    tui.wait_for("(0.1s)!");
     tui.press("\r");
     tui.press("list\r");
     tui.wait_for("0 of a max of 20");

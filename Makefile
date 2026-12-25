@@ -61,6 +61,7 @@ gui-shots:
 	@echo "Pictures in target/gui-shots/"
 
 check: fmt-check clippy clippy-no-default
+	cargo clippy --all-targets --all-features -- -D warnings
 	cargo test --all-features
 	# Not to leave a binary with fewer features in target/debug
 	cargo build
@@ -113,7 +114,7 @@ help:
 	@echo "Usage: make <target>"
 	@echo ""
 	@echo "  quick             fmt-check, clippy and the tests matching T: make quick T=completion"
-	@echo "                    (extra cargo flags: F=\"--features ...\")"
+	@echo "                    (all features; others with F=\"--features ...\")"
 	@echo ""
 	@echo "  fmt               Format code"
 	@echo "  fmt-check         Check formatting"
@@ -127,7 +128,7 @@ help:
 	@echo "  check-quilt       cargo check with only 'quilt'"
 	@echo "  check-neoforge    cargo check with only 'neoforge'"
 	@echo "  check-all         run all of the above check-* targets"
-	@echo "  check             fmt-check + both clippys + test --all-features + build"
+	@echo "  check             fmt-check + three clippys + test --all-features + build"
 	@echo "  check-ci          full matrix, as in CI: both clippys, check-all, check-gui, 5 test runs, build"
 	@echo ""
 	@echo "  check-variants    Clippy with the default features and 'tui' or 'gui'"
