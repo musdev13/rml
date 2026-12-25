@@ -490,3 +490,93 @@ async fn home_and_the_forms() {
             .await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_instance() {
+    use super::instance::{instance, jar};
+    use crate::gui::pages::testing::{
+        ActionMessage, ContentMessage, InstanceMessage, SettingKey, SettingsMessage, WorldMessage,
+    };
+    use crate::shared::content::ContentKind;
+
+    let tabs = [
+        (InstanceTab::Overview, "overview"),
+        (InstanceTab::Mods, "mods"),
+        (InstanceTab::ResourcePacks, "resourcepacks"),
+        (InstanceTab::Shaders, "shaders"),
+        (InstanceTab::Worlds, "worlds"),
+        (InstanceTab::Servers, "servers"),
+        (InstanceTab::Screenshots, "screenshots"),
+        (InstanceTab::Snapshots, "snapshots"),
+        (InstanceTab::Logs, "logs"),
+        (InstanceTab::Settings, "settings"),
+    ];
+    for mode in [Mode::Dark, Mode::Light] {
+        let name = |what: &str| format!("{}/instance-{what}", mode.id());
+        let mut bench = Bench::new(&prefs(mode));
+        let dir = instance(&bench, "Fabric Survival");
+        jar(
+            &dir.join("mods/fabric-api.jar"),
+            "fabric-api",
+            "Fabric API",
+            "0.115.0+1.21.1",
+        );
+        let instances = rmlib::extra::instances::Instances::at(dir.parent().unwrap());
+        let snapshots = instances.snapshots("Fabric Survival").unwrap();
+        snapshots
+            .create(Some("before adding mods"), |_| {})
+            .unwrap();
+        bench.open("Fabric Survival", InstanceTab::Overview).await;
+
+        bench.app.pages.instance().forget();
+        assert!(drawn(&bench.shoot(&name("loading"), WIDE).await));
+        let env = &bench.app.env;
+        let _ = bench
+            .app
+            .pages
+            .instance()
+            .fail("rml.json: line 3 is not valid", env);
+        assert!(drawn(&bench.shoot(&name("error"), WIDE).await));
+
+        for (tab, what) in tabs {
+            bench.open("Fabric Survival", tab).await;
+            assert!(drawn(&bench.shoot(&name(what), WIDE).await));
+            bench.shoot(&name(what), SMALL).await;
+        }
+
+        let set = SettingsMessage::Set(SettingKey::Ram, "8G".into());
+        bench.on(InstanceMessage::Settings(set)).await;
+        bench.shoot(&name("settings-changed"), SMALL).await;
+
+        bench.open("Fabric Survival", InstanceTab::Mods).await;
+        let pick = ContentMessage::PickAll(ContentKind::Mods, true);
+        bench.on(InstanceMessage::Content(pick)).await;
+        bench.shoot(&name("mods-picked"), SMALL).await;
+        let export = InstanceMessage::Actions(ActionMessage::AskExport);
+        bench.on(export).await;
+        bench.shoot(&name("export"), SMALL).await;
+        let backup = InstanceMessage::Worlds(WorldMessage::AskBackup(None));
+        bench.on(backup).await;
+        bench.shoot(&name("backup"), WIDE).await;
+        bench.on(InstanceMessage::Close).await;
+        let menu = InstanceMessage::Menu(crate::gui::pages::testing::HeaderMenu::More);
+        bench.on(menu).await;
+        bench.shoot(&name("menu"), WIDE).await;
+
+        let empty = instance_empty(&bench);
+        for (tab, what) in tabs {
+            bench.open(&empty, tab).await;
+            assert!(drawn(
+                &bench.shoot(&name(&format!("{what}-empty")), SMALL).await
+            ));
+        }
+    }
+}
+
+/// An instance with nothing in it.
+fn instance_empty(bench: &Bench) -> String {
+    let dir = bench.dir.path().join("instances/Empty");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("rml.json"), r#"{ "version_id": "26.2" }"#).unwrap();
+    "Empty".into()
+}

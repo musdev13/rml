@@ -5,11 +5,16 @@
 
 mod game;
 mod home;
+mod instance;
 mod instance_import;
 mod instance_new;
 mod launch;
 mod library;
+mod modrinth;
+mod project;
 mod soon;
+mod target;
+mod versions;
 
 use std::time::Instant;
 
@@ -205,13 +210,22 @@ pages! {
     InstanceNew(instance_new: instance_new::InstanceNew) = Route::InstanceNew,
     InstanceImport(instance_import: instance_import::InstanceImport) = Route::InstanceImport,
     Launch(launch: launch::Launch) = Route::Launch(_),
+    Instance(instance: instance::InstancePage) = Route::Instance { .. },
+    Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),
+    Project(project: project::ProjectPage) = Route::Project { .. },
+    Versions(versions: versions::Versions) = Route::Section(Section::Versions),
     Soon(soon: soon::Soon) = _,
 }
 
 /// For the tests of the whole interface.
 #[cfg(test)]
 pub mod testing {
+    pub use super::instance::testing::*;
     pub use super::library::{Library, Message as LibraryMessage};
+    pub use super::modrinth::Modrinth;
+    pub use super::project::{Message as ProjectMessage, ProjectPage, Tab as ProjectTab};
+    pub use super::target::Target;
+    pub use super::versions::{Message as VersionsMessage, Tab as VersionsTab, Versions};
 
     pub use super::home::{Message as HomeMessage, OwnServer, Project, ServerWord, Update};
     pub use super::instance_import::Message as ImportMessage;
@@ -219,6 +233,18 @@ pub mod testing {
     pub use super::launch::{Field, Message as LaunchMessage, Start as LaunchStart};
 
     impl super::Pages {
+        pub fn modrinth(&mut self) -> &mut Modrinth {
+            &mut self.modrinth
+        }
+
+        pub fn project(&mut self) -> &mut ProjectPage {
+            &mut self.project
+        }
+
+        pub fn versions(&mut self) -> &mut Versions {
+            &mut self.versions
+        }
+
         pub fn library(&mut self) -> &mut Library {
             &mut self.library
         }
@@ -235,6 +261,10 @@ pub mod testing {
         /// What the import page would make and did make.
         pub fn import(&self) -> (String, Option<String>) {
             self.instance_import.state()
+        }
+
+        pub fn instance(&mut self) -> &mut InstancePage {
+            &mut self.instance
         }
     }
 }

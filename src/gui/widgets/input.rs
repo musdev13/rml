@@ -300,3 +300,36 @@ pub fn tabs<'a, T: Copy + PartialEq + 'a, M: Clone + 'a>(
     ));
     stack![container(row).width(Fill), line].into()
 }
+
+/// A box to tick.
+pub fn check<'a, M: 'a>(
+    ui: &Ui,
+    label: &'a str,
+    on: bool,
+    on_toggle: impl Fn(bool) -> M + 'a,
+) -> Element<'a, M> {
+    let c = ui.c;
+    let radius = ui.size.radius_small().min(4.0);
+    let mut check = iced::widget::checkbox(on)
+        .on_toggle(on_toggle)
+        .size(16)
+        .spacing(if label.is_empty() { 0 } else { 8 })
+        .style(move |_, status| {
+            use iced::widget::checkbox::{Status, Style};
+            let checked = match status {
+                Status::Active { is_checked }
+                | Status::Hovered { is_checked }
+                | Status::Disabled { is_checked } => is_checked,
+            };
+            Style {
+                background: if checked { c.accent } else { c.sunken }.into(),
+                icon_color: c.bg,
+                border: super::border(if checked { c.accent } else { c.line }, radius),
+                text_color: Some(c.text),
+            }
+        });
+    if !label.is_empty() {
+        check = check.label(label).text_size(ui.md());
+    }
+    check.into()
+}

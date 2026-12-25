@@ -1,0 +1,193 @@
+//! What the two interfaces know about Modrinth.
+
+use std::path::Path;
+
+use rmlib::extra::instances::Instances;
+use rmlib::extra::modrinth::{
+    ProjectType, Version, download_to_sha512, hash, prefer_loader, version,
+    version::versions_from_hashes,
+};
+
+use super::text::clean;
+use super::{Outcome, error};
+
+pub fn project_type(kind: &str) -> Option<ProjectType> {
+    Some(match kind {
+        "mod" => ProjectType::Mod,
+        "modpack" => ProjectType::Modpack,
+        "resourcepack" => ProjectType::Resourcepack,
+        "shader" => ProjectType::Shader,
+        "datapack" => ProjectType::Datapack,
+        "plugin" => ProjectType::Plugin,
+        "world" => ProjectType::World,
+        _ => return None,
+    })
+}
+
+/// A description without the pictures and HTML of a web page.
+pub fn plain(lines: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut code = false;
+    for line in lines {
+        let trimmed = line.trim();
+        code ^= trimmed.starts_with("```");
+        if !code && (is_rule(trimmed) || trimmed.to_ascii_lowercase().starts_with("<hr")) {
+            // Right below a text it makes that a heading
+            match out.last_mut() {
+                Some(above) if trimmed.starts_with('-') && is_text(above) => {
+                    *above = format!("## {}", above.trim());
+                }
+                _ => out.push("---".into()),
+            }
+            continue;
+        }
+        let mut text = String::new();
+        let mut rest = line.as_str();
+        while let Some(start) = rest.find('<') {
+            text.push_str(&rest[..start]);
+            let tag = &rest[start..];
+            let is_tag = tag[1..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!');
+            match tag.find('>') {
+                Some(end) if is_tag => rest = &tag[end + 1..],
+                _ => {
+                    text.push('<');
+                    rest = &tag[1..];
+                }
+            }
+        }
+        text.push_str(rest);
+        let text = links(&text);
+        let was_text = !line.trim().is_empty();
+        if text.trim().is_empty() && (was_text || out.last().is_none_or(|l| l.is_empty())) {
+            continue;
+        }
+        out.push(text.trim_end().to_string());
+    }
+    out
+}
+
+/// Whether the line is a line across the page in Markdown.
+pub fn is_rule(line: &str) -> bool {
+    let mut marks = line.chars().filter(|c| !c.is_whitespace());
+    let Some(first) = marks.next().filter(|c| "-*_".contains(*c)) else {
+        return false;
+    };
+    let mut more = 0;
+    marks.all(|c| {
+        more += 1;
+        c == first
+    }) && more >= 2
+}
+
+/// Plain text, not a heading, list, quote or table.
+fn is_text(line: &str) -> bool {
+    let line = line.trim_start();
+    !line.is_empty() && !is_rule(line) && !line.starts_with(['#', '-', '*', '>', '|', '`'])
+}
+
+/// `[text](address)` as the text, and `![text](address)` as nothing.
+fn links(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let picture = rest[..open].ends_with('!');
+        let inside = &rest[open + 1..];
+        // The bracket that closes this one: a link may hold a picture
+        let mut depth = 1;
+        let close = inside.char_indices().find_map(|(i, c)| {
+            depth += match c {
+                '[' => 1,
+                ']' => -1,
+                _ => 0,
+            };
+            (depth == 0).then_some(i)
+        });
+        let end = close.and_then(|close| {
+            let after = inside[close + 1..].strip_prefix('(')?;
+            Some((close, close + 2 + after.find(')')? + 1))
+        });
+        let Some((close, end)) = end else {
+            out.push_str(&rest[..=open]);
+            rest = inside;
+            continue;
+        };
+        if picture {
+            out.push_str(&rest[..open - 1]);
+        } else {
+            out.push_str(&rest[..open]);
+            out.push_str(&links(&inside[..close]));
+        }
+        rest = &inside[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Puts the build for `loader` itself before the others of the same release.
+pub fn own_builds_first(versions: &mut [Version], loader: &str) {
+    for at in 0..versions.len() {
+        let rest = &versions[at..];
+        let own = &prefer_loader(rest, &rest[0], loader).id;
+        if let Some(by) = rest.iter().position(|v| v.id == *own) {
+            versions[at..=at + by].rotate_right(1);
+        }
+    }
+}
+
+/// The projects of the files in these folders of a game directory.
+pub async fn present(dir: &Path, folders: &[&str]) -> Vec<String> {
+    // A server made from Bukkit has plugins
+    let dirs: Vec<_> = folders.iter().map(|folder| dir.join(folder)).collect();
+    let hashes = tokio::task::spawn_blocking(move || {
+        let entries = dirs
+            .into_iter()
+            .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten());
+        let is_file = |name: &str| {
+            let name = name.strip_suffix(".disabled").unwrap_or(name);
+            name.ends_with(".jar") || name.ends_with(".zip")
+        };
+        entries
+            .filter(|e| is_file(&e.file_name().to_string_lossy()))
+            .filter_map(|e| hash::sha1_file(&e.path()).ok())
+            .collect::<Vec<String>>()
+    });
+    let hashes = hashes.await.unwrap_or_default();
+    let mut found = Vec::new();
+    for batch in hashes.chunks(500) {
+        let batch: Vec<&str> = batch.iter().map(String::as_str).collect();
+        // Only a mark: without it the plan still says what is there
+        if let Ok(known) = versions_from_hashes(&batch).await {
+            found.extend(known.into_values().map(|v| v.project_id));
+        }
+    }
+    found
+}
+
+/// A version of a modpack as a new instance: the name of the pack and of the instance.
+pub async fn install_pack(
+    instances: Instances,
+    version_id: &str,
+    say: impl Fn(String) + Clone + Send + Sync + 'static,
+) -> Outcome<(String, String)> {
+    let chosen = version::get_version(version_id).await.map_err(error)?;
+    let file = chosen.primary_file().ok_or("this version has no file")?;
+    let hash = file.hashes.sha512.as_deref();
+    let hash = hash.ok_or("this file has no SHA-512 to check it with")?;
+    say(format!("downloading {}", clean(&file.filename)));
+    let dir = tempfile::tempdir().map_err(error)?;
+    let archive = dir.path().join("pack.mrpack");
+    download_to_sha512(&file.url, &archive, hash)
+        .await
+        .map_err(error)?;
+    let progress = say.clone();
+    let made = instances
+        .import_mrpack(&archive, None, move |done, total| {
+            progress(format!("downloading {done}/{total} files"));
+        })
+        .await
+        .map_err(error)?;
+    Ok((clean(&chosen.name), made.instance.name))
+}

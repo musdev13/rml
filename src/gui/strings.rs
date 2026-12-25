@@ -562,3 +562,504 @@ pub const ICON_DEFAULT: &str = "Default";
 pub fn icons_hint(dir: &str) -> String {
     format!("Put PNG files into {dir} to choose them here.")
 }
+
+// The page of an instance
+
+pub mod instance {
+    pub const TAB_OVERVIEW: &str = "Overview";
+    pub const TAB_MODS: &str = "Mods";
+    pub const TAB_PACKS: &str = "Resource packs";
+    pub const TAB_SHADERS: &str = "Shaders";
+    pub const TAB_WORLDS: &str = "Worlds";
+    pub const TAB_SERVERS: &str = "Servers";
+    pub const TAB_SCREENSHOTS: &str = "Screenshots";
+    pub const TAB_SNAPSHOTS: &str = "Snapshots";
+    pub const TAB_LOGS: &str = "Logs";
+    pub const TAB_SETTINGS: &str = "Settings";
+
+    pub const FAILED: &str = "This instance could not be read";
+    pub const PART_FAILED: &str = "This could not be read";
+    pub const RUNNING: &str = "Close the game first: it has these files open.";
+    pub const MORE_PLAY: &str = "More ways to play";
+    pub const PLAY_GO: &str = "Play";
+    pub const COPY: &str = "Copy…";
+    pub const RENAME: &str = "Rename…";
+    pub const TAKE: &str = "Take a snapshot…";
+    pub const ROLL_BACK: &str = "Roll back…";
+    pub const EXPORT: &str = "Export as .mrpack…";
+    pub const SHORTCUT_ADD: &str = "Add to application menu";
+    pub const SHORTCUT_DESKTOP: &str = "Add to the desktop";
+    pub const SHORTCUT_REMOVE: &str = "Remove from application menu";
+    pub const DELETE: &str = "Delete…";
+
+    pub const CRASHED: &str = "The last run stopped with an error.";
+    pub const SEE_LOGS: &str = "See the log";
+    pub const TIME_PLAYED: &str = "Time played";
+    pub const LAUNCHES: &str = "Launches";
+    pub const LAST_SESSION: &str = "Last session";
+    pub const LAST_PLAYED: &str = "Last played";
+    pub const JUMP_BACK: &str = "Jump back in";
+    pub const PLAY_WORLD: &str = "Play world";
+    pub const JOIN: &str = "Join";
+    pub const LATEST_SHOT: &str = "Latest screenshot";
+    pub const ALL_SHOTS: &str = "All screenshots";
+    pub const NOT_PLAYED: &str = "Not played yet";
+    pub const NOT_PLAYED_TEXT: &str = "Press Play. What is missing is installed first.";
+    pub const THIS: &str = "This instance";
+    pub const MEMORY: &str = "Memory";
+    pub const JAVA: &str = "Java";
+    pub const JAVA_USUAL: &str = "Matching the version";
+    pub const ACCOUNT: &str = "Account";
+    pub const OFFLINE_ACCOUNT: &str = "offline";
+    pub const MODPACK: &str = "Modpack";
+    pub const SNAPSHOT: &str = "Snapshot";
+    pub const NONE_YET: &str = "none yet";
+    pub const FOLDER: &str = "Folder";
+    pub const EDIT: &str = "Edit";
+    pub const SHOW_ALL: &str = "Show all";
+
+    pub const FILTER: &str = "Filter";
+    pub const ADD_FILE: &str = "Add file";
+    pub const FIND: &str = "Find on Modrinth";
+    pub const CHECK: &str = "Check for updates";
+    pub const CHECKING: &str = "Checking…";
+    pub const NAME: &str = "Name";
+    pub const VERSION: &str = "Version";
+    pub const SIZE: &str = "Size";
+    pub const ENABLED: &str = "Enabled";
+    pub const ON: &str = "On";
+    pub const OFF: &str = "Off";
+    pub const DETAILS: &str = "Details";
+    pub const REMOVE: &str = "Remove";
+    pub const ENABLE: &str = "Enable";
+    pub const DISABLE: &str = "Disable";
+    pub const UPGRADE: &str = "Upgrade";
+    pub const NOTHING_MATCHES: &str = "Nothing matches the filter.";
+    pub const NO_MODS: &str = "No mods yet";
+    pub const NO_PACKS: &str = "No resource packs";
+    pub const NO_SHADERS: &str = "No shader packs";
+    pub const EMPTY_CONTENT: &str = "Find them on Modrinth, or add a file from disk.";
+    pub const VANILLA: &str = "Vanilla does not load mods";
+    pub const VANILLA_TEXT: &str =
+        "Choose Fabric, Quilt or NeoForge in the settings, then add mods.";
+    pub const CHOOSE_LOADER: &str = "Choose a loader";
+    pub const LOCK_FILE: &str = "Mod lock file";
+    pub const LOCK_TEXT: &str = "Record file names, states and hashes, to see later what changed.";
+    pub const LOCKED_TEXT: &str = "rml-mods.lock.json records the file names, states and hashes.";
+    pub const VERIFY: &str = "Verify";
+    pub const LOCK: &str = "Create lock file";
+    pub const LOCK_AGAIN: &str = "Record again";
+    pub const LOCK_WRITTEN: &str = "Lock file written";
+    pub const LOCK_CLEAN: &str = "Everything is as the lock file says";
+    pub const REMOVE_MOD_TEXT: &str =
+        "The jar is taken out of the instance. A backup copy is kept.";
+    pub const REMOVE_FILE_TEXT: &str = "The file is taken out of the instance.";
+    pub const ADD_FILE_TITLE: &str = "Add a file";
+    pub const PATH: &str = "Path of the file";
+    pub const ADD_FILE_HELP: &str = "It is copied in. A file of the same name is not replaced.";
+    pub const PATH_NONE: &str = "Enter the path of a file.";
+    pub const PATH_RELATIVE: &str = "Give the whole path, such as ~/Downloads/file.jar.";
+    pub const LOOK_UP: &str = "Look up on Modrinth";
+    pub const STATE: &str = "State";
+    pub const DISABLED: &str = "Disabled";
+    pub const CHANNEL_RELEASE: &str = "Releases only";
+    pub const CHANNEL_BETA: &str = "Releases and betas";
+    pub const CHANNEL_ALPHA: &str = "Everything, alphas too";
+    pub const ALLOW: &str = "Upgrade despite listed incompatibilities";
+    pub const UP_TO_DATE: &str = "Everything is up to date";
+    pub const UPGRADE_NOTE: &str =
+        "A snapshot is taken before any file changes. Roll back undoes the upgrade.";
+    pub const BLOCKED: &str = "Blocked by the problems above.";
+    pub const CLOSE: &str = "Close";
+
+    pub const NO_WORLDS: &str = "No worlds yet";
+    pub const NO_WORLDS_TEXT: &str = "Worlds you create in the game show here, with their backups.";
+    pub const NOT_BACKED: &str = "Not backed up before launches.";
+    pub const CHANGE: &str = "Change";
+    pub const BACK_UP_ALL: &str = "Back up all";
+    pub const BACK_UP: &str = "Back up";
+    pub const KEEP: &str = "Keep only the newest";
+    pub const KEEP_HELP: &str = "Empty keeps every backup. Older backups made by rml are deleted.";
+    pub const KEEP_WRONG: &str = "Write a number above zero, or nothing.";
+    pub const FORCE_BACKUP: &str = "Back up even if the world is open in the game";
+    pub const FORCE_RESTORE: &str = "Restore even if the world is open in the game";
+    pub const NO_BACKUPS: &str = "no backups";
+    pub const DELETED_WORLD: &str = "deleted";
+    pub const BACKUPS: &str = "Backups";
+    pub const HIDE_BACKUPS: &str = "Hide backups";
+    pub const RESTORE: &str = "Restore…";
+    pub const RESTORE_GO: &str = "Restore";
+    pub const REPLACE: &str = "Replace it";
+    pub const AS_COPY: &str = "Another world";
+    pub const RESTORE_NOTE: &str =
+        "A world that is replaced is backed up first, so this can be undone.";
+    pub const WORLD_NAME: &str = "Name of the world";
+    pub const NAME_TAKEN: &str = "Choose a name that is not taken.";
+
+    pub const NO_SERVERS: &str = "No servers in the list";
+    pub const NO_SERVERS_TEXT: &str =
+        "The multiplayer list of the game shows here. Add an address, or add one inside the game.";
+    pub const SERVERS_TEXT: &str = "The multiplayer list the game shows.";
+    pub const ADD_SERVER: &str = "Add server";
+    pub const ADD_SERVER_TITLE: &str = "Add a server";
+    pub const ADDRESS: &str = "Address";
+    pub const ADDRESS_HELP: &str = "host, host:port or [IPv6]:port";
+    pub const NAME_NONE: &str = "Enter a name.";
+    pub const ADDRESS_WRONG: &str = "Enter an address such as play.example.net or 192.0.2.5:25565.";
+    pub const REMOVE_SERVER_TEXT: &str =
+        "The game no longer shows it. You can add the address again.";
+
+    pub const NO_SHOTS: &str = "No screenshots";
+    pub const NO_SHOTS_TEXT: &str = "Press F2 in the game; the picture appears here.";
+    pub const OPEN_NEWEST: &str = "Open newest";
+    pub const OPEN_VIEWER: &str = "Open in the system viewer";
+    pub const DELETE_SHOT: &str = "Delete screenshot";
+    pub const DELETE_SHOT_TITLE: &str = "Delete this screenshot?";
+    pub const DELETE_WORD: &str = "Delete";
+    pub const SHOW_MORE: &str = "Show more";
+
+    pub const NO_SNAPSHOTS: &str = "No snapshots";
+    pub const NO_SNAPSHOTS_TEXT: &str = "A snapshot is taken by itself before an upgrade. You can take one before changing mods by hand.";
+    pub const SNAPSHOTS_TEXT: &str = "Mods, settings and packs, not worlds. The last 10 automatic ones are kept; manual ones stay.";
+    pub const TAKE_TITLE: &str = "Take a snapshot";
+    pub const TAKE_GO: &str = "Take snapshot";
+    pub const MESSAGE: &str = "Message";
+    pub const MESSAGE_EXAMPLE: &str = "before adding mods";
+    pub const MESSAGE_HELP: &str =
+        "Saves mods, their settings, resource packs, shader packs and game options.";
+    pub const MANUAL: &str = "manual";
+    pub const AUTO: &str = "auto";
+    pub const NO_MESSAGE: &str = "no message";
+    pub const ROLL_GO: &str = "Roll back";
+    pub const ROLL_NOTE: &str =
+        "The current state is saved as an automatic snapshot first. Worlds are not touched.";
+    pub const DELETE_SNAPSHOT: &str = "Delete snapshot";
+    pub const UNFINISHED: &str = "A rollback was not finished.";
+    pub const UNFINISHED_TEXT: &str = "Finish it before anything else changes.";
+    pub const RECOVER: &str = "Recover";
+    pub const NOTHING_SNAPSHOT: &str = "This instance has no snapshot yet.";
+
+    pub const NO_LOG: &str = "No log yet";
+    pub const NO_LOG_TEXT: &str = "The log of the last run shows here after you play.";
+    pub const LOG_FILE: &str = "logs/latest.log";
+    pub const ALL_LOGS: &str = "All logs and reports";
+
+    pub const COPY_TITLE: &str = "Copy this instance";
+    pub const COPY_NAME: &str = "Name of the copy";
+    pub const COPY_HELP: &str =
+        "Worlds, mods, snapshots and world backups are copied. Time played starts from nothing.";
+    pub const COPY_GO: &str = "Copy";
+    pub const RENAME_TITLE: &str = "Rename this instance";
+    pub const NEW_NAME: &str = "New name";
+    pub const RENAME_HELP: &str = "Its menu entry is renewed.";
+    pub const RENAME_GO: &str = "Rename";
+    pub const EXPORT_TITLE: &str = "Export as .mrpack";
+    pub const EXPORT_FILE: &str = "File";
+    pub const PACK_VERSION: &str = "Pack version";
+    pub const INCLUDE: &str = "More files or folders";
+    pub const INCLUDE_HELP: &str = "Relative to the instance folder, separated by commas.";
+    pub const EXPORT_NOTE: &str = "Look through config before you share: mod settings go into the pack as they are. Worlds, logs, screenshots, snapshots, backups, account files and rml.json stay out.";
+    pub const EXPORT_GO: &str = "Export";
+    pub const FILE_EXISTS: &str = "A file of this name exists: choose another one.";
+    pub const FILE_RELATIVE: &str = "Give the whole path of the file.";
+    pub const DELETE_TEXT: &str =
+        "Its worlds, mods, screenshots, snapshots and backups are deleted for good.";
+    pub const SHOW_TITLE: &str = "Settings";
+    pub const TEXT: &str = "Text";
+    pub const JSON: &str = "JSON";
+    pub const COPY_CLIPBOARD: &str = "Copy to the clipboard";
+    pub const COPY_COMMAND: &str = "Copy the command";
+
+    pub const GENERAL: &str = "General";
+    pub const GAME: &str = "Game";
+    pub const ADVANCED: &str = "Advanced: Java, arguments, wrapper, folders";
+    pub const SHOW_TEXT: &str = "Show as text or JSON";
+    pub const DEFAULT: &str = "Default";
+    pub const SAVE: &str = "Save changes";
+    pub const DISCARD: &str = "Discard";
+    pub const ONLY_CHANGED: &str = "Only what you changed is saved.";
+    pub const SAVED: &str = "Settings saved";
+    pub const UNREADABLE_SETTINGS: &str = "Stored settings could not be read";
+    pub const BAD_MEMORY: &str = "Memory: write a number with M or G, such as 4G.";
+    pub const BAD_WINDOW: &str = "Window size: write width x height, such as 1280x720.";
+    pub const BAD_VERSION: &str = "Choose a Minecraft version.";
+    pub const BAD_BACKUP: &str = "Backups to keep: write a number above zero, or nothing.";
+    pub const NO_ACCOUNT: &str = "No account (offline nickname)";
+    pub const NO_LOADER: &str = "Vanilla";
+
+    pub fn remove_what(name: &str) -> String {
+        format!("Remove {name}?")
+    }
+    pub fn remove_many(count: usize) -> String {
+        format!("Remove {count} files?")
+    }
+    pub fn selected(count: usize) -> String {
+        format!("{count} selected")
+    }
+    pub fn show_more(left: usize) -> String {
+        format!("{SHOW_MORE} ({left} left)")
+    }
+    pub fn upgrade_count(count: usize) -> String {
+        match count {
+            1 => "Upgrade 1 file".into(),
+            _ => format!("Upgrade {count} files"),
+        }
+    }
+    pub fn lock_report(missing: usize, changed: usize, extra: usize) -> String {
+        format!("Compared with the lock file: {missing} missing, {changed} changed, {extra} new")
+    }
+    pub fn pictures(count: usize) -> String {
+        match count {
+            1 => "1 picture.".into(),
+            _ => format!("{count} pictures, newest first."),
+        }
+    }
+    pub fn kept(keep: u32) -> String {
+        format!("Backed up before every launch, the newest {keep} are kept.")
+    }
+    pub fn backup_count(count: usize) -> String {
+        match count {
+            0 => NO_BACKUPS.into(),
+            1 => "1 backup".into(),
+            _ => format!("{count} backups"),
+        }
+    }
+    pub fn roll_title(id: u64) -> String {
+        format!("Roll back to snapshot {id}")
+    }
+    pub fn delete_snapshot(id: u64) -> String {
+        format!("Delete snapshot {id}?")
+    }
+    pub fn delete_snapshot_text(message: &str) -> String {
+        format!("“{message}” can then no longer be restored.")
+    }
+    pub fn files(count: usize) -> String {
+        format!("{count} files")
+    }
+    pub fn exported(file: &str, linked: usize, stored: usize, skipped: usize) -> String {
+        let mut text = format!("Exported {file}: {linked} files from Modrinth, {stored} stored");
+        if skipped > 0 {
+            text.push_str(&format!(", {skipped} links or special files left out"));
+        }
+        text
+    }
+    pub fn default_is(value: &str) -> String {
+        format!("Default: {value}")
+    }
+}
+
+// Modrinth, a project and the versions
+
+pub mod catalog {
+    pub const SEARCH: &str = "Search Modrinth";
+    pub const INTO: &str = "Install into";
+    pub const NO_TARGET: &str = "Nothing to install into";
+    pub const FIND_TARGET: &str = "Find an instance, folder or server";
+    pub const INSTANCE: &str = "Instance";
+    pub const SERVER: &str = "Server";
+    pub const FOLDER: &str = "Folder";
+    pub const TYPES: [&str; 8] = [
+        "All",
+        "Mods",
+        "Modpacks",
+        "Resource packs",
+        "Shaders",
+        "Data packs",
+        "Plugins",
+        "Worlds",
+    ];
+    pub const SORTS: [&str; 5] = ["Relevance", "Downloads", "Follows", "Newest", "Updated"];
+    pub const SIDES: [&str; 3] = ["Any", "Required", "Optional"];
+    pub const GAME_VERSION: &str = "Game version";
+    pub const ADD_VERSION: &str = "Add…";
+    pub const LOADER: &str = "Loader";
+    pub const CATEGORY: &str = "Category";
+    pub const CLIENT_SIDE: &str = "On the client";
+    pub const SERVER_SIDE: &str = "On the server";
+    pub const PER_PAGE: &str = "Per page";
+    pub const DROP_FILTERS: &str = "Drop all filters";
+    pub const FIT: &str = "Fit to the target";
+    pub const QUILT_NOTE: &str = "A Quilt target takes Quilt and Fabric builds.";
+    pub const INSTALLED: &str = "Installed";
+    pub const INSTALL: &str = "Install";
+    pub const BY_NAME: &str = "Install by name or hash";
+    pub const BY_NAME_LABEL: &str = "A slug, a project ID, a version ID or a file hash";
+    pub const SHOW: &str = "Show";
+    pub const COPY_JSON: &str = "Copy as JSON";
+    pub const COPY_COMMAND: &str = "Copy as a command";
+    pub const COPIED: &str = "Copied";
+    pub const IMPORT_PACK: &str = "Import a .mrpack file";
+    pub const PREVIOUS: &str = "Previous";
+    pub const NEXT: &str = "Next";
+    pub const NOTHING: &str = "Nothing matches";
+    pub const NOTHING_TEXT: &str =
+        "No project fits this search and these filters. Drop the filters or try another word.";
+    pub const NO_ANSWER: &str = "Modrinth did not answer";
+
+    pub const ABOUT: &str = "About";
+    pub const VERSIONS: &str = "Versions";
+    pub const DEPENDENCIES: &str = "Dependencies";
+    pub const TEAM: &str = "Team";
+    pub const DOWNLOADS: &str = "Downloads";
+    pub const FOLLOWERS: &str = "Followers";
+    pub const LICENSE: &str = "License";
+    pub const UPDATED: &str = "Updated";
+    pub const LINKS: &str = "Links";
+    pub const PAGE: &str = "Modrinth page";
+    pub const SOURCE: &str = "Source";
+    pub const ISSUES: &str = "Issues";
+    pub const WIKI: &str = "Wiki";
+    pub const DISCORD: &str = "Discord";
+    pub const COPY_LINK: &str = "Copy link";
+    pub const ALL_CHANNELS: &str = "All channels";
+    pub const ALL_VERSIONS: &str = "All game versions";
+    pub const ALL_LOADERS: &str = "All loaders";
+    pub const ONLY_FITS: &str = "Only what fits";
+    pub const FITS: &str = "Fits";
+    pub const NO_FIT: &str = "Does not fit";
+    pub const COPY_ID: &str = "Copy version ID";
+    pub const NO_VERSIONS: &str = "No versions";
+    pub const NO_VERSIONS_TEXT: &str = "No version matches these filters.";
+    pub const NO_DEPENDENCIES: &str = "It needs nothing else and names no conflicts.";
+    pub const ALL_OPTIONAL: &str = "All missing optional";
+    pub const INSTALL_TOGETHER: &str = "Install with the chosen ones";
+    pub const NOT_ON_MODRINTH: &str = "Not on Modrinth";
+    pub const LOADING: &str = "Loading…";
+    pub const PLANNING: &str = "Checking what would change…";
+    pub const NEW_INSTANCE_PACK: &str =
+        "The modpack becomes a new instance. Nothing else is changed.";
+    pub const SNAPSHOT_NOTE: &str = "A snapshot of the instance is taken first.";
+    pub const NOTHING_TO_DO: &str = "Nothing to change: it is installed already.";
+    pub const EXISTS: &str = "exists";
+    pub const REPLACE: &str = "Replace existing files";
+    pub const ALLOW_PROBLEMS: &str = "Install despite the problems";
+    pub const WORLD: &str = "World";
+    pub const NO_WORLD: &str = "A data pack goes into a world, and there is none here.";
+    pub const DOWNLOAD_TO: &str = "Download into";
+    pub const WORLD_NOTE: &str = "The archive of the world is downloaded, not unpacked.";
+    pub const RUNNING: &str = "The game is running: close it first.";
+    pub const NO_FILE: &str = "No version of this project fits the target.";
+    pub const PICTURE: &str = "Picture";
+
+    pub fn page_of(page: u32, pages: u64) -> String {
+        format!("Page {page} of {pages}")
+    }
+    pub fn found(count: u64) -> String {
+        match count {
+            1 => "1 project".into(),
+            _ => format!("{count} projects"),
+        }
+    }
+    pub fn downloads(count: u64) -> String {
+        match count {
+            0..1000 => format!("{count} downloads"),
+            1000..1_000_000 => format!("{:.1}k downloads", count as f64 / 1e3),
+            _ => format!("{:.1}M downloads", count as f64 / 1e6),
+        }
+    }
+    pub fn installing(name: &str) -> String {
+        format!("Installing {name}")
+    }
+    pub fn installed_into(name: &str, into: &str) -> String {
+        format!("Installed {name} into {into}")
+    }
+    pub fn made_instance(name: &str) -> String {
+        format!("Made the instance {name}")
+    }
+}
+
+// Versions
+
+pub mod versions {
+    pub const TABS: [&str; 3] = ["Minecraft", "Mod loaders", "Java"];
+    pub const KINDS: [&str; 6] = [
+        "Releases",
+        "Snapshots",
+        "Old beta",
+        "Old alpha",
+        "Installed",
+        "All",
+    ];
+    pub const FIND: &str = "Find a version";
+    pub const RELOAD: &str = "Reload";
+    pub const COPY_JSON: &str = "Copy as JSON";
+    pub const COPIED: &str = "Copied";
+    pub const FREE_SPACE: &str = "Free disk space";
+    pub const FROM_JSON: &str = "Install from JSON";
+    pub const TYPE: &str = "Type";
+    pub const RELEASED: &str = "Released";
+    pub const CHANGED: &str = "Changed";
+    pub const ADDRESS: &str = "Address";
+    pub const JAVA: &str = "Java";
+    pub const LOADERS: &str = "Loaders";
+    pub const USED_BY: &str = "Used by";
+    pub const INSTALLED: &str = "Installed";
+    pub const INSTALL: &str = "Install";
+    pub const NEW_INSTANCE: &str = "New instance";
+    pub const VERIFY: &str = "Verify";
+    pub const REPAIR: &str = "Verify and repair";
+    pub const REMOVE: &str = "Remove";
+    pub const CHOOSE: &str = "Choose a version.";
+    pub const NOTHING: &str = "No version matches.";
+    pub const NO_LIST: &str = "Only installed versions are shown.";
+    pub const SHOW_MORE: &str = "Show more";
+    pub const CLIENT: &str = "Client";
+    pub const LIBRARIES: &str = "Libraries";
+    pub const ASSETS: &str = "Assets";
+    pub const SOFT: &str = "Download only missing files";
+    pub const JSON_PATH: &str = "Version JSON file";
+    pub const JSON_HELP: &str = "The id inside the file names the version.";
+    pub const NOT_ABSOLUTE: &str = "Give the whole path of the file.";
+    pub const STABLE: &str = "Stable only";
+    pub const CORE: &str = "Server core";
+    pub const CORE_NOTE: &str = "A server takes its core on the page of the server.";
+    pub const NO_BUILDS: &str = "Nothing for this Minecraft version.";
+    pub const LOADING: &str = "Loading…";
+    pub const RUNTIMES: &str = "Runtimes";
+    pub const NEEDS: &str = "Which versions need which";
+    pub const MANAGED: &str = "rml";
+    pub const SYSTEM: &str = "This computer";
+    pub const INSTALL_JAVA: &str = "Install Java";
+    pub const BY_NUMBER: &str = "Java number";
+    pub const BY_VERSION: &str = "For a Minecraft version";
+    pub const PROVIDER: &str = "Provider";
+    pub const COMPONENT: &str = "Component (optional)";
+    pub const PROVIDERS: [&str; 3] = ["Mojang", "Adoptium (Eclipse Temurin)", "OpenJDK"];
+    pub const NO_JAVA: &str = "No Java found";
+    pub const NO_JAVA_TEXT: &str =
+        "rml installs the right one with a Minecraft version, or you can add one now.";
+    pub const FINE: &str = "All files are fine";
+    pub const RUNNING: &str = "A game of it is running: close it first.";
+    pub const JAVA_RUNNING: &str = "A game is running: close it first.";
+    pub const REMOVE_TEXT: &str = "The version and the loaders installed for it are removed. Libraries and assets stay until you free disk space.";
+    pub const REMOVE_JAVA_TEXT: &str = "rml installs it again when a version needs it.";
+
+    pub fn java(major: u32) -> String {
+        format!("Java {major}")
+    }
+    pub fn remove_what(name: &str) -> String {
+        format!("Remove {name}?")
+    }
+    pub fn used_by(names: &str) -> String {
+        format!("These instances use it and will not start until it is installed again: {names}.")
+    }
+    pub fn installing(name: &str) -> String {
+        format!("Installing {name}")
+    }
+    pub fn installed(name: &str) -> String {
+        format!("Installed {name}")
+    }
+    pub fn checking(name: &str) -> String {
+        format!("Checking {name}")
+    }
+    pub fn removing(name: &str) -> String {
+        format!("Removing {name}")
+    }
+    pub fn removed(name: &str) -> String {
+        format!("Removed {name}")
+    }
+    pub fn damaged(missing: usize, corrupt: usize, repaired: bool) -> String {
+        let after = if repaired { " after the repair" } else { "" };
+        format!("{missing} files missing, {corrupt} damaged{after}")
+    }
+}

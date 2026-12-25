@@ -5,8 +5,12 @@
 
 pub mod command;
 pub mod config;
+#[cfg(feature = "instances")]
+pub mod content;
 pub mod images;
 pub mod library;
+#[cfg(feature = "modrinth")]
+pub mod modrinth;
 pub mod process;
 #[cfg(unix)]
 pub mod pty;

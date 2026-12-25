@@ -68,11 +68,11 @@ impl Spec {
     }
 
     /// The same with more options of `rml run`.
-    pub fn with(mut self, args: impl IntoIterator<Item = String>) -> Self {
+    pub fn with(mut self, args: impl IntoIterator<Item = impl Into<String>>) -> Self {
         // Before what ends the options
         let at = self.args.iter().position(|a| a == "--");
         let at = at.unwrap_or(self.args.len());
-        self.args.splice(at..at, args);
+        self.args.splice(at..at, args.into_iter().map(Into::into));
         self
     }
 

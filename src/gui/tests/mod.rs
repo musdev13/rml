@@ -1,8 +1,10 @@
 //! The whole interface without a window: messages go in, pictures come out.
 
+mod catalog;
 mod flow;
 mod forms;
 mod gallery;
+mod instance;
 mod prefs;
 mod shots;
 mod theme;

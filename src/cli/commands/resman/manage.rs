@@ -41,7 +41,7 @@ fn local_file(file: PathBuf, extension: &str) -> PathBuf {
 /// Before an update: keeps a copy as `<file>.removed`, or `<file>.removed.N` when earlier backups exist.
 /// `hard_link` never overwrites, so no backup is ever lost.
 #[cfg(feature = "modrinth")]
-fn backup(path: &Path) -> std::io::Result<PathBuf> {
+pub(crate) fn backup(path: &Path) -> std::io::Result<PathBuf> {
     let mut number = 0u32;
     loop {
         let mut name = path.as_os_str().to_owned();
