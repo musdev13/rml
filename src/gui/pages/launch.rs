@@ -16,9 +16,11 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::rules;
 use crate::gui::strings;
+use crate::gui::strings::path as paths;
 use crate::gui::theme::LG;
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::clamp::clamp;
@@ -26,6 +28,7 @@ use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind, Toast};
 use crate::gui::widgets::forms;
 use crate::gui::widgets::input::{self, Segment, segments, select};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::images::Source;
 use crate::shared::library::{self, TargetKind};
@@ -398,6 +401,10 @@ pub enum Message {
     Just,
     AskSave,
     SavePath(String),
+    BrowseSave,
+    PickedSave(crate::gui::pick::Picked),
+    Browse(Field),
+    Picked(Field, crate::gui::pick::Picked),
     Save,
     /// The file is there, and the user said to replace it.
     Overwrite(String),
@@ -655,6 +662,25 @@ impl Page for Launch {
                 return Do::Run(iced::widget::operation::focus(iced::widget::Id::new(SAVE))).into();
             }
             Message::SavePath(path) => self.save = Some(path),
+            Message::BrowseSave => {
+                let typed = self.save.clone().unwrap_or_default();
+                let ask = Ask::save(strings::SAVE_SETTINGS, "launch.json")
+                    .filter((paths::JSON, &["json"]))
+                    .from(&typed);
+                return pick::ask(env, ask, Message::PickedSave);
+            }
+            Message::PickedSave(picked) => {
+                return pick::then(picked, |path| self.update(Message::SavePath(path), env));
+            }
+            Message::Browse(field) => {
+                if let Some(ask) = picker(field) {
+                    let ask = ask.from(self.form.get(field));
+                    return pick::ask(env, ask, move |picked| Message::Picked(field, picked));
+                }
+            }
+            Message::Picked(field, picked) => {
+                return pick::then(picked, |path| self.update(Message::Text(field, path), env));
+            }
             Message::Save => {
                 let path = self.save.clone().unwrap_or_default();
                 if path.trim().is_empty() {
@@ -758,16 +784,28 @@ impl Page for Launch {
     fn dialog<'a>(&'a self, env: &'a Env) -> Option<Dialog<'a, Message>> {
         let ui = &env.ui;
         let path = self.save.as_ref()?;
-        let field = input::field(ui, SAVE, "launch.json", path, false, Message::SavePath);
-        Some(dialog::form(
+        let field = || {
+            input::field(ui, SAVE, "launch.json", path, false, Message::SavePath)
+                .font(ui.fonts.mono)
+                .on_submit(Message::Save)
+        };
+        let mut dialog = dialog::form(
             ui,
             strings::SAVE_SETTINGS,
-            (strings::SETTINGS_FILE, field.font(ui.fonts.mono)),
+            (strings::SETTINGS_FILE, field()),
             strings::SAVE_HELP,
             None,
             (strings::SAVE, Message::Save),
             Message::CloseSave,
-        ))
+        );
+        dialog.body = input::labelled(
+            ui,
+            strings::SETTINGS_FILE,
+            path::with_browse(ui, field(), Message::BrowseSave),
+            Some(strings::SAVE_HELP),
+            None,
+        );
+        Some(dialog)
     }
 }
 
@@ -820,6 +858,10 @@ impl Launch {
             input = input.secure(true);
         }
         let wrong = wrong.map(|w| ui.small(w).color(ui.c.error.text));
+        let input: Element<'a, Message> = match picker(field) {
+            Some(_) => path::with_browse(ui, input, Message::Browse(field)),
+            None => input.into(),
+        };
         column![ui.sized(label, ui.sm()).font(ui.fonts.medium), input, wrong]
             .spacing(6)
             .into()
@@ -1170,6 +1212,25 @@ impl Launch {
             .spacing(12)
             .into()
     }
+}
+
+/// The picker of the fields that hold a path.
+fn picker(field: Field) -> Option<Ask> {
+    let json = (paths::JSON, &["json"][..]);
+    Some(match field {
+        Field::Java => Ask::file(strings::JAVA_FIELD),
+        Field::Accounts => Ask::folder(strings::ACCOUNTS_FOLDER),
+        Field::GamePath => Ask::folder(strings::GAME_FOLDER),
+        Field::SpawnPath => Ask::folder(strings::START_FOLDER),
+        Field::Versions => Ask::folder(strings::VERSIONS_FOLDER),
+        Field::Assets => Ask::folder(strings::ASSETS_FOLDER),
+        Field::Libs => Ask::folder(strings::LIBS_FOLDER),
+        Field::Jar => Ask::file(strings::CLIENT_JAR),
+        Field::VersionJson => Ask::file(strings::VERSION_JSON).filter(json),
+        Field::LogFile => Ask::save(strings::LOG_FILE, "rml-latest.log"),
+        Field::From => Ask::file(strings::LOAD_FROM).filter(json),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

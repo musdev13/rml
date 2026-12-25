@@ -9,6 +9,15 @@ You can download pre-built binaries for **Windows** and **Linux**. *MacOS users 
 
 - **GitHub -** [**Link**](https://github.com/musdev13/rml/releases)
 
+| File | What is in it |
+| --- | --- |
+| `rml-cli` | commands only |
+| `rml-tui` | commands and [`rml tui`](../commands/tui.md), the full-screen interface in a terminal |
+| `rml-gui` | commands and [`rml gui`](../commands/gui.md), the window |
+| `rml-all` | everything |
+
+Those for Windows end in `.exe`. Rename the file to `rml` if you like: the commands on these pages are written that way.
+
 ---
 
 ## Build
@@ -43,4 +52,9 @@ cd rml
 and build
 ```sh
 cargo build --release
+```
+
+This builds the commands alone. For the interfaces add the features `tui`, `gui` or both:
+```sh
+cargo build --release --features tui,gui
 ```

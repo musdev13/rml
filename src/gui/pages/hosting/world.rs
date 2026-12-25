@@ -10,7 +10,9 @@ use super::{Row, background, servers};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
+use crate::gui::pick::{self, Ask};
 use crate::gui::strings::hosting as words;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
@@ -19,6 +21,7 @@ use crate::gui::widgets::data::{columns, list, section};
 use crate::gui::widgets::dialog::Confirm;
 use crate::gui::widgets::feedback::Kind;
 use crate::gui::widgets::input::{self, switch};
+use crate::gui::widgets::path;
 use crate::gui::widgets::tiles::tiles;
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, date_of, error, size};
@@ -34,6 +37,8 @@ pub struct World {
     backups: Outcome<Vec<Backup>>,
     /// `None` if the version has none.
     packs: Option<Outcome<Vec<(String, bool)>>>,
+    /// The folder of the data packs, in the folder of the world.
+    datapacks: Option<std::path::PathBuf>,
 }
 
 pub(super) fn read(servers: &Servers, name: &str) -> World {
@@ -63,7 +68,13 @@ pub(super) fn read(servers: &Servers, name: &str) -> World {
         }
         _ => None,
     };
-    World { backups, packs }
+    let server = servers.get(name).ok();
+    let datapacks = server.and_then(|s| s.datapacks_dir().ok());
+    World {
+        backups,
+        packs,
+        datapacks,
+    }
 }
 
 #[derive(Default)]
@@ -80,6 +91,8 @@ pub enum Message {
     AskRestore(String),
     Restore(String),
     PackPath(String),
+    BrowsePack,
+    PickedPack(crate::gui::pick::Picked),
     AddPack,
     SetPack(String, bool),
     AskRemovePack(String),
@@ -176,6 +189,18 @@ impl ServerPage {
                 return Do::Start(job).into();
             }
             Message::PackPath(text) => self.world.pack = text,
+            Message::BrowsePack => {
+                let ask = Ask::file(words::PACK_PATH).filter((paths::ZIPS, &["zip"]));
+                return pick::ask(env, ask.from(&self.world.pack), |picked| {
+                    Page::World(Message::PickedPack(picked))
+                });
+            }
+            Message::PickedPack(picked) => {
+                return pick::then(picked, |path| {
+                    self.world.pack = path;
+                    self.world_update(Message::AddPack, env)
+                });
+            }
             Message::AddPack => {
                 let pack = self.world.pack.trim().to_string();
                 if pack.is_empty() {
@@ -297,7 +322,10 @@ impl ServerPage {
             backups
         ]
         .spacing(8);
-        let backups = section(ui, words::BACKUPS, count, None, backups);
+        // The world itself is above its data packs
+        let open = world.datapacks.as_deref().and_then(std::path::Path::parent);
+        let open = open.map(|dir| path::folder(ui, dir, Page::Path));
+        let backups = section(ui, words::BACKUPS, count, open, backups);
 
         let packs: Element<_> = match &world.packs {
             None => ui.muted(words::NO_DATAPACKS_HERE).into(),
@@ -312,6 +340,7 @@ impl ServerPage {
                     move |t| page(Message::PackPath(t)),
                 )
                 .on_submit(page(Message::AddPack));
+                let field = path::with_browse(ui, field, page(Message::BrowsePack));
                 let add = text_button(ui, words::ADD)
                     .icon(Icon::Plus)
                     .on_press(page(Message::AddPack));
@@ -352,7 +381,9 @@ impl ServerPage {
                 .into()
             }
         };
-        let packs = section(ui, words::DATAPACKS, None, None, packs);
+        let open = world.datapacks.as_deref();
+        let open = open.map(|dir| path::folder(ui, dir, Page::Path));
+        let packs = section(ui, words::DATAPACKS, None, open, packs);
         tiles(
             ui,
             columns(ui, 380.0).min(2),

@@ -15,8 +15,10 @@ use crate::cli::commands::server::settings::{Difficulty, GameMode, SettingsArgs}
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::pages::{Env, Header, Page};
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::hosting as words;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job, Progress};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
@@ -24,6 +26,7 @@ use crate::gui::widgets::data::section;
 use crate::gui::widgets::feedback::Kind;
 use crate::gui::widgets::icon_grid::{Icons, ensure, icon_grid};
 use crate::gui::widgets::input::{self, Segment, check, labelled, segments, select, switch};
+use crate::gui::widgets::path;
 use crate::shared::text::sanitize;
 use crate::shared::{Outcome, error};
 
@@ -65,6 +68,8 @@ pub enum Message {
     Want(Want),
     Core(ServerCore),
     Text(Field, String),
+    Browse(Field),
+    Picked(Field, crate::gui::pick::Picked),
     /// A version of the list.
     Version(String),
     Versions(Outcome<Vec<String>>),
@@ -392,6 +397,21 @@ impl Page for ServerNew {
                 self.form.core = core;
                 return self.builds();
             }
+            Message::Browse(field) => {
+                let ask = match field {
+                    Field::Pack => {
+                        Ask::file(words::PACK_FILE).filter((paths::ARCHIVES, &["mrpack"]))
+                    }
+                    _ => Ask::file(words::JAVA),
+                };
+                let typed = self.form.text.get(&field).map_or("", String::as_str);
+                return pick::ask(env, ask.from(typed), move |picked| {
+                    Message::Picked(field, picked)
+                });
+            }
+            Message::Picked(field, picked) => {
+                return pick::then(picked, |path| self.update(Message::Text(field, path), env));
+            }
             Message::Text(field, text) => {
                 self.form.text.insert(field, text);
                 self.wrong = None;
@@ -501,7 +521,7 @@ impl Page for ServerNew {
             what = what.push(labelled(
                 ui,
                 words::PACK_FILE,
-                path,
+                path::with_browse(ui, path, Message::Browse(Field::Pack)),
                 Some(words::PACK_HELP),
                 None,
             ));
@@ -668,7 +688,11 @@ impl Page for ServerNew {
                 labelled(
                     ui,
                     words::JAVA,
-                    field(Field::Java, "java", ""),
+                    path::with_browse(
+                        ui,
+                        field(Field::Java, "java", ""),
+                        Message::Browse(Field::Java),
+                    ),
                     Some(words::JAVA_HELP),
                     None
                 ),

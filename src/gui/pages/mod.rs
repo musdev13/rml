@@ -104,6 +104,19 @@ pub fn blocking<T: Send + 'static, M: Send + 'static>(
     .into()
 }
 
+/// A choice of an account of the skin site, or of none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteChoice(pub Option<String>);
+
+impl std::fmt::Display for SiteChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            Some(name) => f.write_str(&super::strings::site_name(name)),
+            None => f.write_str(super::strings::accounts::NO_SITE),
+        }
+    }
+}
+
 /// The top of a page. It stays while the page scrolls.
 pub struct Header<'a, M> {
     pub title: String,
@@ -293,12 +306,12 @@ pages! {
         Route::InstanceImport | Route::ImportFile(_),
     Launch(launch: launch::Launch) = Route::Launch(_),
     Instance(instance: instance::InstancePage) = Route::Instance { .. },
-    Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth),
+    Modrinth(modrinth: modrinth::Modrinth) = Route::Section(Section::Modrinth) | Route::Find { .. },
     Project(project: project::ProjectPage) = Route::Project { .. },
     Versions(versions: versions::Versions) = Route::Section(Section::Versions),
     Accounts(accounts: accounts::Accounts) =
         Route::Section(Section::Accounts) | Route::AddAccount,
-    Skins(skins: skins::Skins) = Route::Section(Section::Skins),
+    Skins(skins: skins::Skins) = Route::Section(Section::Skins) | Route::SkinsOf(_),
     Logs(logs: logs::Logs) = Route::Section(Section::Logs),
     Clean(clean: clean::Clean) = Route::Section(Section::Clean),
     Welcome(welcome: welcome::Welcome) = Route::Welcome,

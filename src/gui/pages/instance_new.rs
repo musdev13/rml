@@ -10,9 +10,11 @@ use rmlib::extra::profiles::InstanceConfig;
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
 use crate::gui::rules;
 use crate::gui::strings;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::data::badge;
@@ -20,6 +22,7 @@ use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::forms;
 use crate::gui::widgets::icon_grid::{Icons, ensure, icon_grid};
 use crate::gui::widgets::input::{self, Segment, segments, select};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, picture, rule, slot};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error, versions};
@@ -169,6 +172,9 @@ pub enum Message {
     Env(text_editor::Action),
     Betafix(bool),
     Folder(Folder, String),
+    /// The picker of a folder, or of Java.
+    Browse(Option<Folder>),
+    Picked(Option<Folder>, crate::gui::pick::Picked),
     Advanced,
     Back,
     Next,
@@ -581,6 +587,22 @@ impl Page for InstanceNew {
                 self.form.env = self.env_text.text();
             }
             Message::Betafix(on) => self.form.betafix = on,
+            Message::Browse(folder) => {
+                let ask = match folder {
+                    None => Ask::file(strings::JAVA_FIELD),
+                    Some(_) => Ask::folder(paths::FOLDER),
+                };
+                return pick::ask(env, ask, move |picked| Message::Picked(folder, picked));
+            }
+            Message::Picked(folder, picked) => {
+                return pick::then(picked, |path| {
+                    let message = match folder {
+                        None => Message::Java(path),
+                        Some(folder) => Message::Folder(folder, path),
+                    };
+                    self.update(message, env)
+                });
+            }
             Message::Folder(folder, text) => {
                 let field = match folder {
                     Folder::Spawn => &mut self.form.spawn_path,
@@ -995,6 +1017,7 @@ impl InstanceNew {
                 let field = input::field(ui, id, hint, value, false, move |t| {
                     Message::Folder(which, t)
                 });
+                let field = path::with_browse(ui, field, Message::Browse(Some(which)));
                 column![ui.sized(label, ui.sm()).font(ui.fonts.medium), field].spacing(6)
             };
             let env_wrong = wrong.env.map(|w| ui.small(w).color(ui.c.error.text));
@@ -1006,14 +1029,22 @@ impl InstanceNew {
             ]
             .spacing(6);
             column![
-                text(
-                    strings::JAVA_FIELD,
-                    "new-java",
-                    strings::JAVA_HINT,
-                    &form.java,
-                    None,
-                    Message::Java
-                ),
+                column![
+                    ui.sized(strings::JAVA_FIELD, ui.sm()).font(ui.fonts.medium),
+                    path::with_browse(
+                        ui,
+                        input::field(
+                            ui,
+                            "new-java",
+                            strings::JAVA_HINT,
+                            &form.java,
+                            false,
+                            Message::Java
+                        ),
+                        Message::Browse(None)
+                    )
+                ]
+                .spacing(6),
                 text(
                     strings::WINDOW_SIZE,
                     "new-window",

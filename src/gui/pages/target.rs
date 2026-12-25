@@ -19,6 +19,7 @@ use crate::gui::widgets::data::list;
 use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::input;
 use crate::shared::library::{self, TargetKind};
+use crate::shared::modrinth::Installed;
 use crate::shared::text::sanitize;
 
 #[derive(Clone, Debug)]
@@ -139,10 +140,18 @@ pub async fn load(
     done.ok().and_then(Result::ok).unwrap_or_default()
 }
 
-/// The projects of the files that are in the target.
-pub async fn installed(dir: PathBuf) -> Vec<String> {
-    let folders = ["mods", "plugins", "resourcepacks", "shaderpacks"];
-    crate::shared::modrinth::present(&dir, &folders).await
+/// The files of the target that Modrinth knows.
+pub async fn installed(dir: PathBuf) -> Vec<Installed> {
+    // Data packs lie in the worlds of a game, or in the world of a server
+    let folders = [
+        "mods",
+        "plugins",
+        "resourcepacks",
+        "shaderpacks",
+        "saves/*/datapacks",
+        "*/datapacks",
+    ];
+    crate::shared::modrinth::installed(&dir, &folders).await
 }
 
 pub fn focus<M: Send + 'static>(id: &'static str) -> Do<M> {

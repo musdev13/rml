@@ -14,6 +14,7 @@ use crate::gui::pages::testing_rest::{
 use crate::gui::prefs::Mode;
 use crate::gui::route::{Route, Section};
 use crate::shared::accounts::{AccountRow, SiteRow, SkinRow};
+use crate::shared::images::Source;
 use crate::shared::library::Target;
 
 const WIDE: Size = Size::new(1280.0, 800.0);
@@ -54,6 +55,11 @@ async fn accounts() {
         ],
         instances: vec!["Fabric Survival".into()],
         machine: true,
+        sites: rmlib::extra::ely::skins::SiteAccounts {
+            names: vec!["miralind".into(), "kestrel".into()],
+            current: Some("miralind".into()),
+            links: [("miralind".into(), "miralind".into())].into(),
+        },
     };
     let site = SiteRow {
         nickname: "miralind".into(),
@@ -61,26 +67,78 @@ async fn accounts() {
     };
     bench.app.pages.accounts().show(data, Ok(Some(site)));
     shoot(&mut bench, "accounts").await;
+    bench.app.pages.accounts().choose("ely", "miralind");
+    shoot(&mut bench, "accounts-linked").await;
+}
+
+/// A skin made up of blocks of colour, with a face and something in the outer layer.
+fn texture(shirt: [u8; 3]) -> image::RgbaImage {
+    let mut skin = image::RgbaImage::new(64, 64);
+    let mut fill = |x: u32, y: u32, w: u32, h: u32, [r, g, b]: [u8; 3]| {
+        for px in x..x + w {
+            for py in y..y + h {
+                skin.put_pixel(px, py, image::Rgba([r, g, b, 255]));
+            }
+        }
+    };
+    let (face, hair, legs) = ([214, 160, 126], [80, 50, 30], [50, 60, 110]);
+    fill(0, 0, 32, 16, hair);
+    fill(0, 10, 32, 6, face);
+    fill(10, 12, 1, 1, [40, 40, 90]);
+    fill(13, 12, 1, 1, [40, 40, 90]);
+    fill(16, 16, 24, 16, shirt);
+    for (x, y) in [(40, 16), (32, 48)] {
+        fill(x, y, 16, 16, shirt);
+        fill(x, y + 12, 16, 4, face);
+    }
+    fill(0, 16, 16, 16, legs);
+    fill(16, 48, 16, 16, legs);
+    // A hat brim and a belt
+    fill(32, 8, 32, 2, [180, 40, 40]);
+    fill(16, 42, 24, 2, [230, 200, 60]);
+    skin
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn skins() {
     let mut bench = go(Route::Section(Section::Skins)).await;
-    let rows = (0..8u64).map(|n| SkinRow {
-        id: 5_300_000 + n,
-        slim: n % 2 == 0,
-        tags: vec!["blue".into(), "apron".into()],
-        wearers: 12 * n,
-        views: 340 * n,
-        icon: None,
-    });
+    let shirts = [
+        [60, 130, 180],
+        [70, 150, 80],
+        [150, 80, 150],
+        [200, 120, 50],
+    ];
+    let rows: Vec<SkinRow> = (0..8u64)
+        .map(|n| SkinRow {
+            id: 5_300_000 + n,
+            slim: n % 2 == 0,
+            tags: vec!["blue".into(), "apron".into()],
+            wearers: 12 * n,
+            views: 340 * n,
+            icon: Some(Source::Skin {
+                url: format!("skin-{n}"),
+                slim: n % 2 == 0,
+                outer: true,
+            }),
+        })
+        .collect();
+    for n in 0..8 {
+        let (url, slim) = (format!("skin-{n}"), n % 2 == 0);
+        let skin = texture(shirts[n % 4]);
+        let images = &mut bench.app.env.images;
+        images.put(Source::Texture(url.clone()), &skin);
+        let outer = true;
+        images.put(Source::Model { url, slim, outer }, &skin);
+    }
     let detail = SkinDetail {
         name: "Blue apron".into(),
         uploader: "miralind".into(),
         ..SkinDetail::default()
     };
-    bench.app.pages.skins().show(rows.collect(), 0, detail);
+    bench.app.pages.skins().show(rows, 0, detail);
     shoot(&mut bench, "skins").await;
+    let small = bench.picture(Size::new(960.0, 640.0)).await;
+    super::save(&small, "skins-small");
 }
 
 #[tokio::test(flavor = "multi_thread")]

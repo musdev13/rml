@@ -11,7 +11,10 @@ use rmlib::core::dir_size::{DirSize, data_dirs, dir_size};
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
+use crate::gui::pick::NoPicker;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, settings as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
@@ -20,6 +23,7 @@ use crate::gui::widgets::data::{badge, list, properties, section};
 use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, switch};
+use crate::gui::widgets::path::{self, Act};
 use crate::shared::library::short;
 use crate::shared::setup::{self, Check, Directory};
 use crate::shared::text::{clean, sanitize};
@@ -49,9 +53,11 @@ pub enum Message {
     Sized(u64, &'static str, Option<DirSize>),
     Reload,
     Change(&'static str),
+    Picked(&'static str, crate::gui::pick::Picked),
     Typed(String),
     Save,
     Close,
+    Path(Act),
     Default(&'static str),
     Network(bool),
     Check,
@@ -203,6 +209,7 @@ impl Settings {
                 container(ui.strong(name)).width(96),
                 container(words).width(Fill),
                 container(ui.small(size)).align_right(72),
+                path::small(ui, Act::Open(one.path.clone()), Message::Path),
                 container(row![change, back].spacing(4).align_y(Center)).align_right(112),
             ]
             .spacing(12)
@@ -242,12 +249,27 @@ impl Page for Settings {
             Message::Reload => return self.load(env),
             Message::Change(key) => {
                 if let Some(one) = self.directory(key) {
-                    self.change = Some((key, one.configured.clone()));
-                    self.wrong = None;
-                    return Do::Run(iced::widget::operation::focus(iced::widget::Id::new(FIELD)))
-                        .into();
+                    let ask = Ask::folder(paths::FOLDER).from(&one.configured);
+                    return pick::ask(env, ask, move |picked| Message::Picked(key, picked));
                 }
             }
+            Message::Picked(key, Ok(Some(path))) => {
+                self.change = Some((key, path.display().to_string()));
+                self.wrong = None;
+                return self.update(Message::Save, env);
+            }
+            Message::Picked(_, Ok(None)) => {}
+            // Without a picker the path is typed
+            Message::Picked(key, Err(NoPicker)) => {
+                if let Some(one) = self.directory(key) {
+                    self.change = Some((key, one.configured.clone()));
+                    self.wrong = None;
+                    let focus = iced::widget::operation::focus(iced::widget::Id::new(FIELD));
+                    return Effect::from(Do::Run(focus))
+                        .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
+                }
+            }
+            Message::Path(act) => return act.effect(),
             Message::Typed(text) => {
                 if let Some(change) = &mut self.change {
                     change.1 = text;

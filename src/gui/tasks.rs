@@ -32,6 +32,8 @@ pub struct Job {
     title: String,
     /// The game that must not start while this waits or runs.
     holds: Option<String>,
+    /// The project of Modrinth that it installs.
+    about: Option<String>,
     changes: Changed,
     can_stop: bool,
     work: Box<dyn FnOnce(Progress) -> Work + Send>,
@@ -68,6 +70,7 @@ impl Job {
         Self {
             title: title.into(),
             holds: None,
+            about: None,
             changes,
             can_stop: true,
             work: Box::new(move |progress| Box::pin(work(progress))),
@@ -77,6 +80,12 @@ impl Job {
     /// Keeps the game with this key from being started until the job is done.
     pub fn holds(mut self, game: impl Into<String>) -> Self {
         self.holds = Some(game.into());
+        self
+    }
+
+    /// What it installs, so that the page of that can show how far it is.
+    pub fn about(mut self, project: impl Into<String>) -> Self {
+        self.about = Some(project.into());
         self
     }
 
@@ -157,6 +166,7 @@ pub struct Entry {
     pub id: u64,
     pub title: String,
     holds: Option<String>,
+    about: Option<String>,
     pub state: State,
     changes: Changed,
     can_stop: bool,
@@ -239,6 +249,11 @@ impl Queue {
         self.entries.iter().find(|e| e.id == id)
     }
 
+    /// The newest job that installs this project.
+    pub fn about(&self, project: &str) -> Option<&Entry> {
+        self.entries().find(|e| e.about.as_deref() == Some(project))
+    }
+
     pub fn active(&self) -> usize {
         self.entries.iter().filter(|e| e.active()).count()
     }
@@ -261,6 +276,7 @@ impl Queue {
             id: self.last,
             title: job.title.clone(),
             holds: job.holds.clone(),
+            about: job.about.clone(),
             state: State::Waiting,
             changes: job.changes,
             can_stop: job.can_stop,

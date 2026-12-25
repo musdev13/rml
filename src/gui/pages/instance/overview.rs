@@ -17,6 +17,7 @@ use crate::gui::widgets::clamp::clamp;
 use crate::gui::widgets::console::{console, to_end};
 use crate::gui::widgets::data::{list, section};
 use crate::gui::widgets::feedback::{self, Kind};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, border, icon, picture, slot};
 use crate::shared::images::Source;
 use crate::shared::library::short;
@@ -160,8 +161,10 @@ impl InstancePage {
         let top = row![
             ui.muted(words::LOG_FILE).font(ui.fonts.mono),
             iced::widget::space().width(Fill),
+            path::folder(ui, &data.instance.dir.join("logs"), Page::Path),
             all
         ]
+        .spacing(8)
         .align_y(Center);
         let crash = data
             .crash

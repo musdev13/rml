@@ -26,6 +26,10 @@ pub enum Do<M> {
     Start(Job),
     /// Prepare and start a game, and show it.
     Play(Spec),
+    /// Stop the job with this id.
+    StopTask(u64),
+    /// Put away a job that ended.
+    DismissTask(u64),
     /// Ask, then end the game with this key.
     StopGame(String),
     Set(Change),
@@ -82,6 +86,8 @@ impl<M> Effect<M> {
             Do::Start(job) => Do::Start(job),
             Do::Play(spec) => Do::Play(spec),
             Do::StopGame(key) => Do::StopGame(key),
+            Do::StopTask(id) => Do::StopTask(id),
+            Do::DismissTask(id) => Do::DismissTask(id),
             Do::Set(change) => Do::Set(change),
             Do::Themes(themes) => Do::Themes(themes),
             Do::Preview(theme) => Do::Preview(theme),

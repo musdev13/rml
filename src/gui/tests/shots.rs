@@ -215,7 +215,8 @@ async fn what_lies_over_the_library() {
         assert!(plain != bench.shoot(&name("details"), WIDE).await);
         bench.page(LibraryMessage::CloseDetails).await;
 
-        bench.page(LibraryMessage::AskFolder).await;
+        // The dialog that stands in for the picker
+        bench.page(LibraryMessage::Folder(String::new())).await;
         bench.page(LibraryMessage::AddFolder).await;
         assert!(plain != bench.shoot(&name("folder"), WIDE).await);
         bench.page(LibraryMessage::CloseFolder).await;
@@ -620,4 +621,25 @@ async fn the_system_font() {
     let mut bench = Bench::new(r#"{ "font": "system" }"#);
     bench.go(Route::Section(Section::Appearance)).await;
     assert!(drawn(&bench.shoot("system-font", WIDE).await));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_palette_finds_and_steps() {
+    let mut bench = Bench::new("{}");
+    bench.go(Route::Section(Section::Library)).await;
+    bench.run(Message::Palette).await;
+    assert!(drawn(&bench.shoot("palette", WIDE).await));
+    let down = || {
+        let key = iced::keyboard::Key::Named(iced::keyboard::key::Named::ArrowDown);
+        Message::Key(key, iced::keyboard::Modifiers::empty())
+    };
+    bench.run(down()).await;
+    bench.run(Message::PaletteTyped("theme".into())).await;
+    assert!(drawn(&bench.shoot("palette-found", SMALL).await));
+    bench.run(Message::PaletteTyped("xyz".into())).await;
+    bench.shoot("palette-nothing", WIDE).await;
+    bench.run(Message::PaletteTyped("server".into())).await;
+    bench.run(Message::PaletteChosen).await;
+    assert!(bench.app.palette.is_none());
+    assert_eq!(bench.app.route, Route::Section(Section::Servers));
 }

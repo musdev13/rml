@@ -42,6 +42,8 @@ Thanks for your interest in the project!
   - `process.rs` — noticing a closed terminal and ending a running game; tested on a real pseudo-terminal in `tests/tui_pty.rs`
   - `text.rs` — removing escape sequences and secrets from shown text
   - `tests/` — tests of the state, the drawing, the forms and the tasks
+- `src/gui/` — `rml gui`, gated behind the `gui` feature; its structure and rules are in `src/gui/AGENTS.md`. Its texts are in `assets/langs/`.
+- `src/shared/` — what `rml tui` and `rml gui` both need and draws nothing.
 - `docs/` — MkDocs documentation (see `mkdocs.yml`).
 - `Makefile` — convenience targets for checks, builds and dist packaging.
 - `.github/workflows/ci.yml` — CI: Rust checks (Linux + Windows target) and docs build.
@@ -86,11 +88,12 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    | `resman` | `rml resman …` command group |
    | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` also needs `instances` and `modrinth` |
    | `resman-worlds` | `rml resman worlds …` (on by default; implies `resman`) |
-   | `tui` | `rml tui` (on by default; implies `instances`, `modrinth` and `resman-mods`) |
+   | `tui` | `rml tui` (off by default; implies `instances`, `modrinth` and `resman-mods`) |
+   | `gui` | `rml gui` (off by default; implies what its pages need) |
 
    Without a feature, the corresponding command / flag is **absent** from `rml --help`, and the underlying `rmlib` module is not compiled into the binary. `rml --no-default-features` is a minimal launcher: vanilla only, no `login`, no `modloaders`.
 
-   When adding a new optional area, mirror the pattern: new `extra` module in `rmlib` → new feature in `rmlib` → matching feature in `rml` → `#[cfg(feature = "...")]`-gated commands and args.
+   When adding a new optional area, mirror the pattern: new `extra` module in `rmlib` → new feature in `rmlib` → matching feature in `rml` → `#[cfg(feature = "...")]`-gated commands and args → its place in `rml tui` and `rml gui`.
 
 8. **`rml --version` reflects the actual build.** The version output prints:
    ```
@@ -115,7 +118,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
     make quick T=completion
     ```
 
-    It runs `cargo fmt --check`, Clippy, and the tests matching `T` (extra cargo flags go in `F="..."`). Do not rerun checks that passed if the code has not changed since; on failure, fix and rerun only what failed.
+    It runs `cargo fmt --check`, Clippy, and the tests matching `T`, with all features (other cargo flags go in `F="..."`). Do not rerun checks that passed if the code has not changed since; on failure, fix and rerun only what failed.
 
     Run the full local check (Linux) once, at the end of the whole update or before a release:
 
@@ -128,6 +131,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
     - `cargo fmt --check`
     - `cargo clippy --all-targets -- -D warnings`
     - `cargo clippy --all-targets --no-default-features -- -D warnings`
+    - `cargo clippy --all-targets --all-features -- -D warnings`
     - `cargo test --all-features`
     - `cargo build` (restores the normal binary in `target/debug`)
 
@@ -154,7 +158,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
     ```bash
     make build           # Linux: target/release/rml
     make build-windows   # Windows: target/x86_64-pc-windows-gnu/release/rml.exe
-    make dist            # both, then copies rml and rml.exe into dist/
+    make dist            # rml-cli, rml-tui, rml-gui and rml-all for both, in dist/
     ```
 
     The Windows target requires:
@@ -162,7 +166,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
     - `rustup target add x86_64-pc-windows-gnu`
     - an `x86_64-w64-mingw32-gcc` linker in `PATH` — e.g. the `mingw-w64-gcc` package on Arch, `gcc-mingw-w64-x86-64` on Debian/Ubuntu.
 
-    `make dist` produces `dist/rml` and `dist/rml.exe`. Do not commit anything from `target/`, `dist/`, `site/`, or `.venv/` — all are in `.gitignore`.
+    `make dist` produces four files for each system: `rml-cli`, `rml-tui`, `rml-gui` and `rml-all`, for Windows with `.exe`. Do not commit anything from `target/`, `dist/`, `site/`, or `.venv/` — all are in `.gitignore`.
 
     The documentation build requires Python packages from `req.txt`. Set up once:
 
@@ -237,6 +241,8 @@ Questions and suggestions — in Issues.
   - `process.rs` — обнаружение закрытого терминала и завершение запущенной игры; проверяется на настоящем псевдотерминале в `tests/tui_pty.rs`
   - `text.rs` — удаление escape-последовательностей и секретов из показываемого текста
   - `tests/` — тесты состояния, отрисовки, форм и задач
+- `src/gui/` — `rml gui`, под фичей `gui`; устройство и правила описаны в `src/gui/AGENTS.md`. Тексты лежат в `assets/langs/`.
+- `src/shared/` — то, что нужно и `rml tui`, и `rml gui` и ничего не рисует.
 - `docs/` — документация MkDocs (см. `mkdocs.yml`).
 - `Makefile` — цели для проверок, сборки и упаковки.
 - `.github/workflows/ci.yml` — CI: проверки Rust (Linux + Windows-таргет) и сборка документации.
@@ -280,10 +286,12 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
    | `resman` | группа команд `rml resman …` |
    | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` также требует `instances` и `modrinth` |
    | `resman-worlds` | `rml resman worlds …` (по умолчанию; подразумевает `resman`) |
+   | `tui` | `rml tui` (по умолчанию выключена; подразумевает `instances`, `modrinth` и `resman-mods`) |
+   | `gui` | `rml gui` (по умолчанию выключена; подразумевает всё нужное её страницам) |
 
    Без фичи соответствующая команда/флаг **отсутствует** в `rml --help`, а соответствующий модуль `rmlib` не компилируется в бинарь. `rml --no-default-features` — минимальный лаунчер: только vanilla, без `login` и `modloaders`.
 
-   При добавлении новой области паттерн повторяется: новый модуль в `rmlib/src/extra/` → новая фича в `rmlib` → соответствующая фича в `rml` → `#[cfg(feature = "...")]`-гейтинг команд/аргументов.
+   При добавлении новой области паттерн повторяется: новый модуль в `rmlib/src/extra/` → новая фича в `rmlib` → соответствующая фича в `rml` → `#[cfg(feature = "...")]`-гейтинг команд/аргументов → место в `rml tui` и `rml gui`.
 
 8. **`rml --version` отражает реальную сборку.** Формат вывода:
    ```
@@ -308,7 +316,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
     make quick T=completion
     ```
 
-    Эта цель прогоняет `cargo fmt --check`, Clippy и тесты, подходящие под `T` (дополнительные флаги cargo — в `F="..."`). Не повторяйте прошедшие проверки, если код с тех пор не менялся; при ошибке исправьте и перезапустите только упавшее.
+    Эта цель прогоняет `cargo fmt --check`, Clippy и тесты, подходящие под `T`, со всеми фичами (другие флаги cargo — в `F="..."`). Не повторяйте прошедшие проверки, если код с тех пор не менялся; при ошибке исправьте и перезапустите только упавшее.
 
     Полную локальную проверку (Linux) запускайте один раз, в конце всей доработки или перед релизом:
 
@@ -321,6 +329,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
     - `cargo fmt --check`
     - `cargo clippy --all-targets -- -D warnings`
     - `cargo clippy --all-targets --no-default-features -- -D warnings`
+    - `cargo clippy --all-targets --all-features -- -D warnings`
     - `cargo test --all-features`
     - `cargo build` (возвращает обычный бинарь в `target/debug`)
 
@@ -347,7 +356,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
     ```bash
     make build           # Linux: target/release/rml
     make build-windows   # Windows: target/x86_64-pc-windows-gnu/release/rml.exe
-    make dist            # обе сборки + копия rml и rml.exe в dist/
+    make dist            # rml-cli, rml-tui, rml-gui и rml-all для обеих систем, в dist/
     ```
 
     Для Windows-таргета нужны:
@@ -355,7 +364,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
     - `rustup target add x86_64-pc-windows-gnu`
     - линкер `x86_64-w64-mingw32-gcc` в `PATH` — например, пакет `mingw-w64-gcc` в Arch, `gcc-mingw-w64-x86-64` в Debian/Ubuntu.
 
-    `make dist` кладёт в `dist/` файлы `rml` и `rml.exe`. Не коммитьте ничего из `target/`, `dist/`, `site/` или `.venv/` — все они в `.gitignore`.
+    `make dist` кладёт в `dist/` по четыре файла для каждой системы: `rml-cli`, `rml-tui`, `rml-gui` и `rml-all`, для Windows с `.exe`. Не коммитьте ничего из `target/`, `dist/`, `site/` или `.venv/` — все они в `.gitignore`.
 
     Для сборки документации нужны Python-пакеты из `req.txt`. Установка один раз:
 

@@ -14,6 +14,8 @@ use super::{InstancePage, Message as Page, actions};
 use crate::gui::effect::Effect;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
+use crate::gui::pick::{self, Ask};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::data::{list, section};
@@ -21,6 +23,7 @@ use crate::gui::widgets::dialog;
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::icon_grid::{ensure, icon_grid};
 use crate::gui::widgets::input::{self, Segment, segments, select, switch};
+use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, border};
 use crate::shared::command::Invocation;
 use crate::shared::text::sanitize;
@@ -65,6 +68,8 @@ pub struct State {
 #[derive(Clone, Debug)]
 pub enum Message {
     Set(Key, String),
+    Browse(Key),
+    Picked(Key, crate::gui::pick::Picked),
     Env(text_editor::Action),
     Advanced,
     Discard,
@@ -461,6 +466,20 @@ impl State {
 impl InstancePage {
     pub(super) fn settings_update(&mut self, message: Message, env: &Env) -> Effect<Page> {
         match message {
+            Message::Browse(key) => {
+                let ask = match key {
+                    Key::Java => Ask::file(paths::FILE),
+                    _ => Ask::folder(paths::FOLDER),
+                };
+                return pick::ask(env, ask, move |picked| {
+                    Page::Settings(Message::Picked(key, picked))
+                });
+            }
+            Message::Picked(key, picked) => {
+                return pick::then(picked, |path| {
+                    self.settings_update(Message::Set(key, path), env)
+                });
+            }
             Message::Set(key, value) => {
                 self.settings.draft.insert(key, value);
             }
@@ -679,9 +698,21 @@ impl InstancePage {
                     })
                     .into()
             }
-            _ => input::field(ui, key.id(), default, value, false, set)
-                .on_submit(Page::Settings(Message::Save))
-                .into(),
+            _ => {
+                let field = input::field(ui, key.id(), default, value, false, set)
+                    .on_submit(Page::Settings(Message::Save));
+                match key {
+                    Key::Java
+                    | Key::Spawn
+                    | Key::Versions
+                    | Key::Assets
+                    | Key::Libs
+                    | Key::Auth => {
+                        path::with_browse(ui, field, Page::Settings(Message::Browse(key)))
+                    }
+                    _ => field.into(),
+                }
+            }
         };
         let reset = (!value.is_empty() && key != Key::Version).then(|| {
             text_button(ui, words::DEFAULT)

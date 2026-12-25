@@ -36,6 +36,8 @@ pub enum Plan {
         /// The server whose world takes the data pack.
         server: Option<String>,
         skipped: Vec<String>,
+        /// The file of the installed version that the first one takes the place of.
+        old: Option<PathBuf>,
     },
     /// A modpack as a new instance.
     Pack { version: String, name: String },
@@ -55,6 +57,8 @@ pub struct Request {
     pub world: Option<String>,
     /// Where the archive of a world is downloaded to.
     pub folder: String,
+    /// The file of this project that is in the target.
+    pub have: Option<PathBuf>,
 }
 
 pub fn fits(version: &Version, fit: &Fit) -> bool {
@@ -180,6 +184,13 @@ pub async fn make(
                 return Err(crate::gui::strings::FOLDER_RELATIVE.into());
             }
             let mut files = vec![file_of(chosen, &dir)?];
+            // Another name in the same folder would leave both
+            let old = request.have.filter(|old| {
+                let name = old.file_name().map(|n| n.to_string_lossy());
+                let name = name.as_deref().map(|n| n.trim_end_matches(".disabled"));
+                let new = chosen.primary_file().map(|f| f.filename.as_str());
+                old.parent() == Some(dir.as_path()) && name != new
+            });
             let mut skipped = Vec::new();
             if code {
                 // Required dependencies of a folder, which `rmlib` does not plan
@@ -204,9 +215,17 @@ pub async fn make(
                 dir,
                 server,
                 skipped,
+                old,
             })
         }
     }
+}
+
+/// Out of the way, as `rmlib` does with a mod: `name.removed`. Nothing is lost.
+pub fn set_aside(file: &Path) -> Outcome<()> {
+    let mut aside = file.as_os_str().to_owned();
+    aside.push(".removed");
+    std::fs::rename(file, aside).map_err(error)
 }
 
 /// Does it. `replace` allows to overwrite files, `allow` to go on with problems.
@@ -238,7 +257,11 @@ pub async fn apply(
             done.map_err(error)?;
         }
         Plan::Files {
-            files, dir, server, ..
+            files,
+            dir,
+            server,
+            old,
+            ..
         } => {
             let aside = tempfile::tempdir().map_err(error)?;
             for file in files {
@@ -262,6 +285,9 @@ pub async fn apply(
                         server.add_datapack(&one.path).map_err(error)?;
                     }
                 }
+            }
+            if let Some(old) = old {
+                set_aside(&old)?;
             }
         }
         Plan::Pack { version, .. } => {

@@ -12,6 +12,7 @@ use rmlib::extra::profiles::{
 
 use super::{Env, Header, Page, blocking};
 use crate::gui::effect::{Do, Effect};
+use crate::gui::pick::{self, Ask};
 use crate::gui::prefs::{Change, Mode};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, welcome as words};
@@ -21,6 +22,7 @@ use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
 use crate::gui::widgets::forms::{card, check, command};
 use crate::gui::widgets::input::{Segment, field, labelled, segments, select};
+use crate::gui::widgets::path;
 use crate::shared::{Outcome, error};
 
 /// Whether nothing is set up yet.
@@ -122,6 +124,8 @@ impl Default for Welcome {
 #[derive(Clone, Debug)]
 pub enum Message {
     Root(String),
+    BrowseRoot,
+    PickedRoot(crate::gui::pick::Picked),
     Check,
     Checked(Outcome<Vec<String>>),
     Microsoft(bool),
@@ -317,6 +321,13 @@ impl Page for Welcome {
 
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
         match message {
+            Message::BrowseRoot => {
+                let ask = Ask::folder(words::ROOT).from(&self.root);
+                return pick::ask(env, ask, Message::PickedRoot);
+            }
+            Message::PickedRoot(picked) => {
+                return pick::then(picked, |path| self.update(Message::Root(path), env));
+            }
             Message::Root(root) => {
                 (self.root, self.checked) = (root, Vec::new());
             }
@@ -465,7 +476,13 @@ impl Welcome {
                 let checked = self.checked.iter().map(|l| ui.small(l.as_str()).into());
                 column![
                     head(words::FOLDERS, words::FOLDERS_ABOUT),
-                    labelled(ui, words::ROOT, input, Some(words::ROOT_HELP), wrong),
+                    labelled(
+                        ui,
+                        words::ROOT,
+                        path::with_browse(ui, input, Message::BrowseRoot),
+                        Some(words::ROOT_HELP),
+                        wrong
+                    ),
                     column(folders),
                     text_button(ui, words::CHECK)
                         .small()

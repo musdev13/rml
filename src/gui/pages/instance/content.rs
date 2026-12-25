@@ -7,7 +7,7 @@ use std::sync::Arc;
 use iced::widget::{column, container, row};
 use iced::{Center, Fill, Task};
 use rmlib::extra::instances::{UpgradeEvent, UpgradeOptions, UpgradePlan};
-use rmlib::extra::modrinth::VersionType;
+use rmlib::extra::modrinth::{ProjectType, VersionType};
 use rmlib::extra::resman::{mods as rm, resourcepacks, shaders};
 
 use super::load::{Data, Row, lock_file};
@@ -16,7 +16,10 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
-use crate::gui::route::{InstanceTab, Route, Section};
+use crate::gui::pick::NoPicker;
+use crate::gui::pick::{self, Ask};
+use crate::gui::route::{Destination, InstanceTab, Route};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, text_button};
@@ -25,6 +28,7 @@ use crate::gui::widgets::data::{badge, list, properties};
 use crate::gui::widgets::dialog::{Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, check, labelled, segments, switch};
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::content::{self, ContentKind};
 use crate::shared::images::Source;
@@ -120,6 +124,7 @@ pub enum Message {
     LookUp(Row),
     LookedUp(PathBuf, Outcome<Vec<(&'static str, String)>>),
     AskAdd(ContentKind),
+    Picked(ContentKind, crate::gui::pick::Picked),
     Path(String),
     Add,
     /// Makes the plan of an upgrade of these files, or of all.
@@ -291,7 +296,37 @@ impl InstancePage {
                     path: String::new(),
                     wrong: None,
                 }));
-                return Self::focus(PATH);
+                let ask = match kind {
+                    ContentKind::Mods => {
+                        Ask::file(words::ADD_FILE_TITLE).filter((paths::JARS, &["jar"]))
+                    }
+                    _ => Ask::file(words::ADD_FILE_TITLE).filter((paths::ZIPS, &["zip"])),
+                };
+                self.open = None;
+                return pick::ask(env, ask, move |picked| {
+                    Page::Content(Message::Picked(kind, picked))
+                });
+            }
+            Message::Picked(kind, picked) => {
+                let mut typed = |path| {
+                    self.open = Some(Open::Content(Dialogs::Add {
+                        kind,
+                        path,
+                        wrong: None,
+                    }));
+                };
+                match picked {
+                    Ok(Some(path)) => {
+                        typed(path.display().to_string());
+                        return self.add_file(env);
+                    }
+                    Ok(None) => {}
+                    Err(NoPicker) => {
+                        typed(String::new());
+                        return Self::focus(PATH)
+                            .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
+                    }
+                }
             }
             Message::Path(text) => {
                 if let Some(Open::Content(Dialogs::Add { path, wrong, .. })) = &mut self.open {
@@ -508,7 +543,14 @@ impl InstancePage {
             Err(e) => return unreadable(env, e, dir),
         };
         let project = kind.project_type().unwrap_or("mod");
-        let find = Page::Go(Route::Section(Section::Modrinth));
+        let find = Page::Go(Route::Find {
+            into: Some(Destination::Instance(self.name.clone())),
+            kind: match kind {
+                ContentKind::Packs => ProjectType::Resourcepack,
+                ContentKind::Shaders => ProjectType::Shader,
+                _ => ProjectType::Mod,
+            },
+        });
         let add = Page::Content(Message::AskAdd(kind));
         if rows.is_empty() {
             if kind == ContentKind::Mods && data.instance.loader().is_none() {
@@ -538,6 +580,7 @@ impl InstancePage {
                     .icon(Icon::Plus)
                     .on_press(add)
                     .into(),
+                path::folder(ui, &dir, Page::Path),
             ];
             return feedback::empty(ui, block("chest"), title, words::EMPTY_CONTENT, buttons);
         }
@@ -564,6 +607,7 @@ impl InstancePage {
                 .icon(Icon::Refresh)
                 .on_press(Page::Content(Message::Check(kind, Vec::new())))
                 .into(),
+            path::folder(ui, &dir, Page::Path),
         ];
         let picked: Vec<String> = self
             .picked_rows(kind)
@@ -806,7 +850,8 @@ pub(super) fn dialog<'a>(env: &'a Env, open: &'a Dialogs) -> Dialog<'a, Page> {
             } else {
                 &row.name
             };
-            let body = column![properties(ui, rows), look, found].spacing(12);
+            let place = path::small(ui, Act::Show(row.path.clone()), Page::Path);
+            let body = column![properties(ui, rows), place, look, found].spacing(12);
             form(env, sanitize(title), body, None)
         }
         Dialogs::Add { path, wrong, .. } => {

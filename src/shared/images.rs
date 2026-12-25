@@ -43,6 +43,16 @@ pub enum Source {
         /// With the outer layer: hat, jacket, sleeves and trousers.
         outer: bool,
     },
+    /// A skin texture as it is.
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    Texture(String),
+    /// A skin texture, shown as the player in three dimensions.
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    Model {
+        url: String,
+        slim: bool,
+        outer: bool,
+    },
     /// The face of a skin texture.
     Face(String),
     /// The face of the Mojang account with this UUID.
@@ -53,10 +63,18 @@ impl Source {
     /// The same skin with or without its outer layer; other pictures as they are.
     pub fn with_outer(&self, with: bool) -> Self {
         let mut source = self.clone();
-        if let Self::Skin { outer, .. } = &mut source {
+        if let Self::Skin { outer, .. } | Self::Model { outer, .. } = &mut source {
             *outer = with;
         }
         source
+    }
+
+    /// What is downloaded for it: all pictures of a skin are made from one file.
+    fn file(&self) -> Self {
+        match self {
+            Self::Skin { url, .. } | Self::Model { url, .. } => Self::Texture(url.clone()),
+            other => other.clone(),
+        }
     }
 }
 
@@ -98,8 +116,7 @@ impl Raw {
         finish: impl FnOnce(DynamicImage) -> Option<T> + Send + 'static,
     ) -> Option<T> {
         let _turn = self.limit.0.acquire().await.ok()?;
-        // Both pictures of a skin are made from one file
-        let file = source.with_outer(true);
+        let file = source.file();
         let bytes = match self.get(&file) {
             Some(bytes) => bytes,
             None => {
@@ -125,7 +142,9 @@ impl Raw {
                 | Source::Banner(_)
                 | Source::Bytes(_)
                 | Source::Url(_)
-                | Source::Shot { .. } => picture,
+                | Source::Shot { .. }
+                | Source::Texture(_)
+                | Source::Model { .. } => picture,
             };
             finish(picture)
         })
@@ -173,7 +192,11 @@ async fn read(source: &Source, offline: bool) -> Option<Vec<u8>> {
         }
         Source::Bytes(bytes) => Some(bytes.to_vec()),
         _ if offline => None,
-        Source::Url(url) | Source::Face(url) | Source::Skin { url, .. } => download(url).await,
+        Source::Url(url)
+        | Source::Face(url)
+        | Source::Texture(url)
+        | Source::Skin { url, .. }
+        | Source::Model { url, .. } => download(url).await,
         Source::Shot { full, small } => match download(full).await {
             Some(bytes) => Some(bytes),
             None => download(small).await,
@@ -266,7 +289,7 @@ async fn download(url: &str) -> Option<Vec<u8>> {
 }
 
 /// How many pixels a texel of the skin has, if this is a skin texture.
-fn texels(skin: &DynamicImage) -> Option<u32> {
+pub fn texels(skin: &DynamicImage) -> Option<u32> {
     let (width, height) = skin.dimensions();
     let shape = width == height || width == height * 2;
     (shape && width >= 64 && width % 64 == 0).then_some(width / 64)
@@ -284,7 +307,7 @@ fn part(out: &mut RgbaImage, skin: &DynamicImage, scale: u32, from: [u32; 4], to
 }
 
 /// Old skins fill the outer layer with one colour instead of leaving it empty.
-fn blank(skin: &DynamicImage, scale: u32, from: [u32; 4]) -> bool {
+pub fn blank(skin: &DynamicImage, scale: u32, from: [u32; 4]) -> bool {
     let [x, y, width, height] = from.map(|v| v * scale);
     let first: Rgba<u8> = skin.get_pixel(x, y);
     first.0[3] == 255

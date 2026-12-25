@@ -15,7 +15,9 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
+use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, versions as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::theme::LG;
@@ -25,6 +27,7 @@ use crate::gui::widgets::data::{badge, list};
 use crate::gui::widgets::dialog::{Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, Segment, check, segments, select, switch};
+use crate::gui::widgets::path::{self, Act};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::versions::{installed, installed_loaders, numbers, releases};
 use crate::shared::{Outcome, error};
@@ -168,6 +171,9 @@ pub enum Message {
     Copy,
     AskInstall(Option<String>),
     Json(String),
+    BrowseJson,
+    Path(Act),
+    PickedJson(crate::gui::pick::Picked),
     Part(usize, bool),
     Soft(bool),
     Install,
@@ -643,6 +649,14 @@ impl Page for Versions {
                     soft: true,
                 }));
             }
+            Message::Path(act) => return act.effect(),
+            Message::BrowseJson => {
+                let ask = Ask::file(words::JSON_PATH).filter((paths::JSON, &["json"]));
+                return pick::ask(env, ask, Message::PickedJson);
+            }
+            Message::PickedJson(picked) => {
+                return pick::then(picked, |path| self.update(Message::Json(path), env));
+            }
             Message::Json(text) => {
                 if let Some(Open::Install(form)) = &mut self.open {
                     (form.json, form.wrong) = (text, false);
@@ -924,11 +938,14 @@ impl Page for Versions {
             }
             Some(Ok(local)) => local,
         };
-        match self.tab {
-            Tab::Minecraft => self.minecraft(env, local),
-            Tab::Loaders => self.loaders(env, local),
-            Tab::Java => self.java(env, local),
-        }
+        let (dir, page) = match self.tab {
+            Tab::Minecraft => (&local.dirs.versions, self.minecraft(env, local)),
+            Tab::Loaders => (&local.dirs.versions, self.loaders(env, local)),
+            Tab::Java => (&local.dirs.runtime, self.java(env, local)),
+        };
+        column![path::folder(ui, dir, Message::Path), page]
+            .spacing(12)
+            .into()
     }
 
     fn dialog<'a>(&'a self, env: &'a Env) -> Option<Dialog<'a, Message>> {
@@ -947,6 +964,7 @@ impl Page for Versions {
                     )
                     .font(ui.fonts.mono);
                     let help = Some(words::JSON_HELP);
+                    let field = path::with_browse(ui, field, Message::BrowseJson);
                     input::labelled(ui, words::JSON_PATH, field, help, wrong)
                 });
                 let parts = [words::CLIENT, words::LIBRARIES, words::ASSETS, words::JAVA];
@@ -1174,7 +1192,8 @@ impl Versions {
         column![
             ui.heading(sanitize(id), LG),
             column(facts).spacing(7),
-            row(buttons).spacing(6).wrap()
+            row(buttons).spacing(6).wrap(),
+            here.map(|_| path::folder(ui, &local.dirs.versions.join(id), Message::Path))
         ]
         .spacing(12)
         .into()
@@ -1307,9 +1326,10 @@ impl Versions {
                     words::REMOVE,
                     Message::AskRemoveJava(java.name.clone())
                 )),
+                path::small(ui, Act::Show(java.executable.clone()), Message::Path),
             ]
             .spacing(4)
-            .width(ui.size.control_small * 3.0 + 8.0);
+            .width(ui.size.control_small * 5.0 + 16.0);
             container(
                 row![
                     name,

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use iced::widget::{column, container, row};
 use iced::{Center, Fill, Task};
 use rmlib::extra::instances::{UpgradeEvent, UpgradePlan};
-use rmlib::extra::modrinth::VersionType;
+use rmlib::extra::modrinth::{ProjectType, VersionType};
 use rmlib::extra::server::Servers;
 
 use super::server::{Message as Page, Open, ServerPage, form};
@@ -15,8 +15,10 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
-use crate::gui::route::{Route, Section};
+use crate::gui::pick::{self, Ask};
+use crate::gui::route::{Destination, Route};
 use crate::gui::strings::hosting as words;
+use crate::gui::strings::path as paths;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::clamp::clamp;
@@ -24,6 +26,7 @@ use crate::gui::widgets::data::{list, section};
 use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback;
 use crate::gui::widgets::input::{self, check, switch};
+use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::content::{self, ContentRow};
 use crate::shared::hosting::{content_rows, restart_note, toggle};
@@ -83,6 +86,8 @@ pub struct State {
 #[derive(Clone, Debug)]
 pub enum Message {
     Path(String),
+    Browse,
+    Picked(crate::gui::pick::Picked),
     Add,
     Toggle(PathBuf),
     AskRemove(PathBuf),
@@ -114,6 +119,18 @@ impl ServerPage {
     pub(super) fn content_update(&mut self, message: Message, env: &Env) -> Effect<Page> {
         match message {
             Message::Path(text) => self.content.path = text,
+            Message::Browse => {
+                let ask = Ask::file(words::JAR_PATH).filter((paths::JARS, &["jar"]));
+                return pick::ask(env, ask.from(&self.content.path), |picked| {
+                    Page::Content(Message::Picked(picked))
+                });
+            }
+            Message::Picked(picked) => {
+                return pick::then(picked, |path| {
+                    self.content.path = path;
+                    self.content_update(Message::Add, env)
+                });
+            }
             Message::Add => {
                 let text = self.content.path.trim();
                 if text.is_empty() {
@@ -251,17 +268,26 @@ impl ServerPage {
             move |t| page(Message::Path(t)),
         )
         .on_submit(page(Message::Add));
+        let field = path::with_browse(ui, field, page(Message::Browse));
         let add = text_button(ui, words::ADD_FILE)
             .icon(Icon::Plus)
             .on_press(page(Message::Add));
         let find = text_button(ui, words::FIND)
             .icon(Icon::Search)
             .ghost()
-            .on_press(Page::Go(Route::Section(Section::Modrinth)));
+            .on_press(Page::Go(Route::Find {
+                into: Some(Destination::Server(self.name.clone())),
+                kind: if dir == "plugins" {
+                    ProjectType::Plugin
+                } else {
+                    ProjectType::Mod
+                },
+            }));
         let upgrade = text_button(ui, words::UPGRADE)
             .icon(Icon::ArrowUp)
             .on_press_maybe((!rows.is_empty()).then_some(page(Message::Upgrade)));
-        let bar = row![field, add, upgrade, find]
+        let folder = path::folder(ui, &server.dir.join(dir), Page::Path);
+        let bar = row![field, add, upgrade, find, folder]
             .spacing(8)
             .align_y(Center)
             .wrap();
@@ -298,7 +324,8 @@ impl ServerPage {
                         true,
                         page(Message::AskRemove(one.path.clone())),
                     );
-                    row![lead, text, toggle, remove]
+                    let place = path::small(ui, Act::Show(one.path.clone()), Page::Path);
+                    row![lead, text, toggle, remove, place]
                         .spacing(12)
                         .padding([8, 0])
                         .align_y(Center)

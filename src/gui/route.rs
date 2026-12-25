@@ -1,6 +1,7 @@
 //! Where in the interface one can be.
 
 use clap::ValueEnum;
+use rmlib::extra::modrinth::ProjectType;
 
 use super::icons::Icon;
 use super::prefs::choice;
@@ -115,6 +116,12 @@ pub enum Route {
     Launch(String),
     /// The game with this key: [`Spec::key`](super::games::Spec::key).
     Game(String),
+    /// The search of Modrinth for one type of content, with what takes it chosen
+    /// and the filters that fit.
+    Find {
+        into: Option<Destination>,
+        kind: ProjectType,
+    },
     /// A project of Modrinth.
     Project {
         id: String,
@@ -126,6 +133,8 @@ pub enum Route {
     },
     /// Accounts, with the sign-in with Microsoft open.
     AddAccount,
+    /// Skins, with this account of the skin site chosen.
+    SkinsOf(String),
     /// The first run.
     Welcome,
     /// A server of one's own.
@@ -148,8 +157,9 @@ impl Route {
             | Self::ImportFile(_)
             | Self::Launch(_)
             | Self::Game(_) => Section::Library,
-            Self::Project { .. } => Section::Modrinth,
+            Self::Project { .. } | Self::Find { .. } => Section::Modrinth,
             Self::AddAccount => Section::Accounts,
+            Self::SkinsOf(_) => Section::Skins,
             Self::Welcome => Section::Home,
             Self::Server { .. } | Self::ServerNew => Section::Servers,
         }

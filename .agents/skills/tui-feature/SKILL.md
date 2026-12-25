@@ -5,7 +5,7 @@ description: Use when adding, changing or removing a command, argument or featur
 
 # Bringing a feature into the TUI
 
-Forms on the Commands screen are generated from the clap definitions, so a new command appears there by itself. That is the minimum, not the goal: check each step.
+Forms on the Commands screen are generated from the clap definitions, so a new command appears there by itself. That is the minimum, not the goal: check each step. The window needs the same: see `../gui-feature/SKILL.md`. What both need and draws nothing goes into `src/shared/`.
 
 1. **Form** (`src/tui/form.rs`). Give every argument a clear `help`: the form shows it. Then check whether the command needs an entry in:
    - Suggestions: give the clap argument an `ArgValueCompleter` (`src/cli/completion.rs`), with a help text for each value. The shell and the form both use it. Only what depends on another field or the network goes into `tasks/suggest.rs`.

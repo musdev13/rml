@@ -104,6 +104,8 @@ pub struct Modrinth {
     choosing: Option<String>,
     by_name: Option<String>,
     looking: bool,
+    /// The filters are to be fitted once the targets are read again.
+    refit: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -207,7 +209,10 @@ impl Modrinth {
             let ask = async {
                 let found = search(&options).await.map_err(error)?;
                 let installed = match dir {
-                    Some(dir) => target::installed(dir).await.into_iter().collect(),
+                    Some(dir) => {
+                        let found = target::installed(dir).await;
+                        found.into_iter().map(|one| one.project).collect()
+                    }
                     None => HashSet::new(),
                 };
                 Ok(Arc::new(Found {
@@ -326,8 +331,20 @@ async fn resolve(text: &str) -> Outcome<(String, Option<String>)> {
 impl Page for Modrinth {
     type Message = Message;
 
-    fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
+    fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
         (self.choosing, self.by_name, self.looking) = (None, None, false);
+        if let Route::Find { into, kind } = route {
+            self.kind = TYPES.iter().position(|t| *t == Some(*kind)).unwrap_or(0);
+            if into.is_some() {
+                self.target.clone_from(into);
+            }
+            self.query.clear();
+            self.categories.clear();
+            self.sides = [0; 2];
+            (self.found, self.known, self.refit) = (None, true, true);
+            // With what was read before; again when the targets are there
+            self.fit();
+        }
         let (instances, fixed) = (env.instances(), env.fixed.is_some());
         let targets =
             Task::future(async move { Message::Targets(target::load(instances, fixed).await) });
@@ -365,7 +382,7 @@ impl Page for Modrinth {
                 if first && self.kind == 0 {
                     self.kind = 1;
                 }
-                if !had && self.target().is_some() {
+                if std::mem::take(&mut self.refit) || !had && self.target().is_some() {
                     self.fit();
                 }
                 // Tests ask no network
@@ -512,6 +529,14 @@ impl Page for Modrinth {
             Message::Close => (self.by_name, self.looking) = (None, false),
         }
         Effect::none()
+    }
+
+    fn changed(&mut self, _: Changed, env: &Env) -> Effect<Message> {
+        // What was installed is marked in the list
+        if env.fixed.is_some() || self.found.is_none() {
+            return Effect::none();
+        }
+        self.search()
     }
 
     fn key(&mut self, key: &Key, _: &Env) -> Effect<Message> {
@@ -814,6 +839,29 @@ impl Modrinth {
 
 #[cfg(test)]
 impl Modrinth {
+    /// The user comes here by this route, and these targets are read.
+    pub fn arrive(&mut self, route: &Route, targets: Vec<Target>, env: &Env) {
+        let _ = self.open(route, env);
+        let _ = self.update(Message::Targets(targets), env);
+    }
+
+    /// The type, the target and the filters of game and loader.
+    pub fn chosen(
+        &self,
+    ) -> (
+        Option<ProjectType>,
+        Option<Destination>,
+        &[String],
+        &[String],
+    ) {
+        (
+            TYPES[self.kind],
+            self.target.clone(),
+            &self.games,
+            &self.loaders,
+        )
+    }
+
     /// As if these had been found.
     pub fn show(&mut self, targets: Vec<Target>, hits: Vec<SearchHit>, env: &Env) {
         let _ = self.update(Message::Targets(targets), env);

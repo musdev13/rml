@@ -13,6 +13,7 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::route::{Route, Section};
+use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, logs as words};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::{icon_button, text_button};
@@ -23,6 +24,7 @@ use crate::gui::widgets::feedback;
 use crate::gui::widgets::forms::{card, check, command};
 use crate::gui::widgets::input::{field, labelled, search, select, tabs};
 use crate::gui::widgets::menu::{Item, menu};
+use crate::gui::widgets::path::Act;
 use crate::gui::widgets::popup::{Place, popup};
 use crate::shared::Outcome;
 use crate::shared::library::{self, Target, TargetKind};
@@ -186,6 +188,7 @@ pub enum Message {
     Copy,
     CopyText(String),
     OpenFolder,
+    CopyFolder,
 }
 
 impl Logs {
@@ -390,6 +393,12 @@ impl Page for Logs {
                 return Do::Run(iced::clipboard::write(self.copied())).into();
             }
             Message::CopyText(text) => return Do::Run(iced::clipboard::write(text)).into(),
+            Message::CopyFolder => {
+                self.menu = false;
+                if let Some(place) = &self.chosen {
+                    return Act::Copy(place.0.dir.join("logs")).effect();
+                }
+            }
             Message::OpenFolder => {
                 self.menu = false;
                 if let Some(place) = &self.chosen {
@@ -435,6 +444,7 @@ impl Page for Logs {
                     Item::Do(Icon::File, words::ANALYSE_FILE, Message::AskFile),
                     Item::Do(Icon::Copy, words::COPY, Message::Copy),
                     Item::Do(Icon::Folder, words::OPEN_FOLDER, Message::OpenFolder),
+                    Item::Do(Icon::Copy, paths::COPY, Message::CopyFolder),
                 ],
             )
         });
