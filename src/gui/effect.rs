@@ -48,6 +48,12 @@ impl<M> Effect<M> {
         self
     }
 
+    /// Everything of `self`, then everything of `next`.
+    pub fn and_all(mut self, next: Self) -> Self {
+        self.0.extend(next.0);
+        self
+    }
+
     pub fn toast(kind: Kind, text: impl Into<String>) -> Self {
         Do::Toast(Toast::new(kind, text)).into()
     }

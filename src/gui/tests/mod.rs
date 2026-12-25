@@ -2,6 +2,7 @@
 
 mod flow;
 mod gallery;
+mod instance;
 mod prefs;
 mod shots;
 mod theme;

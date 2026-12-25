@@ -68,6 +68,13 @@ pub enum InstanceTab {
     Mods,
     Snapshots,
     Settings,
+    // Added with the page of an instance
+    ResourcePacks,
+    Shaders,
+    Worlds,
+    Servers,
+    Screenshots,
+    Logs,
 }
 
 /// What is shown. A link carries everything the page needs to load itself.

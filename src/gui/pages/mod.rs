@@ -4,6 +4,7 @@
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
 mod game;
+mod instance;
 mod library;
 mod soon;
 
@@ -197,17 +198,23 @@ macro_rules! pages {
 pages! {
     Library(library: library::Library) = Route::Section(Section::Library),
     Game(game: game::GamePage) = Route::Game(_),
+    Instance(instance: instance::InstancePage) = Route::Instance { .. },
     Soon(soon: soon::Soon) = _,
 }
 
 /// For the tests of the whole interface.
 #[cfg(test)]
 pub mod testing {
+    pub use super::instance::testing::*;
     pub use super::library::{Library, Message as LibraryMessage};
 
     impl super::Pages {
         pub fn library(&mut self) -> &mut Library {
             &mut self.library
+        }
+
+        pub fn instance(&mut self) -> &mut InstancePage {
+            &mut self.instance
         }
     }
 }

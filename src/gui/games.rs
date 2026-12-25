@@ -45,6 +45,12 @@ impl Spec {
         }
     }
 
+    /// With more arguments of `rml run`, such as a world to open.
+    pub fn with(mut self, args: [&str; 2]) -> Self {
+        self.args.extend(args.map(str::to_string));
+        self
+    }
+
     pub fn instance_key(name: &str) -> String {
         format!("instance {name}")
     }
