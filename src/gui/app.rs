@@ -126,7 +126,7 @@ pub enum Message {
     Account(String, ProfileKind),
     Palette,
     PaletteTyped(String),
-    PaletteFound(Vec<(String, &'static str, Route)>),
+    PaletteFound(Vec<(String, palette::Group, Route)>),
     /// Enter in its field.
     PaletteChosen,
     PalettePicked(Pick),
@@ -347,7 +347,7 @@ impl App {
             }
             Message::PaletteTyped(text) => {
                 if let Some(palette) = &mut self.palette {
-                    palette.typed(text);
+                    return palette.typed(text);
                 }
             }
             Message::PaletteFound(found) => {
@@ -804,7 +804,7 @@ impl App {
             if named(Named::Escape) {
                 self.palette = None;
             } else if named(Named::ArrowDown) || named(Named::ArrowUp) {
-                palette.step(named(Named::ArrowDown), &self.env);
+                return palette.step(named(Named::ArrowDown), &self.env);
             }
             return Task::none();
         }

@@ -2260,13 +2260,26 @@ pub mod appearance {
 
 // Command palette
 pub mod palette {
-    pub const TITLE: &str = "Go to";
-    pub const OPEN: &str = "Search   Ctrl+K";
-    pub const PLACEHOLDER: &str = "A page, instance, server or action";
-    pub const PAGE: &str = "page";
-    pub const INSTANCE: &str = "instance";
-    pub const SERVER: &str = "server";
-    pub const ACTION: &str = "action";
+    pub const OPEN: &str = "Search";
+    pub const PLACEHOLDER: &str = "Go to a page, instance, server or action";
+    pub const PAGES: &str = "Go to";
+    pub const INSTANCES: &str = "Instances";
+    pub const SERVERS: &str = "Servers";
+    pub const ACTIONS: &str = "Actions";
+    pub const THEMES: &str = "Themes";
+    pub const MOVE: &str = "Move";
+    pub const OPEN_IT: &str = "Open";
+    pub const CLOSE: &str = "Close";
+    pub const NOTHING_TEXT: &str = "Try the name of a page, an instance, a server or a theme.";
+
+    pub fn nothing(query: &str) -> String {
+        format!("Nothing is called \u{201c}{query}\u{201d}")
+    }
+
+    pub fn theme(name: &str) -> String {
+        format!("Use the theme {name}")
+    }
+
     pub const NEW_INSTANCE: &str = "New instance";
     pub const IMPORT: &str = "Import a modpack";
     pub const NEW_SERVER: &str = "New server";

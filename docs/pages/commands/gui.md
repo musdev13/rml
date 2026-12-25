@@ -7,7 +7,7 @@ rml gui library
 
 `rml` in a window: instances, modpacks, Modrinth, versions, servers, accounts, skins and logs. Commands that ask questions open in a terminal window: that of the variable `TERMINAL`, or one that is installed.
 
-The command is there when `rml` was built with the feature `gui`, which is off by default:
+The command is in the release files `rml-gui` and `rml-all`, and in a build with the feature `gui`, which is off by default:
 
 ```sh
 cargo build --release --features gui
