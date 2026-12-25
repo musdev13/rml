@@ -391,6 +391,12 @@ async fn home_and_the_forms() {
             .dir
             .path()
             .join("instances/Fabric Survival/screenshots");
+        // Without a screenshot the card has the icon of the world
+        let world = shots.with_file_name("saves").join("Winter/icon.png");
+        std::fs::write(world, crate::icons::DEFAULTS[0].1).unwrap();
+        bench.go(Route::Section(Section::Library)).await;
+        bench.go(Route::Section(Section::Home)).await;
+        assert!(drawn(&bench.shoot(&name("home-world"), WIDE).await));
         std::fs::create_dir_all(&shots).unwrap();
         for n in 1..=4 {
             std::fs::write(
@@ -399,6 +405,15 @@ async fn home_and_the_forms() {
             )
             .unwrap();
         }
+        let view = image::RgbImage::from_fn(1280, 720, |x, y| {
+            let ground = y > 420 + (x / 80 % 5) * 24;
+            image::Rgb(if ground {
+                [60, 120 + (x / 16 % 3) as u8 * 12, 50]
+            } else {
+                [110, 170, 200 + (y / 16) as u8]
+            })
+        });
+        view.save(shots.join("2026-12-05_18.00.00.png")).unwrap();
         bench.go(Route::Section(Section::Library)).await;
         bench.go(Route::Section(Section::Home)).await;
         bench.shoot(&name("home-offline"), WIDE).await;

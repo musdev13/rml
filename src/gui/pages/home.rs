@@ -1,7 +1,7 @@
 //! Where to go on: the last game, the other instances and what is new.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use iced::widget::{column, container, image, row, space, stack};
@@ -102,6 +102,10 @@ pub struct Local {
     pub world: Option<String>,
     /// The name and address of its first server.
     pub server: Option<(String, String)>,
+    /// The newest screenshot of it.
+    pub cover: Option<Source>,
+    /// The icon of the world played last, or else of its first server.
+    pub emblem: Option<Source>,
     /// The newest first: the file, the instance and the date.
     pub shots: Vec<(PathBuf, String, String)>,
 }
@@ -182,10 +186,11 @@ fn first_world(dir: &std::path::Path) -> Option<String> {
 }
 
 #[cfg(feature = "resman-servers")]
-fn first_server(dir: &std::path::Path) -> Option<(String, String)> {
+fn first_server(dir: &std::path::Path) -> Option<(String, String, Option<Source>)> {
     let servers = rmlib::extra::resman::servers::Servers::at(dir).list();
     let server = servers.ok()?.into_iter().find(|s| !s.hidden)?;
-    Some((server.name, server.address))
+    let icon = server.icon_png().map(|png| Source::Bytes(png.into()));
+    Some((server.name, server.address, icon))
 }
 
 #[cfg(feature = "resman-screenshots")]
@@ -225,14 +230,28 @@ fn load_local(env: &Env, asked: u64) -> Task<Message> {
                 #[cfg(feature = "resman-worlds")]
                 {
                     local.world = first_world(&first.target.dir);
+                    let saves = first.target.dir.join("saves");
+                    let icon = local.world.as_ref().map(|w| saves.join(w).join("icon.png"));
+                    local.emblem = icon.filter(|i| i.is_file()).map(Source::File);
                 }
                 #[cfg(feature = "resman-servers")]
                 {
-                    local.server = first_server(&first.target.dir);
+                    if let Some((name, address, icon)) = first_server(&first.target.dir) {
+                        local.server = Some((name, address));
+                        local.emblem = local.emblem.or(icon);
+                    }
                 }
             }
             #[cfg(feature = "resman-screenshots")]
             {
+                use rmlib::extra::resman::screenshots::Screenshots;
+                let first = local.instances.first();
+                let shots = first.map(|row| Screenshots::at(&row.target.dir).list());
+                // Already newest first
+                let newest = shots
+                    .and_then(Result::ok)
+                    .and_then(|s| s.into_iter().next());
+                local.cover = newest.map(|shot| Source::Banner(shot.path));
                 local.shots = screenshots(&local.instances);
             }
             Ok(local)
@@ -395,7 +414,9 @@ impl Home {
         let icons = rows.filter_map(|row| row.icon.clone());
         let shots = local.into_iter().flat_map(|l| &l.shots);
         let shots = shots.map(|shot| Source::Screenshot(shot.0.clone()));
-        Effect(icons.chain(shots).map(Do::Image).collect())
+        let card = local.into_iter().flat_map(|l| [&l.cover, &l.emblem]);
+        let card = card.flatten().cloned();
+        Effect(icons.chain(shots).chain(card).map(Do::Image).collect())
     }
 }
 
@@ -573,33 +594,41 @@ fn icon_of<'a>(env: &'a Env, row: &LibraryRow) -> &'a Picture {
     own.unwrap_or_else(|| block("grass"))
 }
 
-/// The landscape behind the card to continue with, cut to the shape of a card of
+/// The screenshot behind the card to continue with, cut to the shape of a card of
 /// this width. It is cut here: not every renderer cuts a picture that covers.
-fn landscape(width: f32) -> image::Handle {
-    static WORLD: OnceLock<::image::RgbaImage> = OnceLock::new();
-    static CUT: Mutex<Option<(u32, image::Handle)>> = Mutex::new(None);
+fn cut(shot: &Picture, width: f32) -> image::Handle {
+    type Cut = (iced::advanced::image::Id, u32, image::Handle);
+    static CUT: Mutex<Option<Cut>> = Mutex::new(None);
+    let image::Handle::Rgba {
+        id,
+        width: all_wide,
+        height: all_high,
+        pixels,
+    } = &shot.handle
+    else {
+        return shot.handle.clone();
+    };
     // In steps, so that resizing the window does not cut it at every pixel
     let width = ((width / 32.0).round() as u32).max(1) * 32;
     let mut cut = CUT.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((made, handle)) = &*cut
+    if let Some((of, made, handle)) = &*cut
+        && of == id
         && *made == width
     {
         return handle.clone();
     }
-    let world = WORLD.get_or_init(|| {
-        let bytes = include_bytes!("../../../assets/gui/world.jpg");
-        let picture = ::image::load_from_memory(bytes).map(|p| p.into_rgba8());
-        picture.unwrap_or_else(|_| ::image::RgbaImage::new(1, 1))
-    });
-    let (all_wide, all_high) = world.dimensions();
     let shape = width as f32 / CARD;
-    let wide = all_wide.min((all_high as f32 * shape) as u32).max(1);
-    let high = all_high.min((all_wide as f32 / shape) as u32).max(1);
-    // The right side and the middle are kept
-    let (left, top) = (all_wide - wide, (all_high - high) / 2);
-    let part = ::image::imageops::crop_imm(world, left, top, wide, high).to_image();
-    let handle = image::Handle::from_rgba(wide, high, part.into_raw());
-    *cut = Some((width, handle.clone()));
+    let wide = (*all_wide).min((*all_high as f32 * shape) as u32).max(1);
+    let high = (*all_high).min((*all_wide as f32 / shape) as u32).max(1);
+    // The middle is kept
+    let (left, top) = ((all_wide - wide) / 2, (all_high - high) / 2);
+    let line = |y: u32| {
+        let start = ((y * all_wide + left) * 4) as usize;
+        &pixels[start..start + wide as usize * 4]
+    };
+    let part: Vec<u8> = (top..top + high).flat_map(line).copied().collect();
+    let handle = image::Handle::from_rgba(wide, high, part);
+    *cut = Some((*id, width, handle.clone()));
     handle
 }
 
@@ -909,12 +938,29 @@ impl Home {
                 ..container::Style::default()
             }
         });
-        let world = image(landscape(ui.page_width()))
-            .content_fit(ContentFit::Fill)
-            .width(Fill)
-            .height(CARD)
-            .border_radius(radius);
-        stack![world, veil, body].into()
+        let base = container(space().width(Fill).height(CARD)).style(move |_| container::Style {
+            background: Some(ground.into()),
+            border: crate::gui::widgets::rounded(radius),
+            ..container::Style::default()
+        });
+        let find = |source: &Option<Source>| source.as_ref().and_then(|s| env.images.get(s));
+        if let Some(shot) = find(&local.cover) {
+            let shot = image(cut(shot, ui.page_width()))
+                .content_fit(ContentFit::Fill)
+                .width(Fill)
+                .height(CARD)
+                .border_radius(radius);
+            return stack![base, shot, veil, body].into();
+        }
+        let emblem = find(&local.emblem).filter(|_| !narrow).map(|icon| {
+            container(picture(icon, 216.0))
+                .width(Fill)
+                .height(CARD)
+                .padding(iced::Padding::ZERO.right(48))
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(Center)
+        });
+        stack![base, emblem, body].into()
     }
 }
 
