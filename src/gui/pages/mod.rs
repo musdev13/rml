@@ -3,6 +3,7 @@
 //! A page is one file: its state, its messages, [`Page::update`] and the drawing.
 //! It is entered in [`pages!`] below with the routes it shows. See `AGENTS.md`.
 
+mod appearance;
 mod commands;
 mod game;
 mod home;
@@ -27,10 +28,11 @@ use rmlib::extra::instances::Instances;
 use super::effect::Effect;
 use super::games::Games;
 use super::images::Images;
-use super::prefs::Prefs;
+use super::prefs::{Prefs, Store};
 use super::route::{Route, Section};
 use super::tasks::{Changed, Queue};
 use super::theme::Ui;
+use super::theme::files::Themes;
 use super::widgets::Element;
 use super::widgets::dialog::Dialog;
 use crate::shared::{Outcome, error};
@@ -39,6 +41,8 @@ use crate::shared::{Outcome, error};
 pub struct Env {
     pub ui: Ui,
     pub prefs: Prefs,
+    pub store: Store,
+    pub themes: Themes,
     pub images: Images,
     /// The configuration directory of rml.
     pub dir: std::path::PathBuf,
@@ -257,6 +261,7 @@ pages! {
     ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew,
     Settings(settings: settings::Settings) = Route::Section(Section::Settings),
     Commands(commands: commands::Commands) = Route::Section(Section::Commands),
+    Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
     Soon(soon: soon::Soon) = _,
 }
 

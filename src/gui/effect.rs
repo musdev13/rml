@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use iced::Task;
 
 use super::games::Spec;
-use super::prefs::Change;
+use super::prefs::{Change, Prefs};
 use super::route::Route;
 use super::tasks::Job;
+use super::theme::files::Themes;
 use super::widgets::dialog::Confirm;
 use super::widgets::feedback::{Kind, Toast};
 use crate::shared::images::Source;
@@ -27,6 +28,10 @@ pub enum Do<M> {
     /// Ask, then end the game with this key.
     StopGame(String),
     Set(Change),
+    /// The theme files were read again.
+    Themes(Box<Themes>),
+    /// All preferences were replaced.
+    Prefs(Box<Prefs>),
     /// The offline mode, which `tui.json` keeps.
     Offline(bool),
     /// Load a picture for `env.images`.
@@ -73,6 +78,8 @@ impl<M> Effect<M> {
             Do::Play(spec) => Do::Play(spec),
             Do::StopGame(key) => Do::StopGame(key),
             Do::Set(change) => Do::Set(change),
+            Do::Themes(themes) => Do::Themes(themes),
+            Do::Prefs(prefs) => Do::Prefs(prefs),
             Do::Offline(on) => Do::Offline(on),
             Do::Image(source) => Do::Image(source),
             Do::Open(path) => Do::Open(path),

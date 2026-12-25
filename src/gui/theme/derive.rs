@@ -327,6 +327,8 @@ tokens! {
     on_danger,
     danger_hover,
     danger_edge,
+    /// The particles behind the window.
+    effects,
 }
 
 fn tokens(theme: &Theme, dark: bool) -> Tokens {
@@ -486,6 +488,7 @@ fn tokens(theme: &Theme, dark: bool) -> Tokens {
         on_danger: WHITE,
         danger_hover: danger.mix(BLACK, 0.14),
         danger_edge: danger.mix(BLACK, 0.32),
+        effects: roles.background_effects,
         info: tone(roles.info),
         warning: tone(roles.warning),
         error: tone(roles.error),

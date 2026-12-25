@@ -21,12 +21,12 @@ use crate::gui::widgets::console::{Log, Position, console, to_end};
 use crate::gui::widgets::dialog::{self, Confirm};
 use crate::gui::widgets::feedback::{self, Kind as Tone};
 use crate::gui::widgets::input::{self, search, select, switch, tabs};
+use crate::shared::Outcome;
 use crate::shared::command::{Invocation, run};
 use crate::shared::form::{Form, Kind, Spec, Value, secret_from, specs};
 use crate::shared::suggest::{Ask, Candidate};
 use crate::shared::suggest_find::find;
 use crate::shared::text::{Masker, clean, sanitize};
-use crate::shared::Outcome;
 
 const FIND: &str = "command-find";
 const OUTPUT: &str = "command-output";
@@ -206,9 +206,7 @@ impl Commands {
             Some(words::EXPOSES)
         } else if invocation.terminal && wanted.spec.path.first().is_none_or(|p| p != "run") {
             Some(words::NEEDS_TERMINAL)
-        } else if env.offline
-            && wanted.spec.title() == "server status"
-            && wanted.flag("public_ip")
+        } else if env.offline && wanted.spec.title() == "server status" && wanted.flag("public_ip")
         {
             Some(words::OFFLINE_IP)
         } else {
@@ -315,18 +313,25 @@ impl Commands {
             button.into()
         });
         let more = (more > 0).then(|| ui.small(words::more(more)).color(ui.c.text_quiet));
-        Some(column![row(chips).spacing(4).wrap(), more].spacing(2).into())
+        Some(
+            column![row(chips).spacing(4).wrap(), more]
+                .spacing(2)
+                .into(),
+        )
     }
 
     fn field<'a>(&'a self, env: &'a Env, form: &'a Form, at: usize) -> Element<'a, Message> {
         let ui = &env.ui;
         let field = &form.spec.fields[at];
-        let required = field.required.then(|| {
-            ui.small(words::REQUIRED).color(ui.c.warning.text)
-        });
-        let head = row![ui.text(field.label.as_str()).font(ui.fonts.medium), required]
-            .spacing(8)
-            .align_y(Center);
+        let required = field
+            .required
+            .then(|| ui.small(words::REQUIRED).color(ui.c.warning.text));
+        let head = row![
+            ui.text(field.label.as_str()).font(ui.fonts.medium),
+            required
+        ]
+        .spacing(8)
+        .align_y(Center);
         let text = |input: &str| {
             let hint = if field.default.is_empty() {
                 String::new()
@@ -343,9 +348,22 @@ impl Commands {
         };
         let lists = !field.secret
             && !matches!(field.kind, Kind::Choice(_))
-            && (field.path || field.completer.is_some() || !field.values.is_empty()
-                || matches!(field.id.as_str(), "version_id" | "version" | "game_version" | "core_version"
-                    | "fabric" | "quilt" | "neoforge" | "world" | "backup" | "server"));
+            && (field.path
+                || field.completer.is_some()
+                || !field.values.is_empty()
+                || matches!(
+                    field.id.as_str(),
+                    "version_id"
+                        | "version"
+                        | "game_version"
+                        | "core_version"
+                        | "fabric"
+                        | "quilt"
+                        | "neoforge"
+                        | "world"
+                        | "backup"
+                        | "server"
+                ));
         let open = lists.then(|| {
             icon_button(
                 ui,
@@ -384,9 +402,8 @@ impl Commands {
                 .into(),
             (Value::Choice(_), _) => space().into(),
         };
-        let help = (!field.help.is_empty()).then(|| {
-            ui.small(sanitize(&field.help)).color(ui.c.text_quiet)
-        });
+        let help = (!field.help.is_empty())
+            .then(|| ui.small(sanitize(&field.help)).color(ui.c.text_quiet));
         let suggestions = (form.at == at)
             .then(|| self.suggestions(env, form))
             .flatten();
@@ -411,12 +428,13 @@ impl Commands {
             .padding(iced::Padding::ZERO.right(16).bottom(8));
 
         let line = form.preview();
-        let wrong = form.error.as_ref().map(|e| {
-            feedback::banner(ui, Tone::Error, words::CANNOT_RUN, e, None)
-        });
-        let exposed = form.exposes().then(|| {
-            ui.small(words::EXPOSES).color(ui.c.warning.text)
-        });
+        let wrong = form
+            .error
+            .as_ref()
+            .map(|e| feedback::banner(ui, Tone::Error, words::CANNOT_RUN, e, None));
+        let exposed = form
+            .exposes()
+            .then(|| ui.small(words::EXPOSES).color(ui.c.warning.text));
         let preview = row![
             container(
                 ui.sized(line.clone(), ui.sm())
@@ -424,12 +442,20 @@ impl Commands {
                     .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
             )
             .width(Fill),
-            icon_button(ui, Icon::Copy, strings::COPY_COMMAND, true, Message::Copy(line))
+            icon_button(
+                ui,
+                Icon::Copy,
+                strings::COPY_COMMAND,
+                true,
+                Message::Copy(line)
+            )
         ]
         .spacing(8)
         .align_y(Center);
         let buttons = row![
-            text_button(ui, words::CLEAR).ghost().on_press(Message::Clear),
+            text_button(ui, words::CLEAR)
+                .ghost()
+                .on_press(Message::Clear),
             space().width(Fill),
             text_button(ui, words::RUN)
                 .icon(Icon::Play)

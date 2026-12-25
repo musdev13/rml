@@ -1,12 +1,14 @@
 //! The window around the pages: the bar at the top, the navigation, the header of
 //! the page, what runs, and everything that lies over it.
 
-use iced::widget::{Id, button, column, container, row, scrollable, space, stack, svg, tooltip};
+use iced::widget::{
+    Id, button, column, container, image, row, scrollable, space, stack, svg, tooltip,
+};
 use iced::{Center, Fill, Padding};
 
 use super::app::{App, Message};
 use super::icons::{self, Icon};
-use super::prefs::NavPosition;
+use super::prefs::{Backdrop, NavPosition};
 use super::route::{Route, Section};
 use super::strings;
 use super::tasks::{Entry, State};
@@ -14,6 +16,7 @@ use super::theme::{TIGHT, Ui, XXL};
 use super::widgets::button::{icon_button, link, text_button};
 use super::widgets::clamp::clamp;
 use super::widgets::dialog::{Dialog, scroll};
+use super::widgets::effects::particles;
 use super::widgets::menu::panel;
 use super::widgets::popup::{Place, popup};
 use super::widgets::{Element, feedback, icon, rounded, rule, tip};
@@ -29,6 +32,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     } else {
         column![bar(app), row![nav(app), main].height(Fill)].into()
     };
+    let window = behind(app, window);
     let window = over(app, window);
     if app.toasts.is_empty() {
         return window;
@@ -42,6 +46,35 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .align_bottom(Fill)
         .padding(16);
     stack![window, toasts].into()
+}
+
+/// The picture and the effect behind the window, if there are any.
+fn behind<'a>(app: &'a App, window: Element<'a, Message>) -> Element<'a, Message> {
+    let prefs = &app.env.prefs;
+    let ui = &app.env.ui;
+    let effect = prefs.effect != Backdrop::Off;
+    if !effect && app.picture.is_none() {
+        // Always the same depth, or the state of the widgets would be lost
+        return stack![window].into();
+    }
+    let mut layers = stack![space().width(Fill).height(Fill)];
+    if let Some(picture) = &app.picture {
+        let dim = ui.c.bg.scale_alpha(prefs.dim);
+        let cover =
+            container(space().width(Fill).height(Fill)).style(move |_| container::background(dim));
+        layers = layers.push(
+            image(picture.clone())
+                .content_fit(iced::ContentFit::Cover)
+                .width(Fill)
+                .height(Fill),
+        );
+        layers = layers.push(cover);
+    }
+    if effect {
+        let clock = if prefs.reduced_motion { 4.0 } else { app.clock };
+        layers = layers.push(particles(prefs.effect, clock, ui.c.effects));
+    }
+    layers.push(window).into()
 }
 
 /// The dialogs over the window: that of the page, a question, or the end.
@@ -443,7 +476,11 @@ fn page(app: &App) -> Element<'_, Message> {
             .height(Fill)
             .into()
     };
-    let (surface, line) = (ui.c.surface, ui.c.line);
+    let see_through = app.picture.is_some() || app.env.prefs.effect != Backdrop::Off;
+    let (mut surface, line) = (ui.c.surface, ui.c.line);
+    if see_through {
+        surface = surface.scale_alpha(0.82);
+    }
     // A line at the top and the left, round where they meet
     let (corner, left) = if ui.nav == NavPosition::Top {
         (0.0, 0.0)
@@ -466,6 +503,13 @@ fn page(app: &App) -> Element<'_, Message> {
         .width(Fill)
         .height(Fill)
         .padding(Padding::ZERO.top(1).left(left))
-        .style(move |_| shape(line, corner))
+        .style(move |_| {
+            let mut style = shape(line, corner);
+            // A ground under the page would hide what is behind
+            if see_through {
+                style.background = None;
+            }
+            style
+        })
         .into()
 }

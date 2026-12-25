@@ -10,7 +10,7 @@ use super::effect::{Do, Effect};
 use super::games::{self, Games, Spec, State as GameState, preparation};
 use super::images::{Images, Loaded};
 use super::pages::{self, Env, Pages};
-use super::prefs::{Change, Mode, Store};
+use super::prefs::{Backdrop, Change, Mode, Store};
 use super::route::{Route, Section};
 use super::strings;
 use super::tasks::{Changed, Ended, Queue, State as TaskState};
@@ -51,8 +51,11 @@ pub struct App {
     pub route: Route,
     /// Where Back goes, the last at the end.
     pub history: Vec<Route>,
-    store: Store,
-    themes: Themes,
+    /// The picture behind the window.
+    pub picture: Option<iced::widget::image::Handle>,
+    /// How long the effect behind the window has run.
+    pub clock: f32,
+    focused: bool,
     /// The system wants a dark window.
     system_dark: bool,
     pub toasts: Vec<Shown>,
@@ -98,6 +101,11 @@ pub enum Message {
     System(iced::theme::Mode),
     Key(Key, Modifiers),
     DismissToast(u64),
+    /// The effect behind the window moves on.
+    Frame,
+    Focused(bool),
+    /// The picture of this file was read.
+    Picture(String, Outcome<Option<iced::widget::image::Handle>>),
     Tray(bool),
     StopTask(u64),
     DismissTask(u64),
@@ -126,6 +134,8 @@ impl App {
             env: Env {
                 ui,
                 prefs,
+                store,
+                themes,
                 images: Images::default(),
                 offline: crate::shared::config::read_at(&dir.join("tui.json"))["offline"]
                     == serde_json::Value::Bool(true),
@@ -137,8 +147,9 @@ impl App {
             },
             route: Route::Section(start),
             history: Vec::new(),
-            store,
-            themes,
+            picture: None,
+            clock: 4.0,
+            focused: true,
             system_dark: true,
             toasts: Vec::new(),
             last_toast: 0,
@@ -149,6 +160,7 @@ impl App {
         };
         app.restyle();
         let broken: Vec<String> = app
+            .env
             .themes
             .problems
             .iter()
@@ -159,7 +171,8 @@ impl App {
         }
         let page = app.open();
         let system = iced::system::theme().map(Message::System);
-        (app, Task::batch([page, system]))
+        let picture = app.load_picture();
+        (app, Task::batch([page, system, picture]))
     }
 
     pub fn title(&self) -> String {
@@ -196,7 +209,16 @@ impl App {
             .map_or_else(Subscription::none, |every| {
                 iced::time::every(every).map(|_| Message::Poll)
             });
+        // Nothing moves when it is off, unwanted or not looked at
+        let prefs = &self.env.prefs;
+        let moves = prefs.effect != Backdrop::Off && !prefs.reduced_motion && self.focused;
+        let frames = if moves {
+            iced::time::every(FRAME).map(|_| Message::Frame)
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
+            frames,
             tick,
             poll,
             window::close_requests().map(|_| Message::CloseAsked),
@@ -225,6 +247,19 @@ impl App {
             Message::Image(loaded) => self.env.images.accept(loaded),
             Message::Failed(text) => self.toast(Toast::new(Kind::Error, text)),
             Message::Nothing => {}
+            Message::Frame => self.clock += FRAME.as_secs_f32(),
+            Message::Focused(focused) => self.focused = focused,
+            Message::Picture(path, loaded) => {
+                if path == self.env.prefs.picture {
+                    match loaded {
+                        Ok(picture) => self.picture = picture,
+                        Err(e) => {
+                            self.picture = None;
+                            self.toast(Toast::new(Kind::Warning, e));
+                        }
+                    }
+                }
+            }
             Message::Tick(now) => {
                 self.env.now = now;
                 self.env.tasks.look(now);
@@ -264,7 +299,7 @@ impl App {
             Mode::Light => false,
             Mode::System => self.system_dark,
         };
-        let theme = self.themes.named(&prefs.theme);
+        let theme = self.env.themes.named(&prefs.theme);
         self.env.ui = Ui::new(prefs, theme, dark, self.env.ui.window);
     }
 
@@ -322,6 +357,17 @@ impl App {
                 Do::Play(spec) => self.play(spec),
                 Do::StopGame(key) => self.ask_stop(key),
                 Do::Set(change) => self.set(change),
+                Do::Themes(themes) => {
+                    self.env.themes = *themes;
+                    self.restyle();
+                    Task::none()
+                }
+                Do::Prefs(prefs) => {
+                    self.resize(prefs.scale);
+                    self.env.prefs = *prefs;
+                    self.restyle();
+                    self.load_picture()
+                }
                 Do::Offline(on) => {
                     self.env.offline = on;
                     let file = self.env.dir.join("tui.json");
@@ -343,16 +389,43 @@ impl App {
     }
 
     fn set(&mut self, change: Change) -> Task<Message> {
-        self.store.put(&change);
+        self.env.store.put(&change);
+        let picture = matches!(change, Change::Picture(_));
         let scale = self.env.prefs.scale;
         self.env.prefs.apply(change);
-        // The window stays, so there is more or less room in it
-        let ratio = scale / self.env.prefs.scale;
+        let new = self.env.prefs.scale;
+        self.env.prefs.scale = scale;
+        self.resize(new);
+        self.env.prefs.scale = new;
+        self.restyle();
+        let store = self.env.store.clone();
+        let write = background(move || store.write().map_err(|e| strings::prefs_not_saved(&e)));
+        if picture {
+            return Task::batch([write, self.load_picture()]);
+        }
+        write
+    }
+
+    /// The window stays, so with another scale there is more or less room in it.
+    fn resize(&mut self, scale: f32) {
+        let ratio = self.env.prefs.scale / scale;
         let window = &mut self.env.ui.window;
         *window = Size::new(window.width * ratio, window.height * ratio);
-        self.restyle();
-        let store = self.store.clone();
-        background(move || store.write().map_err(|e| strings::prefs_not_saved(&e)))
+    }
+
+    /// Reads the picture behind the window in the background.
+    fn load_picture(&mut self) -> Task<Message> {
+        let path = self.env.prefs.picture.clone();
+        if path.is_empty() {
+            self.picture = None;
+            return Task::none();
+        }
+        Task::future(async move {
+            let file = path.clone();
+            let read = tokio::task::spawn_blocking(move || picture(&file)).await;
+            let read = read.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+            Message::Picture(path, read)
+        })
     }
 
     fn play(&mut self, mut spec: Spec) -> Task<Message> {
@@ -562,7 +635,7 @@ impl App {
     /// Closes the window, after the preferences are on the disk.
     fn leave(&mut self) -> Task<Message> {
         self.quitting = true;
-        let store = self.store.clone();
+        let store = self.env.store.clone();
         background(move || store.write()).then(|_| iced::exit())
     }
 
@@ -615,6 +688,33 @@ fn background(work: impl FnOnce() -> Outcome<()> + Send + 'static) -> Task<Messa
     })
 }
 
+/// Between two pictures of an effect: 24 a second.
+const FRAME: Duration = Duration::from_millis(42);
+/// The largest file of a picture behind the window, and its longest side kept.
+const PICTURE: u64 = 32 * 1024 * 1024;
+const PICTURE_SIDE: u32 = 1920;
+
+fn picture(path: &str) -> Outcome<Option<iced::widget::image::Handle>> {
+    let failed = || strings::appearance::not_a_picture(&clean(path));
+    let file = musutils::fs::expand(path);
+    let fits = std::fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() <= PICTURE);
+    let bytes = fits
+        .then(|| std::fs::read(&file).ok())
+        .flatten()
+        .ok_or_else(failed)?;
+    let mut picture = crate::shared::images::decode(&bytes).ok_or_else(failed)?;
+    if picture.width().max(picture.height()) > PICTURE_SIDE {
+        picture = picture.thumbnail(PICTURE_SIDE, PICTURE_SIDE);
+    }
+    let picture = picture.into_rgba8();
+    let (width, height) = picture.dimensions();
+    Ok(Some(iced::widget::image::Handle::from_rgba(
+        width,
+        height,
+        picture.into_raw(),
+    )))
+}
+
 fn listen(event: iced::Event, status: iced::event::Status, _: window::Id) -> Option<Message> {
     let ignored = status == iced::event::Status::Ignored;
     match event {
@@ -636,6 +736,8 @@ fn listen(event: iced::Event, status: iced::event::Status, _: window::Id) -> Opt
             Some(Message::Key(key, modifiers))
         }
         iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Back)) => Some(Message::Back),
+        iced::Event::Window(window::Event::Focused) => Some(Message::Focused(true)),
+        iced::Event::Window(window::Event::Unfocused) => Some(Message::Focused(false)),
         _ => None,
     }
 }

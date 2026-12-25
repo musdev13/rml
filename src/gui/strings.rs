@@ -1566,3 +1566,119 @@ pub mod commands {
         format!("Failed ({error}): {line}")
     }
 }
+
+// Appearance
+pub mod appearance {
+    use crate::gui::prefs::{Font, HomeBlock};
+
+    pub const SUBTITLE: &str = "Changes show at once and are saved.";
+    pub const MODE: &str = "Light or dark";
+    pub const MODE_ABOUT: &str = "System follows the desktop.";
+    pub const DARK: &str = "Dark";
+    pub const LIGHT: &str = "Light";
+    pub const SYSTEM: &str = "System";
+    pub const THEME: &str = "Theme";
+    pub const USE: &str = "Use";
+    pub const IN_USE: &str = "In use";
+    pub const IMPORT_THEME: &str = "Import theme…";
+    pub const EXPORT_THEME: &str = "Export theme";
+    pub const BACKGROUND: &str = "Background";
+    pub const EFFECT: &str = "Effect";
+    pub const EFFECT_ABOUT: &str = "Stops while the window is not focused.";
+    pub const OFF: &str = "Off";
+    pub const MOTION: &str = "Motion";
+    pub const MOTION_ABOUT: &str = "Effects stand still.";
+    pub const LESS_MOTION: &str = "Less motion";
+    pub const PICTURE: &str = "Picture";
+    pub const PICTURE_ABOUT: &str = "Behind the window.";
+    pub const CHOOSE_PICTURE: &str = "Choose picture…";
+    pub const REMOVE_PICTURE: &str = "Remove";
+    pub const DIM: &str = "Dimming";
+    pub const DIM_ABOUT: &str = "How much of the picture is covered.";
+    pub const SHAPE: &str = "Text and shape";
+    pub const FONT: &str = "Font";
+    pub const FONT_ABOUT: &str = "Of all text.";
+    pub const SCALE: &str = "Size of everything";
+    pub const SCALE_ABOUT: &str = "Text and controls.";
+    pub const DENSITY: &str = "Density";
+    pub const DENSITY_ABOUT: &str = "Room between rows and in buttons.";
+    pub const COMPACT: &str = "Compact";
+    pub const COZY: &str = "Cozy";
+    pub const COMFORTABLE: &str = "Comfortable";
+    pub const CORNERS: &str = "Corners";
+    pub const CORNERS_ABOUT: &str = "0 is square, like a block.";
+    pub const NAVIGATION: &str = "Navigation";
+    pub const POSITION: &str = "Position";
+    pub const POSITION_ABOUT: &str = "Where the sections are.";
+    pub const LEFT: &str = "Left";
+    pub const TOP: &str = "Top";
+    pub const ICONS: &str = "Icons";
+    pub const SECTIONS: &str = "Sections";
+    pub const UP: &str = "Move up";
+    pub const DOWN: &str = "Move down";
+    pub const SHOWN: &str = "Shown";
+    pub const HIDDEN: &str = "Hidden";
+    pub const HOME: &str = "Home";
+    pub const BLOCKS: &str = "Blocks of Home";
+    pub const LIBRARY: &str = "Library";
+    pub const LIBRARY_ABOUT: &str = "How instances are shown.";
+    pub const GRID: &str = "Grid";
+    pub const LIST: &str = "List";
+    pub const ALL_PREFERENCES: &str = "All preferences";
+    pub const EXPORT: &str = "Export…";
+    pub const IMPORT: &str = "Import…";
+    pub const RESET: &str = "Reset…";
+    pub const RESET_TITLE: &str = "Reset the appearance?";
+    pub const RESET_TEXT: &str = "Every preference of the window goes back to its default. \
+        Theme files are not touched.";
+    pub const RESET_BUTTON: &str = "Reset";
+    pub const FILE: &str = "File";
+    pub const FULL_PATH: &str = "The full path, or one that starts with ~.";
+    pub const NEW_FILE: &str = "The full path of a file that does not exist yet.";
+    pub const NOT_ABSOLUTE: &str = "Give the full path, or one that starts with ~.";
+    pub const OK: &str = "OK";
+    pub const EXPORTED: &str = "Exported";
+    pub const APPLIED: &str = "Preferences applied";
+    pub const NO_NAME: &str = "The theme has no name";
+    pub const NO_SUCH_FILE: &str = "There is no such file";
+
+    pub fn font(font: Font) -> &'static str {
+        match font {
+            Font::Inter => "Inter",
+            Font::Manrope => "Manrope",
+            Font::Mono => "Monospace",
+            Font::System => "System",
+        }
+    }
+
+    pub fn block(block: HomeBlock) -> &'static str {
+        match block {
+            HomeBlock::Play => "Play",
+            HomeBlock::Instances => "Recently played",
+            HomeBlock::Updates => "Updates",
+            HomeBlock::Servers => "Your servers",
+            HomeBlock::Discover => "Discover",
+            HomeBlock::Screenshots => "Screenshots",
+        }
+    }
+
+    pub fn imported(name: &str) -> String {
+        format!("Imported the theme {name}")
+    }
+
+    pub fn taken(name: &str) -> String {
+        format!("There is a theme {name} already")
+    }
+
+    pub fn broken(path: &str) -> String {
+        format!("Not a theme: {path}")
+    }
+
+    pub fn not_written(path: &str, error: &str) -> String {
+        format!("{path} was not written: {error}")
+    }
+
+    pub fn not_a_picture(path: &str) -> String {
+        format!("Not a picture: {path}")
+    }
+}
