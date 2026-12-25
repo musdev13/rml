@@ -360,7 +360,7 @@ impl Home {
 
     fn updates(&mut self, env: &Env) -> Effect<Message> {
         let asked = self.updates.ask();
-        if env.fixed.is_some() {
+        if env.fixed.is_some() || env.offline {
             let offline = Err(strings::OFFLINE_HERE.into());
             self.updates.take(asked, offline);
             return Effect::none();

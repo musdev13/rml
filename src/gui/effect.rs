@@ -27,6 +27,8 @@ pub enum Do<M> {
     /// Ask, then end the game with this key.
     StopGame(String),
     Set(Change),
+    /// The offline mode, which `tui.json` keeps.
+    Offline(bool),
     /// Load a picture for `env.images`.
     Image(Source),
     /// Show a directory in the file manager.
@@ -71,6 +73,7 @@ impl<M> Effect<M> {
             Do::Play(spec) => Do::Play(spec),
             Do::StopGame(key) => Do::StopGame(key),
             Do::Set(change) => Do::Set(change),
+            Do::Offline(on) => Do::Offline(on),
             Do::Image(source) => Do::Image(source),
             Do::Open(path) => Do::Open(path),
             Do::ForgetImages => Do::ForgetImages,

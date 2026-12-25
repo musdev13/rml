@@ -13,6 +13,7 @@ mod launch;
 mod library;
 mod modrinth;
 mod project;
+mod settings;
 mod soon;
 mod target;
 mod versions;
@@ -38,6 +39,10 @@ pub struct Env {
     pub ui: Ui,
     pub prefs: Prefs,
     pub images: Images,
+    /// The configuration directory of rml.
+    pub dir: std::path::PathBuf,
+    /// Nothing is fetched when a game starts.
+    pub offline: bool,
     pub tasks: Queue,
     pub games: Games,
     pub now: Instant,
@@ -119,6 +124,9 @@ pub trait Page: Default {
         Effect::none()
     }
 
+    /// The user goes elsewhere: what only counts for the page shown can end.
+    fn close(&mut self) {}
+
     /// How often [`Page::poll`] is wanted while the page is shown.
     fn every(&self) -> Option<std::time::Duration> {
         None
@@ -173,6 +181,12 @@ macro_rules! pages {
             pub fn changed(&mut self, route: &Route, what: Changed, env: &Env) -> Effect<Message> {
                 match route {
                     $($route => self.$field.changed(what, env).map(Message::$name)),+
+                }
+            }
+
+            pub fn close(&mut self, route: &Route) {
+                match route {
+                    $($route => self.$field.close()),+
                 }
             }
 
@@ -240,6 +254,7 @@ pages! {
     Servers(servers: hosting::list::Servers) = Route::Section(Section::Servers),
     Server(server: hosting::server::ServerPage) = Route::Server { .. },
     ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew,
+    Settings(settings: settings::Settings) = Route::Section(Section::Settings),
     Soon(soon: soon::Soon) = _,
 }
 

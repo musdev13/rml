@@ -16,6 +16,7 @@ pub mod modrinth;
 pub mod process;
 #[cfg(unix)]
 pub mod pty;
+pub mod setup;
 pub mod tail;
 pub mod text;
 pub mod versions;

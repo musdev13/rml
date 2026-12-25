@@ -27,6 +27,8 @@ pub const SIZE: Size = Size::new(1280.0, 800.0);
 pub struct Services {
     pub store: Store,
     pub themes: Themes,
+    /// The configuration directory of rml.
+    pub dir: std::path::PathBuf,
     /// Instead of the configured instances, in tests.
     pub instances: Option<Instances>,
 }
@@ -37,6 +39,7 @@ impl Services {
         Self {
             store: Store::at(dir.join("gui.json")),
             themes: Themes::load(&dir.join("themes")),
+            dir,
             instances: None,
         }
     }
@@ -113,6 +116,7 @@ impl App {
         let Services {
             store,
             themes,
+            dir,
             instances,
         } = services;
         let (prefs, problem) = store.load();
@@ -123,6 +127,9 @@ impl App {
                 ui,
                 prefs,
                 images: Images::default(),
+                offline: crate::shared::config::read_at(&dir.join("tui.json"))["offline"]
+                    == serde_json::Value::Bool(true),
+                dir,
                 tasks: Queue::default(),
                 games: Games::default(),
                 now: Instant::now(),
@@ -208,6 +215,7 @@ impl App {
             Message::Go(route) => return self.go(route),
             Message::Back => {
                 if let Some(route) = self.history.pop() {
+                    self.pages.close(&self.route);
                     self.route = route;
                     return self.open();
                 }
@@ -272,6 +280,7 @@ impl App {
 
     fn go(&mut self, route: Route) -> Task<Message> {
         if route != self.route {
+            self.pages.close(&self.route);
             self.history.push(std::mem::replace(&mut self.route, route));
             let extra = self.history.len().saturating_sub(HISTORY);
             self.history.drain(..extra);
@@ -313,6 +322,15 @@ impl App {
                 Do::Play(spec) => self.play(spec),
                 Do::StopGame(key) => self.ask_stop(key),
                 Do::Set(change) => self.set(change),
+                Do::Offline(on) => {
+                    self.env.offline = on;
+                    let file = self.env.dir.join("tui.json");
+                    background(move || {
+                        crate::shared::config::update_at(&file, |config| {
+                            config["offline"] = serde_json::json!(on);
+                        })
+                    })
+                }
                 Do::Image(source) => self.env.images.load(source).map(Message::Image),
                 Do::Open(path) => background(move || crate::shared::open(&path)),
                 Do::ForgetImages => {
@@ -337,7 +355,10 @@ impl App {
         background(move || store.write().map_err(|e| strings::prefs_not_saved(&e)))
     }
 
-    fn play(&mut self, spec: Spec) -> Task<Message> {
+    fn play(&mut self, mut spec: Spec) -> Task<Message> {
+        if self.env.offline {
+            spec.go_offline();
+        }
         let key = spec.key.clone();
         let mut tasks = Vec::new();
         if self.quitting {

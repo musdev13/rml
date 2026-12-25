@@ -1438,3 +1438,80 @@ pub mod hosting {
         format!("Created {name}")
     }
 }
+
+// Settings
+pub mod settings {
+    pub const SUBTITLE: &str = "Folders, checks and the launcher itself";
+    pub const RELOAD: &str = "Reload";
+    pub const FOLDERS: &str = "Folders";
+    pub const NOT_MOVED: &str = "Changing a folder does not move files";
+    pub const CHANGE: &str = "Change…";
+    pub const TO_DEFAULT: &str = "Back to the default folder";
+    pub const ENVIRONMENT: &str = "environment";
+    pub const READ_ONLY: &str = "not writable";
+    pub const MADE_WHEN_NEEDED: &str = "Does not exist yet; made when needed.";
+    pub const FOLDER: &str = "Folder";
+    pub const NOT_MOVED_HELP: &str = "Files already there or in the old folder are not moved.";
+    pub const NOT_ABSOLUTE: &str = "Give the full path, or one that starts with ~.";
+    pub const SAVE: &str = "Save";
+    pub const SAVED: &str = "Saved to paths.json. Files were not moved.";
+    pub const CHECK_SETUP: &str = "Check the setup";
+    pub const RUN_CHECK: &str = "Run check";
+    pub const NETWORK: &str = "Also reach the Minecraft version list";
+    pub const CHECKING: &str = "Checking…";
+    pub const OK: &str = "OK";
+    pub const WARNING: &str = "Warning";
+    pub const REACHED: &str = "Minecraft version list reached";
+    pub const NOT_ASKED: &str = "Version list not asked: offline mode is on";
+    pub const NETWORK_PART: &str = "Network and more";
+    pub const OFFLINE: &str = "Offline mode";
+    pub const OFFLINE_ABOUT: &str =
+        "Games start without fetching anything or renewing tokens. Shared with rml tui.";
+    pub const OPEN_APPEARANCE: &str = "Open Appearance";
+    pub const OPEN_CLEAN: &str = "Open Clean up";
+    pub const FILE: &str = "Configuration file";
+    pub const COPY: &str = "Copy";
+    pub const RESTORE: &str = "Restore defaults…";
+    pub const RESTORE_TITLE: &str = "Restore the default configuration?";
+    pub const RESTORE_TEXT: &str = "This is rml init --force and cannot be undone. paths.json is \
+        rewritten, so your own folders are forgotten, and the sample themes and icons are \
+        written again. Files in your folders are not touched.";
+    pub const RESTORE_BUTTON: &str = "Restore defaults";
+    pub const RESTORING: &str = "Restoring the defaults";
+    pub const RESTORED: &str = "Defaults restored";
+    pub const UNREADABLE: &str = "paths.json is not valid";
+    pub const ABOUT: &str = "About";
+
+    pub fn folder(key: &str) -> (&'static str, &'static str) {
+        match key {
+            "versions_path" => ("Versions", "Minecraft versions"),
+            "assets_path" => ("Assets", "Sounds and textures"),
+            "libs_path" => ("Libraries", "Libraries of the game"),
+            "auth_path" => ("Accounts", "Saved accounts"),
+            "runtime_path" => ("Java", "Java runtimes"),
+            "servers_path" => ("Servers", "Your own servers"),
+            _ => ("Instances", "Instances"),
+        }
+    }
+
+    pub fn folder_title(name: &str) -> String {
+        format!("{name} folder")
+    }
+
+    pub fn saving(name: &str) -> String {
+        format!("Saving the {name} folder")
+    }
+
+    pub fn default_is(path: &str) -> String {
+        format!("Default: {path}")
+    }
+
+    pub fn overridden(key: &str) -> String {
+        let name = key.trim_end_matches("_path").to_uppercase();
+        format!("Set by RML_{name}_PATH for this run; paths.json is ignored while it is set.")
+    }
+
+    pub fn not_reached(error: &str) -> String {
+        format!("Version list not reached: {error}")
+    }
+}

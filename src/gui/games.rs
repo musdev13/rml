@@ -76,6 +76,14 @@ impl Spec {
         self
     }
 
+    /// Nothing is fetched or renewed for this start.
+    pub fn go_offline(&mut self) {
+        if !self.args.iter().any(|a| a == "--offline") {
+            *self = self.clone().with(["--offline"]);
+        }
+        self.instance = None;
+    }
+
     #[cfg(test)]
     pub fn args(&self) -> &[String] {
         &self.args
