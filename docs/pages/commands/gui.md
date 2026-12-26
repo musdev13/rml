@@ -7,6 +7,10 @@ rml gui library
 
 `rml` in a window: instances, modpacks, Modrinth, versions, servers, accounts, skins and logs. Commands that ask questions open in a terminal window: that of the variable `TERMINAL`, or one that is installed.
 
+A double click on the file of `rml` in the file manager opens the window too. In a terminal, `rml` without arguments still prints the help.
+
+On Linux the file has to be [executable](../getting-started/installation.md#releases), and the file manager has to run programs. Some do not, such as Files of GNOME: use `rml gui` there.
+
 The command is in the release files `rml-gui` and `rml-all`, and in a build with the feature `gui`, which is off by default:
 
 ```sh

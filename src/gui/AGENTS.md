@@ -8,6 +8,7 @@
 | --- | --- |
 | `app.rs` | The state of the window and all that happens in it; does what pages ask for |
 | `shell.rs` | The window around a page: bar, navigation, header, tray, dialogs, toasts |
+| `launch.rs` | Whether `rml` without arguments was opened from a file manager, and the window then |
 | `route.rs` | `Section` (navigation) and `Route` (what is shown) |
 | `pages/` | One file per page. `mod.rs`: `Page`, `Header`, `Env` and the list `pages!` |
 | `effect.rs` | `Do`: everything a page can ask the application for |

@@ -7,6 +7,7 @@ mod games;
 mod icons;
 mod images;
 mod lang;
+pub mod launch;
 mod pages;
 mod palette;
 mod pick;
