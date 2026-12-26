@@ -99,7 +99,7 @@ A launch that gives no `--username`, `--uuid`, `--token` or `--xuid`, and whose 
 | `rml profiles add-offline <NAME>`, `remove-offline <NAME>` | Store or forget an offline name |
 | `rml profiles list --offline` | The stored offline names |
 
-`--auth-path` and `-j` apply to them.
+`--auth-path` and `-j` apply to them. All commands for saved accounts are in [profiles](profiles.md).
 
 ### Settings files
 

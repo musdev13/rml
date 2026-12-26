@@ -67,6 +67,15 @@ Disabled mods stay disabled, and nothing is ever downgraded. Every file is downl
 
 A dependency you installed from somewhere other than Modrinth is not recognized and would be added again: check the plan.
 
+## Managing one file
+
+```sh
+rml resman mods update --file <FILE> --game-version <VERSION> [--loader <LOADER>] [--check]
+rml resman mods remove --file <FILE>
+```
+
+`update` looks for a release on Modrinth that fits the Minecraft version and loader and installs it; `--check` only says whether there is one. For a whole instance use [`upgrade`](#upgrade). `remove` deletes the file. With `--server <NAME>` it takes the id or file name of a mod of your server instead of `--file`.
+
 ## Mod lock snapshot
 
 ```sh

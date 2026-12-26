@@ -13,6 +13,8 @@ authenticate with an Ely.by account and optionally install the Ely.by Authlib pa
 | `-a, --ask`             | Prompts interactively for the Ely.by login and password. After authentication, waits for a key press before displaying authentication data. Conflicts with `--login` and `--passwd`. | — |
 | `-l, --login <LOGIN>`   | Ely.by account login. Required unless `--ask` or `--patch` is specified.                          | —       |
 | `-p, --passwd <PASSWD>` | Ely.by account password. Required unless `--ask` or `--patch` is specified.                       | —       |
+| `--passwd-stdin`        | Reads the password as one line from stdin, so that it is not in the shell history.                | —       |
+| `--no-wait`             | Prints the authentication data without waiting for a key press.                                   | —       |
 | `--patch`               | Installs the Ely.by Authlib patch.                                                                | —       |
 | `--browser`             | Sign in through Ely.by's browser device-code flow using rml's registered OAuth client. | — |
 | `--libs <LIBS_PATH>`    | **Optional.** Path to the libraries directory. Requires `--patch`.                               | —       |

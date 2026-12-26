@@ -3,7 +3,7 @@
 Manage shader packs in `<game>/shaderpacks`. Available with the `resman-shaders` feature (enabled by default).
 
 ```text
-rml resman shaders <list|info|enable|disable|toggle|upgrade> [OPTIONS]
+rml resman shaders <list|info|add|remove|enable|disable|toggle|upgrade> [OPTIONS]
 ```
 
 `list` and `info` show local information by default. Pass `--priority modrinth,local` to optionally enrich ZIP information from Modrinth when the `modrinth` feature is enabled. `--skip` omits entries no source resolves.

@@ -41,6 +41,14 @@ An instance made of a modpack from Modrinth has **Update modpack** and **Repair 
 
 To import an instance or a `.mrpack`, open **Import** or drop the file on the window.
 
+Where files are managed, **Open folder** shows them in the file manager and **Copy path** copies where they are. This is also so for servers.
+
+## Modrinth
+
+**Find on Modrinth** on the page of an instance or a server opens the search for it, with the type of content, the Minecraft version and the loader chosen. What is installed there already is marked. The page of a project shows how far an installation is.
+
+**Install by name or hash** takes several names at once, such as `sodium lithium`, and installs them with their dependencies. An instance gets a snapshot first.
+
 ## Servers
 
 A server goes on when the window is closed. **Let friends join** lists the addresses for this computer, the home network and the internet. Your public address is asked for only when you press the button.
@@ -61,7 +69,7 @@ English, Ukrainian and Russian. The window takes the language of the system; ano
 
 ## Skins and accounts
 
-An account of the ely.by site, which keeps your skins, is not the same as an ely.by game account. Add one or more of them on **Accounts** and link each to its game account: a **Skins** button then shows there. Microsoft accounts and offline names cannot be linked.
+An account of the ely.by site, which keeps your skins, is not the same as an ely.by game account. Add one or more of them on **Accounts**, by the key or from the browser as in [`rml ely session`](ely.md#session), and link each to its game account: a **Skins** button then shows there. Microsoft accounts and offline names cannot be linked.
 
 On **Skins**, drag the large player to turn it and use the wheel to come closer.
 
@@ -87,6 +95,7 @@ Preferences are in `gui.json` in the configuration directory. Keys that `rml` do
 | Key | Values |
 | --- | --- |
 | `theme` | Name of a theme |
+| `language` | `system` or the name of a file in `langs/`, such as `uk` |
 | `mode` | `dark`, `light`, `system` |
 | `density` | `compact`, `cozy`, `comfortable` |
 | `radius` | Roundness of corners, 0 to 16 |

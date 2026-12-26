@@ -34,7 +34,7 @@ Starts the interactive Microsoft **device code** login:
 1. Prints a verification URL and a user code (to **stderr**, so a piped stdout stays clean).
 2. Waits until you confirm in the browser.
 3. Saves the resulting tokens to `ms.json`.
-4. Without `--json`, asks for a key press before printing the tokens — they are personal data.
+4. Without `--json`, asks for a key press before printing the tokens — they are personal data. `--no-wait` prints them at once.
 
 With `--save`, the account is also resolved and stored as a profile (`profiles/ms/<username>.json`).
 
@@ -59,7 +59,7 @@ Refreshes the saved session without user interaction: reads the `refresh_token` 
 
 Fails if there is no saved `ms.json` — run `rml login ms login` first.
 
-Without `--json`, asks for a key press before printing the refreshed tokens (personal data). With `--json`, stdout is the tokens JSON only.
+Without `--json`, asks for a key press before printing the refreshed tokens (personal data). `--no-wait` prints them at once. With `--json`, stdout is the tokens JSON only.
 
 | Flag | Meaning |
 |---|---|
@@ -80,7 +80,7 @@ Retrieves the Minecraft profile. This is the high-level command:
 
 If the account has no Minecraft license, a warning is printed and the license-dependent fields contain the `"no_license"` placeholder — the command still prints all data it could obtain (for example `xuid`).
 
-Without `--json`, asks for a key press before printing the profile — it contains a personal access token. With `--json`, stdout is the profile JSON only.
+Without `--json`, asks for a key press before printing the profile — it contains a personal access token. `--no-wait` prints it at once. With `--json`, stdout is the profile JSON only.
 
 With `--save`, the profile is stored under `<auth-path>/profiles/ms/<username>.json`.
 
