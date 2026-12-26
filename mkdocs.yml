@@ -49,6 +49,7 @@ nav:
       - login:
           - ely: pages/commands/login/ely.md
           - ms: pages/commands/login/ms.md
+      - profiles: pages/commands/profiles.md
       - ely: pages/commands/ely.md
       - run: pages/commands/run.md
       - instance: pages/commands/instance.md

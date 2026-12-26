@@ -16,7 +16,7 @@ rml resman resourcepacks <COMMAND>
 
 Backed by `rmlib::extra::resman::resourcepacks`.
 
-There is no enable/disable/toggle here: resource packs are not toggled by renaming.
+`enable`, `disable` and `toggle` switch a pack on and off, see [below](#managing-one-file).
 
 ## `rml resman resourcepacks list`
 
@@ -104,6 +104,17 @@ rml resman resourcepacks upgrade fun faithful-1.0.zip --yes
 If a file gets another name, `options.txt` is changed to match, so the packs you chose stay chosen, in the same order. Disabled ones stay disabled. Unpacked folders, and files that are not the main file of their version, are kept. Dependencies are not installed, so `--allow-incompatible` changes nothing here.
 
 As with mods, a failure restores the state before, including the settings, and `rml instance rollback <INSTANCE>` undoes a finished upgrade. Close the game first: the upgrade is refused while a game started by `rml` runs in the instance.
+
+## Managing one file
+
+```sh
+rml resman resourcepacks update --file <FILE> --game-version <VERSION> [--loader <LOADER>] [--check]
+rml resman resourcepacks remove --file <FILE>
+```
+
+`update` looks for a release on Modrinth that fits the Minecraft version and loader and installs it; `--check` only says whether there is one. For a whole instance use [`upgrade`](#upgrade). `remove` deletes the file.
+
+`rml resman resourcepacks enable`, `rml resman resourcepacks disable` and `rml resman resourcepacks toggle` switch a pack on and off by adding `.disabled` to its name or taking it away.
 
 ## Examples
 

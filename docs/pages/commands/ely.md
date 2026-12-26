@@ -16,6 +16,7 @@ These work with every command below.
 | --- | --- |
 | `-j, --json` | Prints results as JSON. |
 | `--cookie <KEY>` | Account key for this command only. |
+| `--site-account <NAME>` | Use this saved account of the site instead of the current one. |
 | `--auth-path <DIR>` | Directory holding the saved session. Defaults to `auth_path` from config. |
 
 ### Session
@@ -45,7 +46,7 @@ rml ely --cookie KEY whoami     # the same, as an argument
 rml ely session set KEY         # saves a key given as an argument
 ```
 
-`--cookie` wins over `ELY_COOKIE`, which wins over the saved session. Both `KEY` and `identity=KEY` are accepted.
+`--cookie` and `--site-account` win over `ELY_COOKIE`, which wins over the current saved session. Both `KEY` and `identity=KEY` are accepted.
 
 The key gives full access to your account on the site. Arguments are visible in the shell history and the process list, so prefer `--stdin` or a variable set outside the command line.
 
@@ -93,6 +94,6 @@ rml ely skins delete 123 --yes
 ```
 
 - `upload` takes a PNG of up to 196608 bytes. If the same image already belongs to someone else, the site returns their skin: you can wear it but not edit it.
-- `edit` keeps every field you do not pass. `--tags` replaces all tags, `--tags ""` removes them.
+- `edit` keeps every field you do not pass. `--description` takes up to 500 characters. `--tags` replaces all tags, `--tags ""` removes them.
 - `apply` works with any skin from the catalogue and prints the previous skin, so you can go back to it.
 - `delete` cannot be undone and refuses a skin you are wearing.

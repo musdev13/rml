@@ -1,7 +1,7 @@
 # Snapshots and rollback
 
 ```sh
-rml instance snapshot <NAME> [-m <MESSAGE>]
+rml instance snapshot <NAME> [-m, --message <MESSAGE>]
 rml instance snapshots <NAME> [-j]
 rml instance rollback <NAME> [ID] [-y]
 rml instance snapshot-delete <NAME> <ID>
