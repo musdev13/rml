@@ -4,6 +4,8 @@
 mod accounts;
 mod commands;
 mod content;
+#[cfg(feature = "server")]
+mod hosting;
 mod library;
 pub mod list;
 mod logs;
@@ -19,10 +21,13 @@ use std::path::PathBuf;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::background::BackgroundEffect;
 use super::form::{Context, Invocation, Spec};
 
 pub use accounts::{AccountTab, Accounts};
 pub use commands::Console;
+#[cfg(feature = "server")]
+pub use hosting::*;
 pub use list::{List, Row};
 pub use logs::Logs;
 pub use modrinth::Search;
@@ -45,6 +50,7 @@ struct Requests {
     site: u64,
     skins: u64,
     settings: u64,
+    sizes: u64,
     fetch: u64,
     log: u64,
     crash: u64,
@@ -63,6 +69,13 @@ pub enum Wanted {
     Directory(PathBuf),
 }
 
+/// What both a flag and the Settings screen can turn on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Switches {
+    pub offline: bool,
+    pub no_images: bool,
+}
+
 /// What the command line asks for.
 #[derive(Debug, Default)]
 pub struct Start {
@@ -70,6 +83,9 @@ pub struct Start {
     pub target: Option<Wanted>,
     pub query: Option<String>,
     pub offline: bool,
+    pub no_images: bool,
+    /// What `tui.json` holds; the flags above win for this run.
+    pub stored: Switches,
     /// The instances directory that was asked for and is not there.
     pub missing: Option<PathBuf>,
 }
@@ -88,7 +104,13 @@ pub struct App {
     pub accounts: Accounts,
     pub logs: Logs,
     pub settings: List<SettingRow>,
+    /// What the data directories take, by the key of their setting.
+    pub sizes: Vec<(&'static str, rmlib::core::dir_size::DirSize)>,
+    /// Sizes are still being counted.
+    pub counting: bool,
     pub commands: List<Spec>,
+    #[cfg(feature = "server")]
+    pub hosting: Hosting,
     pub console: Console,
     pub terminal: Option<Terminal>,
     pub status: Status,
@@ -98,7 +120,13 @@ pub struct App {
     pub fetching: Option<String>,
     pub size: (u16, u16),
     pub spinner: usize,
+    pub animation: usize,
+    pub theme_index: usize,
+    pub background_effect: BackgroundEffect,
+    background_override: Option<BackgroundEffect>,
     pub offline: bool,
+    flags: Switches,
+    stored: Switches,
     wanted: Option<Wanted>,
     /// The library was read once.
     started: bool,
@@ -120,7 +148,11 @@ impl Default for App {
             accounts: Accounts::default(),
             logs: Logs::default(),
             settings: List::default(),
+            sizes: Vec::new(),
+            counting: false,
             commands: List::default(),
+            #[cfg(feature = "server")]
+            hosting: Hosting::default(),
             console: Console::default(),
             terminal: None,
             status: Status::default(),
@@ -128,7 +160,13 @@ impl Default for App {
             fetching: None,
             size: (80, 24),
             spinner: 0,
+            animation: 0,
+            theme_index: 0,
+            background_effect: BackgroundEffect::default(),
+            background_override: None,
             offline: false,
+            flags: Switches::default(),
+            stored: Switches::default(),
             wanted: None,
             started: false,
             query: None,
@@ -139,7 +177,12 @@ impl Default for App {
 
 impl App {
     pub fn start(&mut self, start: Start) -> Vec<Effect> {
-        self.offline = start.offline;
+        self.flags = Switches {
+            offline: start.offline,
+            no_images: start.no_images,
+        };
+        self.stored = start.stored;
+        self.offline = self.flags.offline || self.stored.offline;
         self.wanted = start.target;
         self.screen = match (start.screen, &start.query) {
             (Some(screen), _) => screen,
@@ -147,6 +190,8 @@ impl App {
             (None, None) => Screen::Library,
         };
         self.query = start.query;
+        #[cfg(feature = "server")]
+        self.hosting_start();
         if let Some(dir) = start.missing {
             let lines = vec![
                 format!("{} does not exist.", dir.display()),
@@ -155,6 +200,10 @@ impl App {
             self.confirm("Create directory", lines, Effect::MakeDirectory(dir));
         }
         vec![self.load_library()]
+    }
+
+    pub fn images_shown(&self) -> bool {
+        !(self.flags.no_images || self.stored.no_images)
     }
 
     pub fn selected(&self) -> Option<&LibraryRow> {
@@ -224,6 +273,8 @@ impl App {
                 Screen::Content => self.content.loading,
                 Screen::Versions => self.versions.loading(),
                 Screen::Accounts => self.accounts.loading(),
+                #[cfg(feature = "server")]
+                Screen::Hosting => self.hosting.list.loading,
                 _ => false,
             }
     }
@@ -240,6 +291,11 @@ impl App {
                 Screen::Logs => self.logs.editing,
                 Screen::Settings => false,
                 Screen::Commands => self.commands.editing,
+                #[cfg(feature = "server")]
+                Screen::Hosting => {
+                    self.hosting.console.editing
+                        || self.hosting.focus && self.hosting.tab == HostTab::Console
+                }
             },
             Overlay::Prompt { .. } | Overlay::Form(_) | Overlay::Filters(_) => true,
             _ => false,
@@ -247,10 +303,19 @@ impl App {
     }
 
     pub fn show(&mut self, screen: Screen) -> Vec<Effect> {
+        // It was asked for with the target of the other screen
+        if self.screen != screen && self.fetching.take().is_some() {
+            self.requests.fetch = self.next();
+        }
         self.screen = screen;
         // What was said about another screen is stale here
         if self.job.is_none() && self.fetching.is_none() {
             self.info("");
+        }
+        // Choosing an instance ends searching for a server
+        #[cfg(feature = "server")]
+        if matches!(screen, Screen::Library | Screen::Content) {
+            self.search.server = None;
         }
         match screen {
             Screen::Library => Vec::new(),
@@ -261,12 +326,20 @@ impl App {
             Screen::Logs => self.open_logs(),
             Screen::Settings => self.load_settings(),
             Screen::Commands => self.open_commands(),
+            #[cfg(feature = "server")]
+            Screen::Hosting => self.open_hosting(),
         }
     }
 
     /// Reads again what a change may have touched.
     fn reload(&mut self) -> Vec<Effect> {
         let mut effects = vec![self.load_library()];
+        #[cfg(feature = "server")]
+        {
+            effects.extend(self.list_servers());
+            effects.extend(self.read_world());
+            effects.extend(self.read_content());
+        }
         effects.extend(match self.screen {
             Screen::Versions => self.reload_versions(),
             Screen::Accounts => self.reload_accounts(),
@@ -281,10 +354,13 @@ impl App {
     /// Called a few times a second.
     pub fn tick(&mut self) -> Vec<Effect> {
         self.spinner = self.spinner.wrapping_add(1);
+        let mut effects = Vec::new();
         if self.screen == Screen::Logs && self.logs.follow && !self.logs.loading {
-            return self.load_log();
+            effects = self.load_log();
         }
-        Vec::new()
+        #[cfg(feature = "server")]
+        effects.extend(self.hosting_tick());
+        effects
     }
 
     /// After the game or a command that asks questions ended.
@@ -358,6 +434,11 @@ impl App {
             Effect::Exec(invocation) => self.exec(invocation),
             Effect::Terminal(invocation, name) => self.open_terminal(invocation, name),
             Effect::Quit => vec![Effect::Quit],
+            // These are not jobs: nothing waits for them
+            #[cfg(feature = "server")]
+            Effect::Host(HostEffect::Run(name, action)) => self.run_server(name, action),
+            #[cfg(feature = "server")]
+            Effect::Host(HostEffect::Join(address)) => self.play(false, Some(("server", &address))),
             effect => self.start_job(title.to_lowercase(), effect),
         }
     }
@@ -381,7 +462,30 @@ impl App {
         let on_worlds = self.kind.is_worlds();
         let same = |t: &Target| self.content_of.as_ref().is_some_and(|c| c.0 == *t);
         let row = row.filter(|_| target.is_some_and(same));
+        #[cfg(feature = "server")]
+        let content_server = match self.screen {
+            Screen::Hosting => self.server().and_then(|r| {
+                let kind = hosting::content_of_core(r.core)?;
+                Some((r.name.clone(), kind))
+            }),
+            Screen::Modrinth => self.search.server.as_ref().map(|s| {
+                let kind = s.core.content_dir().unwrap_or_default();
+                (s.name.clone(), kind)
+            }),
+            _ => None,
+        };
         Context {
+            #[cfg(feature = "server")]
+            content_server,
+            #[cfg(feature = "server")]
+            server: self.server().map(|r| r.name.clone()),
+            #[cfg(feature = "server")]
+            server_icon: self.server().and_then(|r| r.icon.clone()),
+            #[cfg(feature = "server")]
+            server_core: self
+                .server()
+                .filter(|r| r.broken.is_none())
+                .map(|r| (r.version.clone(), r.core.as_str().into(), r.chosen.clone())),
             instance: self.instance(),
             game_dir: target.map(|t| t.dir.clone()),
             version: match self.screen {
@@ -427,6 +531,12 @@ impl App {
                 Screen::Logs => self.logs.query.insert(text),
                 Screen::Settings => {}
                 Screen::Commands => self.commands.paste(text),
+                #[cfg(feature = "server")]
+                Screen::Hosting if self.hosting.console.editing => {
+                    self.hosting.console.query.insert(text)
+                }
+                #[cfg(feature = "server")]
+                Screen::Hosting => self.hosting.input.insert(text),
             },
             _ => {}
         }
@@ -434,6 +544,17 @@ impl App {
     }
 
     pub fn on_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let mut effects = self.press(key);
+        // Nobody waits for the sizes on another screen
+        if self.screen != Screen::Settings && self.counting {
+            self.counting = false;
+            self.requests.sizes = self.next();
+            effects.push(Effect::CancelSizes);
+        }
+        effects
+    }
+
+    fn press(&mut self, key: KeyEvent) -> Vec<Effect> {
         if matches!(self.overlay, Overlay::Terminal) {
             return self.terminal_key(key);
         }
@@ -489,8 +610,22 @@ impl App {
                     }
                     return Vec::new();
                 }
-                KeyCode::Char(c @ '1'..='8') => {
-                    return self.show(Screen::ALL[c as usize - '1' as usize]);
+                KeyCode::Char('C') => {
+                    self.theme_index = (self.theme_index + 1) % super::ui::theme_count();
+                    self.info(format!(
+                        "theme: {}",
+                        super::ui::theme_name(self.theme_index)
+                    ));
+                    return Vec::new();
+                }
+                KeyCode::Char('B') => {
+                    self.toggle_background();
+                    return Vec::new();
+                }
+                KeyCode::Char(c @ '1'..='9') => {
+                    if let Some(&screen) = Screen::ALL.get(c as usize - '1' as usize) {
+                        return self.show(screen);
+                    }
                 }
                 _ => {}
             }
@@ -504,12 +639,18 @@ impl App {
             Screen::Logs => self.logs_key(key),
             Screen::Settings => self.settings_key(key),
             Screen::Commands => self.commands_key(key),
+            #[cfg(feature = "server")]
+            Screen::Hosting => self.hosting_key(key),
         }
     }
 
     /// What the keys do that a screen has no use for.
     fn other_key(&mut self, code: KeyCode) -> Vec<Effect> {
         if code == KeyCode::Esc {
+            #[cfg(feature = "server")]
+            {
+                self.search.server = None;
+            }
             self.screen = Screen::Library;
         }
         Vec::new()

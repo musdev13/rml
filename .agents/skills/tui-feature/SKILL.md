@@ -5,7 +5,7 @@ description: Use when adding, changing or removing a command, argument or featur
 
 # Bringing a feature into the TUI
 
-Forms on the Commands screen are generated from the clap definitions, so a new command appears there by itself. That is the minimum, not the goal: check each step.
+Forms on the Commands screen are generated from the clap definitions, so a new command appears there by itself. That is the minimum, not the goal: check each step. The window needs the same: see `../gui-feature/SKILL.md`. What both need and draws nothing goes into `src/shared/`.
 
 1. **Form** (`src/tui/form.rs`). Give every argument a clear `help`: the form shows it. Then check whether the command needs an entry in:
    - Suggestions: give the clap argument an `ArgValueCompleter` (`src/cli/completion.rs`), with a help text for each value. The shell and the form both use it. Only what depends on another field or the network goes into `tasks/suggest.rs`.
@@ -25,4 +25,4 @@ Forms on the Commands screen are generated from the clap definitions, so a new c
 6. **Tests** in `src/tui/tests/`: keys, drawing (add new states to `states()` in `draw.rs`) and forms. `every_command_and_argument_can_be_expressed` must pass without an exception for the new command. Signals, child processes and the terminal itself are tested in `tests/tui_pty.rs`.
 7. **Docs:** the command's page and `docs/pages/commands/tui.md`.
 
-Check with `cargo test --all-features tui`, `cargo test --all-features --test tui_pty`, and `cargo check --no-default-features --features tui`.
+Check with `make quick T=<part>` for the changed part. Use `T=tui_pty` only for signals, child processes and the terminal itself. If you added a `cfg`, also run `cargo check --no-default-features --features tui` once.

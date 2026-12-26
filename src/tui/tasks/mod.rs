@@ -1,18 +1,21 @@
 //! Carries out [`Effect`]s on background tasks, so the event loop never waits.
 
-mod accounts;
 mod command;
 mod content;
+#[cfg(feature = "server")]
+mod hosting;
 mod instances;
-mod library;
-mod logs;
 mod modrinth;
-mod settings;
-pub mod suggest;
+pub mod settings;
+pub use crate::shared::suggest_find as suggest;
 mod versions;
 
-use std::path::{Path, PathBuf};
+#[cfg(feature = "profiles")]
+use crate::shared::accounts;
+use crate::shared::logs;
+use std::path::PathBuf;
 
+use rmlib::core::cancellation::CancellationToken;
 use rmlib::extra::instances::Instances;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
@@ -20,16 +23,26 @@ use tokio::task::{AbortHandle, JoinHandle};
 
 use super::app::{Effect, Outcome, Reply};
 use super::process::Running;
-use super::text::clean;
+use crate::shared::library;
+pub use crate::shared::library::short;
+pub use crate::shared::size;
+use crate::shared::{date, error};
 
-pub use library::short;
 #[cfg(test)]
-pub use logs::read_tail;
+pub use crate::shared::tail::read_tail;
 pub use modrinth::is_rule;
 #[cfg(test)]
-pub use modrinth::plain;
+pub use modrinth::{own_builds_first, plain};
 #[cfg(test)]
 pub use versions::remove_in;
+
+struct Counting(CancellationToken);
+
+impl Drop for Counting {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
 
 pub struct Tasks {
     /// Instead of those of the configuration, in tests.
@@ -43,42 +56,11 @@ pub struct Tasks {
     job: Option<JoinHandle<()>>,
     /// Tells the running command to end.
     stop: Option<watch::Sender<bool>>,
+    /// Ends the counting of sizes; also when this is dropped, or leaving would
+    /// wait for it.
+    sizes: Option<Counting>,
     #[cfg(unix)]
     interactive: Option<command::Interactive>,
-}
-
-fn error(e: impl std::fmt::Display) -> String {
-    clean(&e.to_string())
-}
-
-fn file_name(path: &Path) -> String {
-    clean(&path.file_name().unwrap_or_default().to_string_lossy())
-}
-
-/// `seconds` since the epoch as `YYYY-MM-DD HH:MM` in UTC.
-fn date(seconds: u64) -> String {
-    crate::cli::commands::instance::snapshot::date(seconds)
-}
-
-fn date_of(time: std::time::SystemTime) -> String {
-    let since = time.duration_since(std::time::UNIX_EPOCH);
-    since.map_or_else(|_| "?".into(), |d| date(d.as_secs()))
-}
-
-/// Bytes for people.
-pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let mut value = bytes as f64 / 1024.0;
-    let mut unit = 0;
-    while value >= 1024.0 && unit + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit += 1;
-    }
-    let digits = usize::from(value < 10.0);
-    format!("{value:.digits$} {}", UNITS[unit])
 }
 
 impl Tasks {
@@ -92,6 +74,7 @@ impl Tasks {
             suggest: None,
             job: None,
             stop: None,
+            sizes: None,
             #[cfg(unix)]
             interactive: None,
         }
@@ -204,6 +187,8 @@ impl Tasks {
 
     pub fn run(&mut self, effect: Effect) {
         match effect {
+            #[cfg(feature = "server")]
+            Effect::Host(effect) => self.host(effect),
             // Done by the event loop
             Effect::Quit | Effect::Redraw | Effect::FlushInput | Effect::Terminal(..) => {}
             Effect::CancelFetch => {
@@ -263,8 +248,23 @@ impl Tasks {
             ),
             Effect::Toggle(kind, path) => self.job(move || content::toggle(kind, &path)),
             Effect::Remove(path) => self.job(move || content::remove(&path)),
+            #[cfg(feature = "resman-screenshots")]
+            Effect::OpenPicture(path) => self.read(Reply::Opened, move || content::open(&path)),
+            #[cfg(feature = "resman-screenshots")]
+            Effect::DeleteScreenshot(dir, name) => self.job(move || content::delete(&dir, &name)),
+            #[cfg(feature = "resman-servers")]
+            Effect::RemoveServer(dir, server) => {
+                self.job(move || content::remove_server(&dir, &server))
+            }
+            #[cfg(not(feature = "resman-servers"))]
+            Effect::RemoveServer(..) => {}
+            #[cfg(not(feature = "resman-screenshots"))]
+            Effect::OpenPicture(..) | Effect::DeleteScreenshot(..) => {}
             #[cfg(feature = "resman-worlds")]
-            Effect::BackupWorld(dir, world) => self.job(move || content::backup(&dir, &world)),
+            Effect::BackupWorld(dir, world) => {
+                let replies = self.replies.clone();
+                self.job(move || content::backup(&dir, &world, replies))
+            }
             #[cfg(feature = "resman-worlds")]
             Effect::LoadBackups(n, dir, world) => self.read(
                 move |r| Reply::Backups(n, r),
@@ -272,7 +272,8 @@ impl Tasks {
             ),
             #[cfg(feature = "resman-worlds")]
             Effect::RestoreWorld { dir, world, backup } => {
-                self.job(move || content::restore(&dir, &world, backup))
+                let replies = self.replies.clone();
+                self.job(move || content::restore(&dir, &world, backup, replies))
             }
             #[cfg(not(feature = "resman-worlds"))]
             Effect::BackupWorld(..) | Effect::LoadBackups(..) | Effect::RestoreWorld { .. } => {}
@@ -313,10 +314,10 @@ impl Tasks {
             Effect::Rollback(name, id) => {
                 self.instance_job(move |i| instances::rollback(i, &name, id))
             }
-            Effect::PlanUpgrade(n, name) => {
+            Effect::PlanUpgrade(n, name, kind) => {
                 let instances = self.instances();
                 self.fetch(move |r| Reply::Plan(n, r), async move {
-                    instances::plan_upgrade(instances()?, &name).await
+                    instances::plan_upgrade(instances()?, &name, kind).await
                 });
             }
             Effect::Releases(n, hit, game, loader) => {
@@ -377,12 +378,23 @@ impl Tasks {
             }
             Effect::LoadJava(n) => self.read(move |r| Reply::Java(n, r), versions::java),
             Effect::RemoveVersion(id) => self.job(move || versions::remove(&id)),
+            Effect::LoadJavaNeeded(id) => {
+                let version = id.clone();
+                self.online(move |r| Reply::JavaNeeded(id.clone(), r), async move {
+                    versions::java_needed(&version).await
+                });
+            }
             Effect::LoadAccounts(n) => {
-                self.read(move |r| Reply::Accounts(n, r), accounts::accounts)
+                self.read(move |r| Reply::Accounts(n, r), || accounts::accounts(None))
             }
             #[cfg(feature = "ely")]
             Effect::LoadSkins(n, source, page, words) => {
-                let found = accounts::skins(source, page, words);
+                use crate::cli::commands::ely::filter_of;
+                let filter = rmlib::extra::ely::skins::SkinFilter {
+                    page,
+                    ..filter_of(&words).unwrap_or_default()
+                };
+                let found = accounts::skins(source, filter, None);
                 self.online(move |r| Reply::Skins(n, r), found);
             }
             #[cfg(not(feature = "ely"))]
@@ -392,7 +404,21 @@ impl Tasks {
                 self.online(move |r| Reply::Site(n, r), accounts::site(offline));
             }
             Effect::LoadSettings(n) => self.read(move |r| Reply::Settings(n, r), settings::rows),
+            Effect::LoadSizes(n) => {
+                let cancel = CancellationToken::new();
+                self.sizes = Some(Counting(cancel.clone()));
+                let replies = self.replies.clone();
+                tokio::task::spawn_blocking(move || {
+                    settings::sizes(&cancel, |size| {
+                        let _ = replies.send(Reply::Size(n, size));
+                    })
+                });
+            }
+            Effect::CancelSizes => self.sizes = None,
             Effect::SetPath(key, value) => self.job(move || settings::set(key, value.as_deref())),
+            Effect::SaveTheme(name) => self.job(move || settings::save_theme(&name)),
+            Effect::SaveSwitch(key, on) => self.job(move || settings::save_switch(key, on)),
+            Effect::SaveBackground(effect) => self.job(move || settings::save_background(effect)),
             Effect::LoadLog(n, dir, source, stamp) => self.read(
                 move |r| Reply::Log(n, r),
                 move || logs::load(&dir, source, stamp),

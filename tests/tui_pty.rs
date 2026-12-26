@@ -359,8 +359,10 @@ fn a_terminal_that_says_it_is_kitty_gets_whole_pictures() {
     };
     tui.until("question", has("\x1b[c"));
     tui.send("\x1bP>|kitty(0.40.0)\x1b\\\x1b[6;40;20t\x1b[?62;52;c");
-    tui.wait_for("Worlds");
-    tui.send("h");
+    tui.wait_for("Mods");
+    let before = usize::from(cfg!(feature = "resman-resourcepacks"))
+        + usize::from(cfg!(feature = "resman-shaders"));
+    tui.send(&"l".repeat(1 + before));
     // The picture itself, then the characters that stand for its parts
     tui.until("picture", has("\x1b_G"));
     tui.until("placeholder", has("\u{10EEEE}"));
@@ -375,6 +377,20 @@ fn a_closed_terminal_ends_it() {
         let mut tui = Tui::start(&home, controlling);
         tui.close();
         assert_eq!(tui.exit(SOON).code(), Some(129), "{controlling}");
+    }
+}
+
+/// A free port below those that systems give out by themselves (from 32768 on):
+/// another test may get such a one at any time.
+#[cfg(feature = "server")]
+fn free_port() -> u16 {
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+    let first = std::process::id() as u16 % 10_000;
+    loop {
+        let port = 20_000 + (first + NEXT.fetch_add(1, Ordering::Relaxed)) % 10_000;
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
     }
 }
 
@@ -692,6 +708,52 @@ fn directories_and_versions_are_listed_and_settings_saved() {
 }
 
 #[test]
+fn background_effects_are_previewed_and_saved() {
+    let home = Home::new();
+    let original = r#"{"theme":"Meadow","background_effects":false,"directories":[]}"#;
+    let config = home.write("config/rml/tui.json", original);
+    let mut tui = Tui::start(&home, true);
+    tui.press("7");
+    tui.wait_for("Minecraft versions");
+    tui.press("G");
+    tui.wait_for("Off · Enter to choose");
+    tui.press("\r");
+    tui.wait_for("Ender rain");
+    tui.press("jj");
+    tui.wait_for("Ender rain · Enter to choose");
+    tui.send("\x1b");
+    tui.wait_for("Off · Enter to choose");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+    tui.press("\rjj\r");
+    tui.wait_for("background effect saved: Ender rain");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    assert_eq!(saved["background_effect"], "ender-rain");
+    assert_eq!(saved["theme"], "Meadow");
+    assert_eq!(saved["directories"], serde_json::json!([]));
+
+    let mut tui = Tui::start(&home, true);
+    tui.press("7");
+    tui.wait_for("Minecraft versions");
+    tui.press("G");
+    tui.wait_for("Ender rain · Enter to choose");
+    tui.press("B");
+    tui.wait_for("Off · Enter to choose");
+    tui.press("B");
+    tui.wait_for("Ender rain · Enter to choose");
+    tui.press("\rG\r");
+    tui.wait_for("background effect saved: Snow");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    assert_eq!(saved["background_effect"], "snow");
+}
+
+#[test]
 fn an_instance_is_made_with_suggested_settings() {
     let home = Home::new();
     let mut tui = Tui::spawn(&home, &["tui", "--offline"], true);
@@ -700,7 +762,9 @@ fn an_instance_is_made_with_suggested_settings() {
     tui.wait_for("New instance");
     tui.press("made\x1b[B1.21.1");
     // To the memory, whatever loaders this build has above it
-    let loaders = usize::from(cfg!(feature = "fabric")) + usize::from(cfg!(feature = "neoforge"));
+    let loaders = usize::from(cfg!(feature = "fabric"))
+        + usize::from(cfg!(feature = "quilt"))
+        + usize::from(cfg!(feature = "neoforge"));
     tui.press(&"\x1b[B".repeat(loaders + 1));
     tui.wait_for("the default");
     tui.press("\t\t\t\r");
@@ -713,4 +777,121 @@ fn an_instance_is_made_with_suggested_settings() {
     tui.press("\r");
     tui.press("q");
     assert!(tui.exit(SOON).success());
+}
+
+/// A stopped server `my`, all of whose files are there, with a shell script for
+/// Java that behaves as the stand-in of `server_cli.rs`.
+#[cfg(feature = "server")]
+fn own_server(home: &Home) {
+    let java = home.script(
+        "server-java",
+        r#"(n=0; while [ -f rml-server.json ] && [ $n -lt 600 ]; do sleep 0.2; n=$((n+1)); done
+kill $$) >/dev/null 2>&1 &
+watch=$!
+say() { echo "[12:00:00] [Server thread/INFO]: $1"; }
+say 'Done (0.1s)! For help, type "help"'
+while read -r line; do
+  case $line in
+    stop) say 'Stopping the server'; kill $watch; exit 0 ;;
+    list) say 'There are 0 of a max of 20 players online:' ;;
+    *) say 'Unknown command' ;;
+  esac
+done
+kill $watch"#,
+    );
+    home.write(
+        "rml/versions/1.20.4/1.20.4.json",
+        r#"{"id":"1.20.4",
+            "javaVersion":{"component":"java-runtime-test","majorVersion":99},
+            "downloads":{"server":{"url":"http://127.0.0.1:9/server.jar",
+                "sha1":"a9993e364706816aba3e25717850c26c9cd0d89d","size":3}}}"#,
+    );
+    let port = free_port();
+    let config = serde_json::json!({"version_id": "1.20.4", "java": java});
+    home.write("rml/servers/my/rml-server.json", &config.to_string());
+    home.write(
+        "rml/servers/my/server.properties",
+        &format!("server-ip=127.0.0.1\nserver-port={port}\n"),
+    );
+    home.write("rml/servers/my/server.jar", "abc");
+    // As `create` leaves it: nothing is downloaded
+    home.write(
+        "rml/servers/my/rml-host/installed.json",
+        r#"{"version":"1.20.4","sha1":"a9993e364706816aba3e25717850c26c9cd0d89d",
+            "java_component":"java-runtime-test","java_major":99}"#,
+    );
+}
+
+/// Ends the server, also when the test fails.
+#[cfg(feature = "server")]
+struct StopsServer<'a>(&'a Home);
+
+#[cfg(feature = "server")]
+impl Drop for StopsServer<'_> {
+    fn drop(&mut self) {
+        let mut stop = self.0.command(&["server", "stop", "my", "--force"]);
+        let _ = stop.stdin(Stdio::null()).output();
+    }
+}
+
+#[cfg(feature = "server")]
+#[test]
+fn a_server_started_from_the_interface_survives_it_and_its_terminal() {
+    let home = Home::new();
+    own_server(&home);
+    let _stops = StopsServer(&home);
+    let running = || {
+        let status = home.run(&["server", "status", "my"]);
+        String::from_utf8_lossy(&status).starts_with("my: running")
+    };
+
+    let mut tui = Tui::spawn(&home, &["tui", "hosting"], true);
+    tui.wait_for("stopped");
+    tui.press("s");
+    tui.wait_for("https://aka.ms/MinecraftEULA");
+    tui.press("y");
+    tui.wait_for("starting my");
+    // At once, while `rml server start` may still be at work
+    tui.close();
+    assert_eq!(tui.exit(SOON).code(), Some(129));
+    wait_until("the server did not survive the terminal", running);
+
+    let mut tui = Tui::spawn(&home, &["tui", "hosting"], true);
+    // The line is wrapped after "Done"
+    tui.wait_for("(0.1s)!");
+    tui.press("\r");
+    tui.press("list\r");
+    tui.wait_for("0 of a max of 20");
+    tui.send("\x1b");
+    tui.wait_for("start/stop");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+    tui.wait_for("server 'my' keeps running");
+    tui.close();
+    assert!(running(), "the server ended with the interface");
+
+    let mut tui = Tui::spawn(&home, &["tui", "hosting"], false);
+    tui.wait_for("running");
+    // Restarted from here, then left with Ctrl+C
+    tui.press("r");
+    tui.wait_for("my restarted");
+    tui.press("\x03");
+    assert!(tui.exit(SOON).success());
+    tui.close();
+    assert!(running(), "the restarted server ended with the interface");
+
+    let mut tui = Tui::spawn(&home, &["tui", "hosting"], true);
+    tui.wait_for("running");
+    tui.press("s");
+    tui.wait_for("my stopped");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+
+    let root = home.root.path().to_str().unwrap().as_bytes().to_vec();
+    let ours = |entry: std::fs::DirEntry| {
+        let env = std::fs::read(entry.path().join("environ")).unwrap_or_default();
+        env.windows(root.len()).any(|w| w == root)
+    };
+    let left = || std::fs::read_dir("/proc").unwrap().flatten().any(ours);
+    wait_until("a process is left behind", || !left());
 }

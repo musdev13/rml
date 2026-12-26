@@ -19,6 +19,7 @@ pub struct CreateArgs {
     pub version_id: String,
 
     #[cfg(feature = "fabric")]
+    #[cfg_attr(feature = "quilt", arg(conflicts_with = "quilt"))]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
     #[arg(
         long,
@@ -29,6 +30,18 @@ pub struct CreateArgs {
         add = ArgValueCompleter::new(crate::cli::completion::installed_fabric_versions)
     )]
     pub fabric: Option<String>,
+
+    #[cfg(feature = "quilt")]
+    #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[arg(
+        long,
+        value_name = "LOADER",
+        num_args = 0..=1,
+        default_missing_value = "latest",
+        help = "Use Quilt; without a value the latest loader",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_quilt_versions)
+    )]
+    pub quilt: Option<String>,
 
     #[cfg(feature = "neoforge")]
     #[arg(
@@ -116,11 +129,19 @@ pub struct CreateArgs {
     pub stored: super::stored::StoredArgs,
 }
 
-pub fn handle(args: CreateArgs) {
+pub fn handle(mut args: CreateArgs) {
+    let icon = args.stored.icon.take();
+    if let Some(icon) = &icon {
+        crate::icons::check(icon);
+    }
     #[cfg(feature = "fabric")]
     let fabric = args.fabric;
     #[cfg(not(feature = "fabric"))]
     let fabric = None;
+    #[cfg(feature = "quilt")]
+    let quilt = args.quilt;
+    #[cfg(not(feature = "quilt"))]
+    let quilt = None;
     #[cfg(feature = "neoforge")]
     let neoforge = args.neoforge;
     #[cfg(not(feature = "neoforge"))]
@@ -133,6 +154,7 @@ pub fn handle(args: CreateArgs) {
     let mut config = InstanceConfig {
         version_id: Some(args.version_id),
         fabric,
+        quilt,
         neoforge,
         ram: args.ram,
         java: args.java.map(super::java_setting),
@@ -161,6 +183,9 @@ pub fn handle(args: CreateArgs) {
         #[cfg(feature = "resman-worlds")]
         if let Some(keep) = args.backup_worlds {
             instances.set_world_backup_keep(&instance.name, Some(keep))?;
+        }
+        if let Some(icon) = &icon {
+            super::set_icon(&instances, &instance.name, Some(icon))?;
         }
         Ok(instance)
     });

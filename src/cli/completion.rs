@@ -1,8 +1,28 @@
-use clap_complete::engine::CompletionCandidate;
+use clap_complete::engine::{CompletionCandidate, PathCompleter, ValueCompleter};
 use std::ffi::OsStr;
 use std::path::Path;
 
 /// Return installed Minecraft version IDs matching the current shell word.
+/// Files with this extension, and the directories on the way to them.
+fn files_of(extension: &'static str, current: &OsStr) -> Vec<CompletionCandidate> {
+    PathCompleter::any()
+        .filter(move |path| path.is_file() && path.extension().is_some_and(|e| e == extension))
+        .complete(current)
+}
+
+pub fn jar_files(current: &OsStr) -> Vec<CompletionCandidate> {
+    files_of("jar", current)
+}
+
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+pub fn mrpack_files(current: &OsStr) -> Vec<CompletionCandidate> {
+    files_of("mrpack", current)
+}
+
+pub fn json_files(current: &OsStr) -> Vec<CompletionCandidate> {
+    files_of("json", current)
+}
+
 pub fn installed_versions_in(versions_dir: &Path, current: &OsStr) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let Ok(entries) = std::fs::read_dir(versions_dir) else {
@@ -88,7 +108,7 @@ pub fn installed_shaders_in(dir: &Path, current: &OsStr) -> Vec<CompletionCandid
         .collect()
 }
 
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 /// Return installed versions of a modloader matching the current shell word.
 pub fn installed_modloader_versions_in(
     versions_dir: &Path,
@@ -117,7 +137,7 @@ pub fn installed_modloader_versions_in(
             if !id.starts_with(prefix.as_ref()) {
                 continue;
             }
-            // Fabric stores <loader-version>.json directly under the Minecraft
+            // Fabric and Quilt store <loader-version>.json directly under the Minecraft
             // version directory; NeoForge stores it one directory deeper.
             let direct_json = entry.path().is_file() && id.ends_with(".json");
             let nested_json = entry.file_type().is_ok_and(|kind| kind.is_dir())
@@ -145,6 +165,14 @@ pub fn installed_fabric_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     installed_modloader_versions_in(&paths.versions_pathbuf(), "fabric", current)
 }
 
+#[cfg(feature = "quilt")]
+pub fn installed_quilt_versions(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    installed_modloader_versions_in(&paths.versions_pathbuf(), "quilt", current)
+}
+
 #[cfg(feature = "neoforge")]
 pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     let Ok(paths) = rmlib::core::config::Paths::load() else {
@@ -154,7 +182,12 @@ pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> 
 }
 
 /// The value of `flag` in the command line being completed.
-#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+#[cfg(any(
+    feature = "instances",
+    feature = "resman-worlds",
+    feature = "resman-screenshots",
+    feature = "resman-servers"
+))]
 fn typed_value(words: &[String], flag: &str) -> Option<String> {
     words.iter().enumerate().find_map(|(at, word)| {
         if word == flag {
@@ -167,7 +200,12 @@ fn typed_value(words: &[String], flag: &str) -> Option<String> {
     })
 }
 
-#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+#[cfg(any(
+    feature = "instances",
+    feature = "resman-worlds",
+    feature = "resman-screenshots",
+    feature = "resman-servers"
+))]
 fn typed_words() -> Vec<String> {
     std::env::args_os()
         .filter_map(|w| w.into_string().ok())
@@ -276,8 +314,8 @@ pub fn world_names(current: &OsStr) -> Vec<CompletionCandidate> {
 #[cfg(feature = "resman-worlds")]
 pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
     let words = typed_words();
-    // The world, then the id being typed
-    let [world, _, ..] = world_words(&words)[..] else {
+    // The world, then the id being typed; PowerShell leaves out an empty one
+    let [world, ..] = world_words(&words)[..] else {
         return Vec::new();
     };
     let prefix = current.to_string_lossy();
@@ -288,6 +326,139 @@ pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
         .filter(|backup| backup.id.starts_with(prefix.as_ref()))
         .map(|backup| CompletionCandidate::new(backup.id))
         .collect()
+}
+
+/// The screenshots of the typed `--instance-name` or `--game-path`, else of the default.
+#[cfg(feature = "resman-screenshots")]
+fn typed_screenshots(words: &[String]) -> Option<rmlib::extra::resman::screenshots::Screenshots> {
+    use rmlib::extra::resman::screenshots::Screenshots;
+    #[cfg(feature = "instances")]
+    if let Some(name) = typed_value(words, "--instance-name") {
+        return Some(Screenshots::of(&typed_instances()?.get(&name).ok()?));
+    }
+    let game_path = typed_value(words, "--game-path").map(std::path::PathBuf::from);
+    super::commands::resman::game_directory(game_path.as_deref())
+        .ok()
+        .map(Screenshots::at)
+}
+
+/// The screenshots of the typed target, newest first.
+#[cfg(feature = "resman-screenshots")]
+pub fn screenshot_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_screenshots(&typed_words())
+        .map(|screenshots| screenshot_names_in(&screenshots, current))
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "resman-screenshots")]
+pub fn screenshot_names_in(
+    screenshots: &rmlib::extra::resman::screenshots::Screenshots,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    screenshots
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|shot| shot.name.starts_with(prefix.as_ref()))
+        .map(|shot| CompletionCandidate::new(shot.name))
+        .collect()
+}
+
+/// The server list `rml run` or `rml resman servers` is about, going by the typed words.
+#[cfg(feature = "resman-servers")]
+fn typed_servers(words: &[String]) -> Option<rmlib::extra::resman::servers::Servers> {
+    use rmlib::extra::resman::servers::Servers;
+    #[cfg(feature = "instances")]
+    if let Some(name) = typed_value(words, "--instance-name") {
+        return Some(Servers::of(&typed_instances()?.get(&name).ok()?));
+    }
+    if let Some(dir) =
+        typed_value(words, "--game-path").or_else(|| typed_value(words, "--instance"))
+    {
+        return Some(Servers::at(musutils::fs::expand(dir)));
+    }
+    // The instance given to `rml run` as its target
+    #[cfg(feature = "instances")]
+    if let Some(at) = words.iter().position(|w| w == "run")
+        && let Some(instances) = typed_instances()
+        && let Some(instance) = words[at + 1..]
+            .iter()
+            .filter(|w| !w.starts_with('-'))
+            .find_map(|w| instances.get(w).ok())
+    {
+        return Some(Servers::of(&instance));
+    }
+    super::commands::resman::game_directory(None)
+        .ok()
+        .map(Servers::at)
+}
+
+#[cfg(feature = "resman-servers")]
+fn server_candidate(value: &str, help: &str) -> CompletionCandidate {
+    let help = help.replace(char::is_control, " ");
+    CompletionCandidate::new(value).help(Some(help.into()))
+}
+
+/// What `--server` can take from a list, each address once.
+#[cfg(feature = "resman-servers")]
+pub fn server_addresses_in(
+    servers: &rmlib::extra::resman::servers::Servers,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let mut seen = std::collections::HashSet::new();
+    servers
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| s.address.parse::<rmlib::core::run::ServerAddress>().is_ok())
+        .filter(|s| s.address.starts_with(prefix.as_ref()) && seen.insert(s.address.clone()))
+        .map(|s| server_candidate(&s.address, &s.name))
+        .collect()
+}
+
+#[cfg(feature = "resman-servers")]
+pub fn server_addresses(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_servers(&typed_words())
+        .map(|servers| server_addresses_in(&servers, current))
+        .unwrap_or_default()
+}
+
+/// For each server the first of its name, address and number that means only it.
+#[cfg(feature = "resman-servers")]
+pub fn server_selectors_in(
+    servers: &rmlib::extra::resman::servers::Servers,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let list = servers.list().unwrap_or_default();
+    let only = |value: &str| {
+        let number = value.parse::<usize>().ok();
+        let fits = list
+            .iter()
+            .filter(|s| s.name == value || s.address == value || Some(s.index) == number);
+        !value.is_empty() && !value.contains(char::is_control) && fits.count() == 1
+    };
+    list.iter()
+        .filter_map(|s| {
+            let number = s.index.to_string();
+            let value = [&s.name, &s.address, &number]
+                .into_iter()
+                .find(|v| only(v))?;
+            let help = format!("{}: {} {}", s.index, s.name, s.address);
+            value
+                .starts_with(prefix.as_ref())
+                .then(|| server_candidate(value, &help))
+        })
+        .collect()
+}
+
+#[cfg(feature = "resman-servers")]
+pub fn server_selectors(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_servers(&typed_words())
+        .map(|servers| server_selectors_in(&servers, current))
+        .unwrap_or_default()
 }
 
 pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
@@ -364,6 +535,188 @@ fn known(all: &[(&str, &'static str)], current: &OsStr) -> Vec<CompletionCandida
         .filter(|(value, _)| value.starts_with(prefix.as_ref()))
         .map(|(value, help)| CompletionCandidate::new(*value).help(Some((*help).into())))
         .collect()
+}
+
+#[cfg(feature = "instances")]
+/// Icons of instances and servers.
+pub fn icons(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    rmlib::core::icons::names()
+        .into_iter()
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+/// The servers of `rml server`, not those of the multiplayer list.
+#[cfg(feature = "server")]
+pub fn own_servers(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::server::Servers;
+    let prefix = current.to_string_lossy();
+    let Ok(servers) = Servers::load() else {
+        return Vec::new();
+    };
+    let names = servers.names().unwrap_or_default().into_iter();
+    names
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(|name| {
+            let version = servers.get(&name).map(|server| server.config.version_id);
+            CompletionCandidate::new(name).help(version.ok().map(Into::into))
+        })
+        .collect()
+}
+
+/// The server named in the typed words of `rml server ...`.
+#[cfg(feature = "server")]
+fn typed_own_server() -> Option<rmlib::extra::server::Server> {
+    let words = typed_words();
+    let at = words.iter().position(|w| w == "server")?;
+    // After the command, or the group and its command
+    let skip = if words.get(at + 1)? == "datapack" {
+        3
+    } else {
+        2
+    };
+    let name = words.get(at + skip..)?;
+    let name = name.iter().find(|w| !w.starts_with('-'))?;
+    rmlib::extra::server::Servers::load().ok()?.get(name).ok()
+}
+
+#[cfg(feature = "server")]
+fn values(
+    all: impl IntoIterator<Item = (String, String)>,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    all.into_iter()
+        .filter(|(value, _)| value.starts_with(prefix.as_ref()))
+        .map(|(value, help)| CompletionCandidate::new(value).help(Some(help.into())))
+        .collect()
+}
+
+#[cfg(feature = "server")]
+pub fn server_backups(current: &OsStr) -> Vec<CompletionCandidate> {
+    let backups = typed_own_server().and_then(|server| {
+        let world = server.world_name().ok()?;
+        server.worlds().backups(&world).ok()
+    });
+    let backups = backups.unwrap_or_default().into_iter();
+    values(
+        backups.map(|b| (b.id, b.reason.as_str().to_string())),
+        current,
+    )
+}
+
+/// Those on a list of the server, and who is online.
+#[cfg(feature = "server")]
+pub fn server_players(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::server::{PlayerList, Servers};
+    let Some(server) = typed_own_server() else {
+        return Vec::new();
+    };
+    let online = Servers::load().and_then(|servers| servers.status(&server.name));
+    let online = online.map(|status| status.players).unwrap_or_default();
+    let mut found: Vec<(String, String)> = online
+        .into_iter()
+        .map(|name| (name, "online".to_string()))
+        .collect();
+    for list in PlayerList::ALL {
+        for entry in server.players(list).unwrap_or_default() {
+            if found.iter().all(|(name, _)| *name != entry.name) {
+                found.push((entry.name, list.as_str().to_string()));
+            }
+        }
+    }
+    found.retain(|(name, _)| !name.chars().any(char::is_control));
+    values(found, current)
+}
+
+#[cfg(feature = "server")]
+pub fn server_datapacks(current: &OsStr) -> Vec<CompletionCandidate> {
+    let packs = typed_own_server().and_then(|server| server.datapacks().ok());
+    let packs = packs.unwrap_or_default().into_iter();
+    let packs = packs.filter(|p| !p.name.chars().any(char::is_control));
+    values(
+        packs.map(|p| {
+            let state = if p.enabled { "enabled" } else { "disabled" };
+            (p.name, state.to_string())
+        }),
+        current,
+    )
+}
+
+#[cfg(feature = "server")]
+pub fn server_listen_addresses(current: &OsStr) -> Vec<CompletionCandidate> {
+    const ADDRESSES: &[(&str, &str)] = &[
+        ("localhost", "only this computer"),
+        ("0.0.0.0", "every network of this computer"),
+    ];
+    known(ADDRESSES, current)
+}
+
+/// Settings of `server.properties` that have no option of their own.
+#[cfg(feature = "server")]
+const SERVER_PROPERTIES: &[(&str, &str)] = &[
+    ("allow-flight", "do not kick players for flying"),
+    ("allow-nether", "whether the Nether can be entered"),
+    ("enable-command-block", "whether command blocks work"),
+    ("enforce-whitelist", "kick who is taken off the whitelist"),
+    ("force-gamemode", "always join in the default game mode"),
+    ("generate-structures", "villages and other structures"),
+    ("hardcore", "one life"),
+    ("level-name", "directory of the world"),
+    ("level-seed", "seed of a new world"),
+    ("level-type", "kind of a new world"),
+    ("op-permission-level", "what operators may do, 1 to 4"),
+    (
+        "player-idle-timeout",
+        "minutes until an idle player is kicked",
+    ),
+    ("pvp", "whether players can hurt each other"),
+    ("resource-pack", "URL of a resource pack"),
+    ("simulation-distance", "chunks around a player that live"),
+    ("spawn-animals", ""),
+    ("spawn-monsters", ""),
+    ("spawn-npcs", "villagers"),
+    (
+        "spawn-protection",
+        "blocks around the spawn only operators change",
+    ),
+    ("view-distance", "chunks around a player that are sent"),
+];
+
+/// `KEY=` for `--set`.
+#[cfg(feature = "server")]
+pub fn server_property_values(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    SERVER_PROPERTIES
+        .iter()
+        .filter(|(key, _)| key.starts_with(prefix.as_ref()))
+        .map(|(key, help)| CompletionCandidate::new(format!("{key}=")).help(Some((*help).into())))
+        .collect()
+}
+
+/// `KEY` for `--unset`.
+#[cfg(feature = "server")]
+pub fn server_property_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    const OWN: &[(&str, &str)] = &[
+        ("ram", "memory: 4G"),
+        ("icon", "none chosen"),
+        ("java", "the Java the version needs"),
+        ("jvm-args", "none"),
+        ("auto-restart", "off"),
+        ("server-ip", "every network of this computer"),
+        ("server-port", "25565"),
+        ("online-mode", "on"),
+        ("white-list", "off"),
+        ("max-players", "20"),
+        ("gamemode", "survival"),
+        ("difficulty", "easy"),
+        ("motd", "A Minecraft Server"),
+    ];
+    let mut found = known(OWN, current);
+    found.extend(known(SERVER_PROPERTIES, current));
+    found
 }
 
 pub fn memory_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
@@ -484,6 +837,20 @@ mod tests {
             .map(|candidate| candidate.get_value().to_owned())
             .collect::<Vec<_>>();
         assert_eq!(values, ["fabric"]);
+    }
+
+    #[cfg(feature = "quilt")]
+    #[test]
+    fn suggests_installed_quilt_versions() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("modloaders/quilt/1.21.1");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("0.29.2.json"), "{}").unwrap();
+        let values = installed_modloader_versions_in(temp.path(), "quilt", OsStr::new(""))
+            .into_iter()
+            .map(|candidate| candidate.get_value().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(values, ["0.29.2", "latest"]);
     }
 
     #[cfg(feature = "resman-shaders")]

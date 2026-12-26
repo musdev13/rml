@@ -20,13 +20,21 @@ rml resman mods <COMMAND>
 
 Backed by `rmlib::extra::resman::mods`.
 
+## add
+
+```sh
+rml resman mods add <FILE>... [--instance-name NAME]
+```
+
+Copies `.jar` files into the instance or directory named by `--instance-name <NAME>`, `--game-path <DIR>` or `--dir <DIR>`, or `--server <NAME>`. A file that is there already, also a disabled one, is never replaced. `-j` prints what was added and what was not. In `rml tui` it is `a` on Content.
+
 ## upgrade
 
 ```sh
 rml resman mods upgrade <INSTANCE> (--all | <FILE>... | --check) [OPTIONS]
 ```
 
-Upgrades the [instance's](../instance.md) mods that Modrinth knows, for its Minecraft version and loader. Jars are recognized by their hash, whatever their names.
+Upgrades the [instance's](../instance.md) mods that Modrinth knows, for its Minecraft version and loader. Jars are recognized by their hash, whatever their names. A Quilt instance takes Quilt and Fabric builds, preferring the Quilt build of a release.
 
 | Option | Description |
 | --- | --- |
@@ -46,9 +54,27 @@ rml resman mods upgrade fun sodium-fabric-0.5.0.jar --yes
 
 The plan lists each upgrade (old file and version, new file and version), required dependencies that will be added, jars Modrinth does not know (left alone), mods kept and why, and problems: declared incompatibilities and required dependencies that are missing or disabled. Problems block the upgrade unless `--allow-incompatible` is given.
 
+Which versions the mods accept is only written in their files, so it is checked after the download and before anything is changed:
+
+```text
+  problem  sodium-extra-fabric-0.9.5+mc26.2.jar requires sodium 0.9.2+mc26.2, not 0.9.4+mc26.2
+error: blocked by the problems above; --allow-incompatible overrides
+```
+
+Upgrade `sodium-extra` too, or leave `sodium` at its version.
+
 Disabled mods stay disabled, and nothing is ever downgraded. Every file is downloaded and verified first; then an [automatic snapshot](../snapshots.md) is taken and the files are swapped. A failure restores the snapshot, and `rml instance rollback <INSTANCE>` undoes a finished upgrade. An existing `rml-mods.lock.json` is kept up to date.
 
 A dependency you installed from somewhere other than Modrinth is not recognized and would be added again: check the plan.
+
+## Managing one file
+
+```sh
+rml resman mods update --file <FILE> --game-version <VERSION> [--loader <LOADER>] [--check]
+rml resman mods remove --file <FILE>
+```
+
+`update` looks for a release on Modrinth that fits the Minecraft version and loader and installs it; `--check` only says whether there is one. For a whole instance use [`upgrade`](#upgrade). `remove` deletes the file. With `--server <NAME>` it takes the id or file name of a mod of your server instead of `--file`.
 
 ## Mod lock snapshot
 
@@ -69,6 +95,7 @@ rml resman mods list [OPTIONS]
 |---|---|
 | `--game-path <DIR>` | Game directory; mods are read from `<DIR>/mods`. |
 | `--dir <DIR>` | Explicit mods directory (overrides `--game-path`). |
+| `--server <NAME>` | The mods of one of your own [servers](../server.md#mods-and-plugins). Also for `info`, `enable`, `disable`, `toggle`, `remove` and `upgrade`. |
 | `--file <PATH>` | Operate on a single mod JAR instead of a directory. |
 | `--priority <SRCS>` | Comma-separated info sources: `local`, `modrinth`, `modrinth,local`. Default `local`. |
 | `--skip` | Skip mods that no source could resolve. Conflicts with `--fallback-fields`. |
@@ -91,7 +118,7 @@ rml resman mods list --game-path ./game --priority modrinth --fallback-fields ic
 
 `--priority` controls where mod metadata comes from:
 
-- `local` — read the JAR manifest (`META-INF/neoforge.mods.toml` / `fabric.mod.json`).
+- `local` — read the JAR manifest (`META-INF/neoforge.mods.toml` / `fabric.mod.json` / `quilt.mod.json`).
 - `modrinth` — look the JAR up by SHA-1 in the Modrinth API (requires the `modrinth` feature).
 
 Sources are tried in order; the first that resolves a mod wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local JAR.** With `--priority modrinth` alone, nothing is filled from the local JAR and, if Modrinth has no match, the local JAR is not consulted.

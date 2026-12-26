@@ -11,6 +11,7 @@ use super::super::app::{
 };
 use super::super::form::Kind;
 use super::super::images::Source;
+use super::super::tasks::size;
 use super::super::text::clean;
 use super::theme::{Theme, Tone};
 use super::widgets::{Card, count, cut, split_top, width, wrap};
@@ -38,6 +39,7 @@ fn halves(area: Rect, at_least: u16, percent: u16) -> (Rect, Option<Rect>) {
 fn loader_badge(theme: Theme, loader: &str) -> Span<'static> {
     let tone = match loader {
         "fabric" => Tone::Warn,
+        "quilt" => Tone::Special,
         "neoforge" => Tone::Bad,
         _ => Tone::Quiet,
     };
@@ -143,7 +145,13 @@ impl Ui<'_> {
         };
         let what = app.kind.title().to_lowercase();
         let head = format!("No {what} in {}", target.name);
-        let hint = if app.kind.is_worlds() {
+        let shots = app.kind.is_screenshots();
+        let servers = app.kind.is_servers();
+        let hint = if servers {
+            "n adds one"
+        } else if shots {
+            "Press F2 in the game to take one"
+        } else if app.kind.is_worlds() {
             "Worlds appear here once the game made them"
         } else {
             "i finds some on Modrinth"
@@ -165,7 +173,7 @@ impl Ui<'_> {
                 );
             }
             for badge in &row.badges {
-                let known = badge == "fabric" || badge == "neoforge";
+                let known = matches!(badge.as_str(), "fabric" | "quilt" | "neoforge");
                 right.push(match badge.as_str() {
                     _ if known => loader_badge(self.theme, badge),
                     "open" => self.theme.badge(badge, Tone::Warn),
@@ -183,7 +191,7 @@ impl Ui<'_> {
                     row.about.clone()
                 },
                 off: !row.enabled,
-                mark: (!worlds).then_some(if row.enabled {
+                mark: (!worlds && !shots && !servers).then_some(if row.enabled {
                     ("●", Tone::Accent)
                 } else {
                     ("○", Tone::Quiet)
@@ -193,6 +201,15 @@ impl Ui<'_> {
         let Some(right) = right else { return };
         let inner = self.panel(frame, right, "Details");
         let Some(row) = list.current() else { return };
+        if shots {
+            let bold = self.theme.strong(Tone::Accent);
+            let name = cut(&row.name, self.room(inner));
+            let mut facts = vec![Line::styled(name, bold), Line::default()];
+            facts.extend(self.facts(&row.details, self.room(inner)));
+            let picture = Source::Screenshot(row.path.clone());
+            self.portrait(frame, inner, Some(&picture), facts);
+            return;
+        }
         let title = if row.name.is_empty() {
             &row.file
         } else {
@@ -202,7 +219,7 @@ impl Ui<'_> {
         if !row.version.is_empty() {
             under.push(Line::raw(cut(&row.version, self.room(inner))));
         }
-        if !worlds {
+        if !worlds && !servers {
             let (text, tone) = if row.enabled {
                 ("enabled", Tone::Accent)
             } else {
@@ -242,7 +259,18 @@ impl Ui<'_> {
                 chips.push(Span::raw(" "));
             }
         }
-        let title = Line::styled(" Modrinth ", self.theme.strong(Tone::Accent));
+        #[allow(unused_mut)]
+        let mut title = Line::styled(" Modrinth ", self.theme.strong(Tone::Accent));
+        #[cfg(feature = "server")]
+        if let Some(server) = &search.server {
+            let text = format!(
+                " Modrinth → server {} ({}, {}) ",
+                clean(&server.name),
+                server.core.title(),
+                clean(&server.version)
+            );
+            title = Line::styled(text, self.theme.strong(Tone::Special));
+        }
         let mut block = self.block(title);
         block = block.title(Line::from(chips).alignment(Alignment::Right));
         if search.editing {
@@ -275,7 +303,7 @@ impl Ui<'_> {
         let (head, hint) = if self.app.offline {
             (
                 "Offline session",
-                "started with --offline: Modrinth needs the network",
+                "offline mode is on: Modrinth needs the network",
             )
         } else {
             (
@@ -383,6 +411,13 @@ impl Ui<'_> {
                     facts.push(("Type", v.kind.clone()));
                     facts.push(("Released", v.date.clone()));
                     facts.push(("Loaders", v.loaders.join(", ")));
+                    let java = match versions.needed.get(&v.id) {
+                        None => "J shows which".into(),
+                        Some(None) => "reading…".into(),
+                        Some(Some(Ok(major))) => major.to_string(),
+                        Some(Some(Err(e))) => e.clone(),
+                    };
+                    facts.push(("Java", java));
                     hint.push("Playing an instance installs what it needs by itself.");
                 }
             }
@@ -487,14 +522,19 @@ impl Ui<'_> {
             }
             let provider = |id: &str| match id {
                 "ms" => ("Microsoft", Tone::Info),
+                "offline" => ("Offline", Tone::Quiet),
                 _ => ("Ely.by", Tone::Accent),
             };
             self.cards(frame, inner, list, |row| {
                 let (name, tone) = provider(row.provider);
+                let mut right = vec![self.theme.badge(name, tone)];
+                if row.default {
+                    right.insert(0, self.theme.badge("default", Tone::Accent));
+                }
                 Card {
                     icon: row.icon.as_ref(),
                     title: row.name.clone(),
-                    right: vec![self.theme.badge(name, tone)],
+                    right,
                     sub: row.uuid.clone(),
                     ..Card::default()
                 }
@@ -514,6 +554,12 @@ impl Ui<'_> {
                 facts.push(("License", text.into()));
             }
             facts.push(("Used for", "playing: u sets it for the instance".into()));
+            let default = if row.default {
+                "launches that name no account"
+            } else {
+                "no: s makes it the default"
+            };
+            facts.push(("Default", default.into()));
             facts.retain(|f| !f.1.is_empty());
             let under = vec![Line::from(self.theme.badge(name, tone))];
             let body = self.facts(&facts, self.room(inner));
@@ -759,13 +805,21 @@ impl Ui<'_> {
     pub(super) fn settings(&self, frame: &mut Frame, area: Rect) {
         let list = &self.app.settings;
         let (left, right) = halves(area, 70, 60);
-        let inner = self.panel(frame, left, "Directories · paths.json");
+        let inner = self.panel(frame, left, "Directories and appearance");
+        let background = self.app.active_background().name();
         if self.nothing(frame, inner, list, "Nothing to configure", "") {
             return;
         }
         self.cards(frame, inner, list, |row| {
+            let choice = match row.key {
+                "theme" => Some(super::theme_name(self.app.theme_index)),
+                "background_effect" => Some(background),
+                _ => None,
+            };
             let badge = if row.overridden {
                 self.theme.badge("this session", Tone::Special)
+            } else if choice.is_some() {
+                self.theme.badge("appearance", Tone::Special)
             } else if row.configured == row.default {
                 self.theme.badge("default", Tone::Quiet)
             } else {
@@ -778,7 +832,15 @@ impl Ui<'_> {
             Card {
                 title: row.about.into(),
                 right,
-                sub: row.effective.clone(),
+                sub: choice.map_or_else(
+                    || match self.app.sizes.iter().find(|s| s.0 == row.key) {
+                        Some((_, taken)) => {
+                            format!("{} · {}", size(taken.bytes), row.effective)
+                        }
+                        None => row.effective.clone(),
+                    },
+                    |name| format!("{name} · Enter to choose"),
+                ),
                 ..Card::default()
             }
         });
@@ -786,6 +848,52 @@ impl Ui<'_> {
             return;
         };
         let inner = self.panel(frame, right, "Details");
+        if row.key == "theme" {
+            let theme_dir = musutils::fs::config::config_dir("rml").join("themes");
+            let facts = vec![
+                (
+                    "Preview",
+                    super::theme_name(self.app.theme_index).to_owned(),
+                ),
+                ("Theme files", theme_dir.display().to_string()),
+            ];
+            let mut body = self.facts(&facts, self.room(inner));
+            body.push(Line::default());
+            body.extend(wrap("Select this row and press Enter to preview themes. Enter applies the preview; Esc discards it.", self.room(inner)).into_iter().map(|line| Line::styled(line, self.theme.dim())));
+            self.details(frame, inner, None, row.about, Vec::new(), body);
+            return;
+        }
+        if row.key == "background_effect" {
+            let facts = [("Preview", background.to_owned())];
+            let mut body = self.facts(&facts, self.room(inner));
+            body.push(Line::default());
+            let note = "Enter opens the effect picker. B toggles the background for this session.";
+            body.extend(
+                wrap(note, self.room(inner))
+                    .into_iter()
+                    .map(|line| Line::styled(line, self.theme.dim())),
+            );
+            self.details(frame, inner, None, row.about, Vec::new(), body);
+            return;
+        }
+        if matches!(row.key, "offline" | "images") {
+            let mut facts = vec![("Used now", row.effective.clone())];
+            if row.overridden {
+                facts.push(("Stored", row.configured.clone()));
+            }
+            facts.push(("Default", row.default.clone()));
+            let mut body = self.facts(&facts, self.room(inner));
+            let text = if row.overridden {
+                "A flag decides this session; Enter changes what later ones start with."
+            } else {
+                "Enter switches it; it is kept in tui.json."
+            };
+            body.push(Line::default());
+            let note = wrap(text, self.room(inner));
+            body.extend(note.into_iter().map(|l| Line::styled(l, self.theme.dim())));
+            self.details(frame, inner, None, row.about, Vec::new(), body);
+            return;
+        }
         let state = match (row.writable, row.exists) {
             (false, _) => "not writable",
             (true, true) => "there, writable",
@@ -797,6 +905,18 @@ impl Ui<'_> {
         }
         facts.push(("Default", row.default.clone()));
         facts.push(("State", state.into()));
+        let taken = self.app.sizes.iter().find(|s| s.0 == row.key);
+        if let Some((_, taken)) = taken {
+            facts.push((
+                "Size",
+                format!("{} in {} files", size(taken.bytes), taken.files),
+            ));
+            if taken.unreadable > 0 {
+                facts.push(("Unreadable", format!("{}, not counted", taken.unreadable)));
+            }
+        } else if self.app.counting && row.key != "auth_path" {
+            facts.push(("Size", "counting…".into()));
+        }
         let mut body = self.facts(&facts, self.room(inner));
         let text = if row.overridden {
             "Given by a flag or a variable for this session only. w writes it to the file."

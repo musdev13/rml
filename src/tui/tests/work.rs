@@ -1,7 +1,8 @@
 use rmlib::extra::instances::Instances;
 
 use super::super::form::{Form, Value};
-use super::super::tasks::{Tasks, plain, read_tail, remove_in, suggest};
+use super::super::images::Source;
+use super::super::tasks::{Tasks, own_builds_first, plain, read_tail, remove_in, suggest};
 use super::super::text::{Cleaner, clean, clean_lines, sanitize};
 use super::*;
 
@@ -84,6 +85,7 @@ fn only_versions_are_removed() {
     };
     make("1.21.1/1.21.1.json");
     make("modloaders/fabric/1.21.1/0.16.0.json");
+    make("modloaders/quilt/1.21.1/0.29.2.json");
     make("other/file");
     for bad in ["..", ".", "", "modloaders", "other", "a/b", "missing"] {
         assert!(remove_in(dir.path(), bad).is_err(), "{bad}");
@@ -91,6 +93,7 @@ fn only_versions_are_removed() {
     remove_in(dir.path(), "1.21.1").unwrap();
     assert!(!dir.path().join("1.21.1").exists());
     assert!(!dir.path().join("modloaders/fabric/1.21.1").exists());
+    assert!(!dir.path().join("modloaders/quilt/1.21.1").exists());
     assert!(dir.path().join("other/file").exists());
 }
 
@@ -191,6 +194,9 @@ async fn details_show_the_settings_and_the_time_played() {
         assert!(details.contains(wanted), "{details}");
     }
     assert!(!details.contains("hunter2"));
+    // Without an icon of its own, whatever the icons directory of this computer has
+    let unknown = rmlib::core::icons::find("unknown").map(Source::File);
+    assert_eq!(app.selected().unwrap().icon, unknown);
 
     // On a key of their own as well
     press(&mut app, KeyCode::Char('i'));
@@ -292,4 +298,58 @@ async fn files_and_what_the_shell_completes_are_suggested() {
     );
     #[cfg(feature = "resman-worlds")]
     assert_eq!(ask("resman worlds backup", "world", "").await, ["World"]);
+}
+
+#[test]
+fn a_quilt_build_goes_before_the_fabric_build_of_its_release() {
+    let version = |number: &str, loader: &str| rmlib::extra::modrinth::Version {
+        id: format!("{number} {loader}"),
+        version_number: format!("{number}+{loader}"),
+        loaders: vec![loader.into()],
+        ..Default::default()
+    };
+    let mut versions = vec![
+        version("3", "fabric"),
+        version("2", "fabric"),
+        version("2", "quilt"),
+        version("1", "quilt"),
+    ];
+    let ids = |versions: &[rmlib::extra::modrinth::Version]| {
+        let ids = versions.iter().map(|v| v.id.clone());
+        ids.collect::<Vec<_>>()
+    };
+    let before = ids(&versions);
+    own_builds_first(&mut versions, "fabric");
+    assert_eq!(ids(&versions), before);
+    own_builds_first(&mut versions, "quilt");
+    assert_eq!(
+        ids(&versions),
+        ["3 fabric", "2 quilt", "2 fabric", "1 quilt"]
+    );
+}
+
+#[cfg(all(unix, feature = "resman-shaders"))]
+#[tokio::test]
+async fn d_removes_only_a_shader_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let packs = dir.path().join("shaderpacks");
+    std::fs::create_dir_all(&packs).unwrap();
+    std::fs::write(packs.join("a.zip.disabled"), "zip").unwrap();
+    std::fs::write(packs.join("notes.txt"), "text").unwrap();
+    std::os::unix::fs::symlink(packs.join("notes.txt"), packs.join("b.zip")).unwrap();
+    let (sender, mut replies) = tokio::sync::mpsc::unbounded_channel();
+    let mut tasks = Tasks::at(Instances::at(dir.path()), sender);
+    for (file, removed) in [
+        ("a.zip.disabled", true),
+        ("notes.txt", false),
+        ("b.zip", false),
+    ] {
+        tasks.run(Effect::Remove(packs.join(file)));
+        let reply = replies.recv().await.unwrap();
+        assert!(
+            matches!(&reply, Reply::JobDone(done) if done.is_ok() == removed),
+            "{file}: {reply:?}"
+        );
+        assert_eq!(packs.join(file).exists(), !removed, "{file}");
+    }
 }

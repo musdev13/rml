@@ -1,0 +1,295 @@
+pub mod backup;
+pub mod builds;
+pub mod console;
+pub mod create;
+pub mod datapack;
+pub mod delete;
+pub mod edit;
+#[cfg(feature = "modrinth")]
+pub mod install;
+mod launch;
+pub mod list;
+pub mod players;
+pub(crate) mod settings;
+pub mod start;
+pub mod stop;
+
+use std::path::PathBuf;
+
+use clap::{Args, Subcommand, ValueEnum};
+use clap_complete::engine::ArgValueCompleter;
+use musutils::types::Status;
+use rmlib::extra::server::{
+    Server, ServerCore, ServerError, ServerIcon, ServerState, ServerStatus, Servers,
+};
+
+#[allow(clippy::large_enum_variant)]
+#[derive(Subcommand)]
+pub enum ServerCommands {
+    /// Create a server and install its files
+    Create(create::CreateArgs),
+    #[cfg(feature = "modrinth")]
+    /// Create a server from a Modrinth .mrpack file and install it
+    Install(install::InstallArgs),
+    /// List the builds of a core for a Minecraft version
+    Builds(builds::BuildsArgs),
+    /// List your servers and what they do
+    List(list::ListArgs),
+    /// Start a server in the background
+    Start(start::StartArgs),
+    /// Save the world and stop a server
+    Stop(stop::StopArgs),
+    /// Stop a server, if it runs, and start it again
+    Restart(start::RestartArgs),
+    /// Show the state, the address and the players of a server
+    Status(list::StatusArgs),
+    /// Run a command in the console of a server
+    Send(console::SendArgs),
+    /// Follow the console of a server and type commands
+    Console(console::ConsoleArgs),
+    /// Who is online, the whitelist, operators and bans
+    Players(players::PlayersArgs),
+    /// Back up the world, also of a running server
+    Backup(backup::BackupArgs),
+    /// List the backups of the world
+    Backups(backup::BackupsArgs),
+    /// Put a backup of the world back
+    Restore(backup::RestoreArgs),
+    /// The data packs of the world
+    Datapack {
+        #[command(subcommand)]
+        command: datapack::DatapackCommands,
+    },
+    /// Change the settings of a server
+    Edit(edit::EditArgs),
+    /// Delete a server with its worlds
+    Delete(delete::DeleteArgs),
+    /// The background process of a server; `start` runs it
+    #[command(hide = true)]
+    Host(NameArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct NameArgs {
+    #[arg(help = "Name of the server",
+        add = ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub name: String,
+}
+
+/// [`ServerCore`] as it is typed.
+#[derive(ValueEnum, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Core {
+    /// The server of Mojang, without mods or plugins
+    #[default]
+    Vanilla,
+    /// Fabric mods
+    Fabric,
+    /// Quilt and most Fabric mods
+    Quilt,
+    /// NeoForge mods
+    #[value(name = "neoforge")]
+    NeoForge,
+    /// Bukkit and Spigot plugins, faster than vanilla
+    Paper,
+    /// Paper with more settings
+    Purpur,
+    /// Paper for many players; most plugins do not work
+    Folia,
+}
+
+impl From<Core> for ServerCore {
+    fn from(core: Core) -> Self {
+        match core {
+            Core::Vanilla => ServerCore::Vanilla,
+            Core::Fabric => ServerCore::Fabric,
+            Core::Quilt => ServerCore::Quilt,
+            Core::NeoForge => ServerCore::NeoForge,
+            Core::Paper => ServerCore::Paper,
+            Core::Purpur => ServerCore::Purpur,
+            Core::Folia => ServerCore::Folia,
+        }
+    }
+}
+
+/// `Paper build 133`
+fn core_text(core: ServerCore, build: Option<&str>) -> String {
+    match build {
+        Some(build) => format!("{} build {build}", core.title()),
+        None => core.title().to_string(),
+    }
+}
+
+fn warn_if_folia(core: ServerCore) {
+    if core == ServerCore::Folia {
+        warn("most plugins do not support Folia: only those made for it work");
+    }
+}
+
+pub async fn handle(command: ServerCommands) {
+    match command {
+        ServerCommands::Create(args) => create::handle(args).await,
+        #[cfg(feature = "modrinth")]
+        ServerCommands::Install(args) => install::handle(args).await,
+        ServerCommands::Builds(args) => builds::handle(args).await,
+        ServerCommands::List(args) => list::handle(args),
+        ServerCommands::Start(args) => start::handle(args).await,
+        ServerCommands::Stop(args) => stop::handle(args),
+        ServerCommands::Restart(args) => start::restart(args).await,
+        ServerCommands::Status(args) => list::status(args),
+        ServerCommands::Send(args) => console::send(args),
+        ServerCommands::Console(args) => console::handle(args),
+        ServerCommands::Players(args) => players::handle(args),
+        ServerCommands::Backup(args) => backup::handle(args),
+        ServerCommands::Backups(args) => backup::list(args),
+        ServerCommands::Restore(args) => backup::restore(args),
+        ServerCommands::Datapack { command } => datapack::handle(command).await,
+        ServerCommands::Edit(args) => edit::handle(args).await,
+        ServerCommands::Delete(args) => delete::handle(args),
+        // It writes to the log of the server: nobody reads its output
+        ServerCommands::Host(args) => {
+            if let Err(e) = rmlib::extra::server::host(&servers(), &args.name).await {
+                crate::cli::fail(e);
+            }
+        }
+    }
+}
+
+fn servers() -> Servers {
+    Servers::load().unwrap_or_else(|e| crate::cli::fail(e))
+}
+
+/// Ends with the error and what to do about it.
+fn fail(error: ServerError) -> ! {
+    // It can hold the output of an installer
+    let text = error.to_string();
+    let text = text.lines().map(shown).collect::<Vec<_>>().join("\n");
+    let hint = match &error {
+        ServerError::Orphaned {
+            name,
+            verified: true,
+            ..
+        } => format!("run `rml server stop {} --force`", word(name)),
+        ServerError::EulaNotAccepted(name) => {
+            format!("run `rml server start {} --accept-eula`", word(name))
+        }
+        ServerError::Downgrade { .. } => {
+            "back up what you value and pass --allow-downgrade".to_string()
+        }
+        ServerError::NoAnswer(name) => {
+            format!("run `rml server stop {} --force`", word(name))
+        }
+        ServerError::NoContent(name) => {
+            format!("run `rml server edit {} --core <CORE>`", word(name))
+        }
+        _ => crate::cli::fail(text),
+    };
+    crate::cli::fail(format!("{text}\n{hint}"))
+}
+
+/// A name as it is typed in a shell.
+fn word(name: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "-_.".contains(c);
+    if name.chars().all(plain) {
+        name.to_string()
+    } else {
+        format!("'{}'", name.replace('\'', r"'\''"))
+    }
+}
+
+/// `localhost:25565`, as it is typed in the game.
+fn place(status: &ServerStatus) -> String {
+    let address = &status.address;
+    if address.contains(':') {
+        format!("[{address}]:{}", status.port)
+    } else {
+        format!("{address}:{}", status.port)
+    }
+}
+
+fn json(servers: &Servers, server: &Server, status: &ServerStatus) -> serde_json::Value {
+    let mut json = serde_json::json!({
+        "name": server.name,
+        "path": server.dir,
+        "config": server.config,
+        "status": status,
+    });
+    if let Ok(Some(icon)) = servers.icon(&server.name) {
+        json["config"]["icon"] = icon.into();
+    }
+    json
+}
+
+/// Stores the choice and says why players do not see a chosen one.
+fn set_icon(servers: &Servers, name: &str, icon: Option<&str>) -> Result<(), ServerError> {
+    let done = servers.set_icon(name, icon)?;
+    let Some(icon) = icon else { return Ok(()) };
+    match done {
+        ServerIcon::WrongSize => warn(format!(
+            "the game takes only a 64x64 PNG: players do not see the icon '{}'",
+            shown(icon)
+        )),
+        ServerIcon::KeptOwn => {
+            warn("server-icon.png of the server is your own file: players keep seeing it")
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Text of the server without what a terminal would act on.
+fn shown(line: &str) -> String {
+    crate::cli::text::sanitize(line)
+}
+
+/// Before the EULA is accepted for somebody: they have to say so.
+fn ask_eula(accepted: bool) {
+    use std::io::{IsTerminal, Write};
+    if accepted {
+        return;
+    }
+    let link = rmlib::extra::server::EULA_URL;
+    if !std::io::stdin().is_terminal() {
+        crate::cli::fail(format!(
+            "a server needs the Minecraft EULA to be accepted: read {link} and pass --accept-eula"
+        ));
+    }
+    eprint!("Do you accept the Minecraft EULA ({link})? [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    if std::io::stdin().read_line(&mut answer).is_err()
+        || !matches!(answer.trim(), "y" | "Y" | "yes")
+    {
+        crate::cli::fail("the EULA was not accepted");
+    }
+}
+
+fn warn(text: impl std::fmt::Display) {
+    eprintln!("{}: {text}", Status::Warn.for_stderr());
+}
+
+/// Said when a server lets in anybody from other computers under any name.
+fn warn_if_open(server: &Server) {
+    if server.properties().is_ok_and(|p| p.open_to_anyone()) {
+        warn(
+            "with online-mode off and an address other than localhost anyone who reaches the server can join under any name, also that of an operator",
+        );
+    }
+}
+
+/// A name or a command stays as written; a relative path would depend on where
+/// the server is started from.
+fn java_setting(java: PathBuf) -> PathBuf {
+    super::instance::java_setting(java)
+}
+
+fn is_running(servers: &Servers, name: &str) -> bool {
+    servers.status(name).is_ok_and(|s| s.state.is_active())
+}
+
+fn state_text(status: &ServerStatus) -> String {
+    match (&status.state, &status.exit) {
+        (ServerState::Crashed, Some(exit)) => format!("crashed ({})", shown(exit)),
+        (state, _) => state.to_string(),
+    }
+}

@@ -3,6 +3,8 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::super::input::Input;
+#[cfg(feature = "server")]
+use super::hosting::HostEffect;
 use super::*;
 
 impl App {
@@ -164,6 +166,13 @@ impl App {
             }
             Overlay::Plan(mut view) => match code {
                 KeyCode::Char('y' | 'Y') if !view.empty && !view.blocked => {
+                    #[cfg(feature = "server")]
+                    if view.server
+                        && let Some(plan) = view.plan
+                    {
+                        let apply = Effect::Host(HostEffect::Apply(plan));
+                        return self.start_job("applying the changes", apply);
+                    }
                     self.start_job("applying the changes", Effect::Apply(view.plan))
                 }
                 KeyCode::Esc | KeyCode::Char('n' | 'N' | 'q') => {
@@ -190,12 +199,57 @@ impl App {
                             self.open_form(path, &extra)
                         }
                         Act::Exec(command) => self.exec(command),
+                        Act::Theme(index) => self.choose_theme(index),
+                        #[cfg(feature = "server")]
+                        Act::Host(item) => self.server_menu_item(item),
                     },
                     _ => {
                         self.overlay = Overlay::Menu { title, list };
                         Vec::new()
                     }
                 }
+            }
+            Overlay::ThemePicker { mut list, original } => {
+                match code {
+                    KeyCode::Esc | KeyCode::Char('q') => {
+                        self.theme_index = original;
+                        return Vec::new();
+                    }
+                    KeyCode::Enter => {
+                        let index = list.current().and_then(|item| match &item.act {
+                            Act::Theme(index) => Some(*index),
+                            _ => None,
+                        });
+                        if let Some(index) = index {
+                            return self.choose_theme(index);
+                        }
+                    }
+                    _ => {}
+                }
+                if list.key(key, page)
+                    && let Some(item) = list.current()
+                    && let Act::Theme(index) = &item.act
+                {
+                    self.theme_index = *index;
+                }
+                self.overlay = Overlay::ThemePicker { list, original };
+                Vec::new()
+            }
+            Overlay::BackgroundPicker(mut list) => {
+                match code {
+                    KeyCode::Esc | KeyCode::Char('q') => return Vec::new(),
+                    KeyCode::Enter | KeyCode::Char(' ') => {
+                        if let Some(&effect) = list.current() {
+                            return self.choose_background(effect);
+                        }
+                    }
+                    KeyCode::Char('/') => {}
+                    _ => {
+                        list.key(key, page);
+                    }
+                }
+                self.overlay = Overlay::BackgroundPicker(list);
+                Vec::new()
             }
             Overlay::Form(mut form) => match code {
                 KeyCode::Esc => {
@@ -274,11 +328,26 @@ impl App {
             }
         }
         let text = input.text().trim().to_string();
-        if text.is_empty() && !matches!(kind, Prompt::Snapshot(_)) {
+        let may_be_empty = match &kind {
+            Prompt::Snapshot(_) => true,
+            #[cfg(feature = "server")]
+            Prompt::Server(..) => true,
+            _ => false,
+        };
+        if text.is_empty() && !may_be_empty {
             self.overlay = Overlay::Prompt { kind, input };
             return Vec::new();
         }
         match kind {
+            #[cfg(feature = "server")]
+            Prompt::Player(server, action) => self.player_action(server, action, Some(text)),
+            #[cfg(feature = "server")]
+            Prompt::Server(name, row) => {
+                if text == row.value && !row.secret {
+                    return Vec::new();
+                }
+                self.save_server_setting(&name, &row, &text)
+            }
             Prompt::Snapshot(name) => self.start_job(
                 format!("saving a snapshot of {name}"),
                 Effect::Snapshot(name, text),

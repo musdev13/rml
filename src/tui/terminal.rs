@@ -25,16 +25,18 @@ use tokio::sync::mpsc;
 use super::app::Outcome;
 use super::app::{App, Effect, Reply, Start, TargetKind, Wanted};
 use super::args::{TuiArgs, absolute};
+use super::background::BackgroundEffect;
 #[cfg(not(unix))]
 use super::form::Invocation;
 use super::images::{self, Images, Prepared};
 use super::probe;
 use super::process::{self, beat, hung_up};
-use super::tasks::Tasks;
-use super::ui::{Colors, Theme, draw};
+use super::tasks::{Tasks, settings};
+use super::ui::{Colors, Theme, background_visible, draw};
 
 const POLL: Duration = Duration::from_millis(30);
 const TICK: Duration = Duration::from_millis(300);
+const ANIMATION_FRAME: Duration = Duration::from_millis(40);
 
 /// Whether the terminal is in our state and has to be restored.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -260,6 +262,8 @@ struct Session {
     images: Images,
     prepared: mpsc::UnboundedReceiver<Prepared>,
     theme: Theme,
+    /// The servers that go on, to say so at the end.
+    servers: Vec<String>,
 }
 
 async fn event_loop(
@@ -267,6 +271,8 @@ async fn event_loop(
     session: &mut Session,
     start: Start,
     signals: &Signals,
+    theme_index: usize,
+    background_effect: BackgroundEffect,
 ) -> std::io::Result<()> {
     let Session {
         tasks,
@@ -274,14 +280,22 @@ async fn event_loop(
         images,
         prepared,
         theme,
+        servers,
     } = session;
+    #[cfg(not(feature = "server"))]
+    let _ = servers;
     let mut app = App::default();
+    app.theme_index = theme_index;
+    app.background_effect = background_effect;
     let size = terminal.size()?;
     app.size = (size.width, size.height);
     let mut effects = app.start(start);
     let mut ticked = Instant::now();
+    let mut animated = Instant::now();
     let mut changed = true;
     loop {
+        #[cfg(feature = "server")]
+        servers.clone_from(&app.running_servers());
         for effect in std::mem::take(&mut effects) {
             match effect {
                 Effect::Quit => return Ok(()),
@@ -324,6 +338,7 @@ async fn event_loop(
             if app.size != (size.width, size.height) {
                 effects.extend(app.resized((size.width, size.height)));
             }
+            images.switch(app.images_shown(), app.offline);
             let before = images.begin();
             terminal.draw(|frame| draw(frame, &app, *theme, images))?;
             if images.leftovers(&before) {
@@ -355,6 +370,7 @@ async fn event_loop(
             effects.extend(app.on_reply(reply));
             changed = true;
         }
+
         while let Ok(done) = prepared.try_recv() {
             images.accept(done);
             changed = true;
@@ -362,6 +378,11 @@ async fn event_loop(
         if ticked.elapsed() >= TICK {
             ticked = Instant::now();
             effects.extend(app.tick());
+            changed = true;
+        }
+        if background_visible(&app, *theme) && animated.elapsed() >= ANIMATION_FRAME {
+            animated = Instant::now();
+            app.animation = app.animation.wrapping_add(1);
             changed = true;
         }
     }
@@ -382,6 +403,8 @@ fn start(args: &TuiArgs) -> Start {
             .or_else(|| Some(Wanted::Directory(absolute(args.game_path.clone()?)))),
         query: args.query.clone(),
         offline: args.offline,
+        no_images: args.no_images,
+        stored: settings::stored_switches(),
         missing,
     }
 }
@@ -397,7 +420,8 @@ pub async fn run(args: TuiArgs) {
     }
     let start = start(&args);
     let env = |name: &str| std::env::var(name).ok();
-    let theme = Theme::from_env(env);
+    let mut theme = Theme::from_env(env);
+    let (theme_index, background_effect) = theme.load_theme_config();
     // Pictures are made of colours, and need all of them
     let picker = (!args.no_images && theme.colors == Colors::True).then(|| {
         let answers = probe::ask();
@@ -405,7 +429,7 @@ pub async fn run(args: TuiArgs) {
         images::picker(kind, answers.as_ref())
     });
     let (pictures, prepared) = mpsc::unbounded_channel();
-    let images = Images::new(picker, args.offline, pictures);
+    let images = Images::new(picker, start.offline || start.stored.offline, pictures);
     let signals = Signals::watch().unwrap_or_else(|e| crate::cli::fail(e));
     let (sender, replies) = mpsc::unbounded_channel();
     let directories = args.game_path.clone().map(absolute).into_iter().collect();
@@ -415,6 +439,7 @@ pub async fn run(args: TuiArgs) {
         images,
         prepared,
         theme,
+        servers: Vec::new(),
     };
     hook_panics();
 
@@ -422,7 +447,15 @@ pub async fn run(args: TuiArgs) {
         let _screen = Screen;
         match enter().and_then(|()| Terminal::new(CrosstermBackend::new(std::io::stdout()))) {
             Ok(mut terminal) => {
-                let result = event_loop(&mut terminal, &mut session, start, &signals).await;
+                let result = event_loop(
+                    &mut terminal,
+                    &mut session,
+                    start,
+                    &signals,
+                    theme_index,
+                    background_effect,
+                )
+                .await;
                 session.images.reset();
                 // Not dropped: on a closed terminal that panics while reporting
                 // that the cursor cannot be shown, which `restore` does anyway
@@ -432,6 +465,17 @@ pub async fn run(args: TuiArgs) {
             Err(e) => Err(e),
         }
     };
+    if !session.servers.is_empty() {
+        let names: Vec<String> = session.servers.iter().map(|n| format!("'{n}'")).collect();
+        let (what, keeps) = if names.len() == 1 {
+            ("server", "keeps")
+        } else {
+            ("servers", "keep")
+        };
+        let names = super::text::sanitize(&names.join(", "));
+        // The terminal may be gone
+        let _ = writeln!(std::io::stderr(), "{what} {names} {keeps} running");
+    }
     let hung = hung_up();
     let status = |signals: &Signals| signals.status().or(hung.then_some(129));
     // Asked to leave, or nobody left to tell: the wait is bounded

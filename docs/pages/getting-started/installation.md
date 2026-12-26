@@ -9,15 +9,33 @@ You can download pre-built binaries for **Windows** and **Linux**. *MacOS users 
 
 - **GitHub -** [**Link**](https://github.com/musdev13/rml/releases)
 
+| File | What is in it |
+| --- | --- |
+| `rml-cli` | commands only |
+| `rml-tui` | commands and [`rml tui`](../commands/tui.md), the full-screen interface in a terminal |
+| `rml-gui` | commands and [`rml gui`](../commands/gui.md), the window |
+| `rml-all` | everything |
+
+Those for Windows end in `.exe`. Rename the file to `rml` if you like: the commands on these pages are written that way.
+
+On Linux make the file executable first:
+
+```sh
+chmod +x rml-gui
+./rml-gui gui
+```
+
+Up to 0.17.0 a release had one file for each system, with the commands and `rml tui`. That is `rml-tui` now.
+
 ---
 
 ## Build
 ### Depends
 - **rust/cargo**
 ### Preparing
-first you need to create new directory and cd to it.
+First you need to create a new directory and `cd` to it.
 
-after that you need to clone 2 libraries:
+After that you need to clone 2 libraries beside `rml`. All three have to be of the same release, so update them together:
 
 #### musutils
 includes some base utils for my projects
@@ -43,4 +61,9 @@ cd rml
 and build
 ```sh
 cargo build --release
+```
+
+This builds the commands alone. For the interfaces add the features `tui`, `gui` or both:
+```sh
+cargo build --release --features tui,gui
 ```

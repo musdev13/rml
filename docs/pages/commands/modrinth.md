@@ -116,6 +116,7 @@ Install options (shared):
 |---|---|
 | `--game-path <DIR>` | Game directory (global). |
 | `--install-dir <DIR>` | Explicit target directory; wins over `--game-path` auto-resolution. |
+| `--server <NAME>` | One of your own [servers](server.md#mods-and-plugins): directory, version and loader are its own, dependencies are included. Shows the plan and asks; `--yes` does not, `--allow-incompatible` goes on despite problems. For `install` and `install-version` |
 | `--mc <VERSION>` | Minecraft version filter. |
 | `--loader <LOADER>` | Loader filter. |
 | `--version-type <TYPE>` | `release`, `beta`, `alpha`. |
@@ -132,7 +133,7 @@ Without `--install-dir`, the target is chosen by content type:
 | Datapack | `<game>/saves/<world>/datapacks/` |
 | Modpack / World | requires `--install-dir` |
 
-`install` selects a version matching `--mc` / `--loader` / `--version-type`; if no compatible version exists, the command fails instead of installing a random one.
+`install` selects a version matching `--mc` / `--loader` / `--version-type`; if no compatible version exists, the command fails instead of installing a random one. With `--loader quilt`, `install` and `deps` also take Fabric versions. `install` prefers the Quilt build of a release and does not add Fabric API beside Quilted Fabric API. `search` and `versions` filter by exactly the loaders given: repeat `--loader` for both.
 
 `install` accepts **several** projects at once. Both forms are equivalent:
 
@@ -187,3 +188,12 @@ rml modrinth install-mrpack ./my-pack.mrpack --game-path ~/.minecraft
 ```
 
 `--game-path` defaults to `~/.minecraft`. Server-only files are skipped; downloaded files are checked against the pack's SHA-1 hashes, and archive paths that escape the game directory are rejected.
+
+## Into an instance
+
+```sh
+rml modrinth install sodium lithium --instance fun
+rml modrinth install-version <VERSION_ID> --instance fun -y
+```
+
+`--instance` plans the mods with the dependencies they need, prints the plan, asks, keeps a [snapshot](snapshots.md) and installs; `-y` does not ask, `--allow-incompatible` goes on despite problems. It takes the Minecraft version and loader of the instance. Without it nothing changes. In `rml tui`, `i` on a project does this for the selected instance, and `m` opens the form.

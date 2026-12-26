@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use rmlib::extra::instances::{
-    Change, Instance, Instances, Loader, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeOptions,
-    UpgradePlan,
+    Change, Instances, SnapshotEvent, SnapshotKind, UpgradeError, UpgradeEvent, UpgradeKind,
+    UpgradeOptions, UpgradePlan,
 };
 use rmlib::extra::modrinth::VersionType;
 use tokio::sync::mpsc::UnboundedSender;
@@ -12,13 +12,6 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::super::app::{Outcome, Page, PlanView, Reply, SnapshotRow};
 use super::super::text::clean;
 use super::{date, error};
-
-pub fn loader_id(instance: &Instance) -> Option<&'static str> {
-    instance.loader().map(|(loader, _)| match loader {
-        Loader::Fabric => "fabric",
-        Loader::NeoForge => "neoforge",
-    })
-}
 
 pub fn snapshot(instances: &Instances, name: &str, message: &str) -> Outcome<String> {
     let message = Some(message).filter(|m| !m.is_empty());
@@ -106,11 +99,17 @@ pub fn rollback_plan(
     Ok((name, id, changes))
 }
 
-pub async fn plan_upgrade(instances: Instances, name: &str) -> Outcome<PlanView> {
+pub async fn plan_upgrade(
+    instances: Instances,
+    name: &str,
+    kind: UpgradeKind,
+) -> Outcome<PlanView> {
     let mut options = UpgradeOptions::default();
+    options.kind = kind;
     options.channel = VersionType::Release;
     let plan = instances.plan_upgrade(name, &options).await;
-    plan.map(|p| plan_view("Upgrade mods", p)).map_err(error)
+    plan.map(|p| plan_view(&format!("Upgrade {kind}"), p))
+        .map_err(error)
 }
 
 pub async fn plan_installs(
@@ -141,6 +140,7 @@ pub async fn apply(
     plan: &UpgradePlan,
     replies: UnboundedSender<Reply>,
 ) -> Outcome<String> {
+    let progress = replies.clone();
     let done = instances
         .apply_upgrade(plan, false, move |event| {
             let text = match event {
@@ -150,10 +150,24 @@ pub async fn apply(
                 UpgradeEvent::Installing(file) => format!("installing {}", clean(&file)),
                 _ => return,
             };
-            let _ = replies.send(Reply::Progress(text));
+            let _ = progress.send(Reply::Progress(text));
         })
         .await
-        .map_err(error)?;
+        .map_err(|e| match e {
+            // Found in the downloaded files, so they were not in the plan
+            UpgradeError::Blocked(problems) => {
+                let mut plan = plan.clone();
+                plan.problems = problems;
+                let title = if plan.upgrades.is_empty() {
+                    INSTALL.to_string()
+                } else {
+                    format!("Upgrade {}", plan.kind)
+                };
+                let _ = replies.send(Reply::Blocked(plan_view(&title, plan)));
+                "the upgrade is blocked; nothing was changed".into()
+            }
+            e => error(e),
+        })?;
     let undo = done
         .snapshot
         .map(|id| format!("; snapshot {id} undoes it (1, r)"))
@@ -166,13 +180,10 @@ pub async fn apply(
 
 const INSTALL: &str = "Install mod";
 
-fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
-    let mut lines = vec![format!(
-        "{}: Minecraft {}, {}",
-        plan.instance, plan.game_version, plan.loader
-    )];
+pub(super) fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
+    let mut lines = vec![format!("{}: {}", plan.instance, plan.target())];
     // A chosen version may be older
-    let word = if title == INSTALL {
+    let word = if title.starts_with("Install") {
         "replace"
     } else {
         "upgrade"
@@ -194,6 +205,9 @@ fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     for m in &plan.skipped {
         lines.push(format!("kept     {}: {}", m.file, m.reason));
     }
+    for m in &plan.other_loaders {
+        lines.push(format!("left out {m}"));
+    }
     for problem in &plan.problems {
         lines.push(format!("problem  {problem}"));
     }
@@ -214,6 +228,7 @@ fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
         page: Page::new(title, lines.iter().map(|line| clean(line)).collect()),
         empty,
         blocked,
+        server: false,
         plan: Some(Arc::new(plan)),
     }
 }

@@ -289,26 +289,21 @@ fn modrinth_errors() {
 }
 #[cfg(feature = "resman-mods")]
 #[test]
-fn removal_preserves_original() {
+fn removal_deletes_the_file() {
     let root = TempDir::new().unwrap();
-    let path = root.path().join("demo.jar");
-    std::fs::write(&path, b"original").unwrap();
-    let args = ["resman", "mods", "remove", "--file", "demo.jar", "--json"];
-    run(&root, &args, 0);
-    assert!(!path.exists());
-    let backup = |name: &str| std::fs::read(root.path().join(name)).unwrap();
-    for (content, name) in [
-        (&b"second"[..], "demo.jar.removed.1"),
-        (b"third", "demo.jar.removed.2"),
-    ] {
-        std::fs::write(&path, content).unwrap();
-        let out = run(&root, &args, 0);
-        let out: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert!(out["backup"].as_str().unwrap().ends_with(name));
-        assert!(!path.exists());
-        assert_eq!(backup(name), content);
+    std::fs::write(root.path().join("keep.jar"), "").unwrap();
+    for name in ["demo.jar", "off.jar.disabled"] {
+        std::fs::write(root.path().join(name), "").unwrap();
+        run(&root, &["resman", "mods", "remove", "--file", name], 0);
     }
-    assert_eq!(backup("demo.jar.removed"), b"original");
+    let left = std::fs::read_dir(root.path()).unwrap();
+    let left: Vec<_> = left.map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["keep.jar"]);
+    run(
+        &root,
+        &["resman", "mods", "remove", "--file", "demo.jar"],
+        1,
+    );
 }
 
 #[cfg(feature = "resman-mods")]
@@ -428,6 +423,70 @@ fn shaders_scan_and_toggle() {
         0,
     );
     assert!(root.path().join("shader.zip.disabled").exists());
+}
+
+fn powershell_complete(root: &TempDir, index: &str, args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
+        .env("COMPLETE", "powershell")
+        .env("_CLAP_COMPLETE_INDEX", index)
+        .args(args)
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn powershell_completes_the_empty_word_after_a_space() {
+    let root = TempDir::new().unwrap();
+    let line = run(&root, &["completions", "powershell"], 0);
+    let line = String::from_utf8(line.stdout).unwrap();
+    assert!(
+        line.starts_with("$env:COMPLETE = 'powershell'; rml |"),
+        "{line}"
+    );
+
+    let script = powershell_complete(&root, "", &[]);
+    assert!(script.contains("-CommandName 'rml'"), "{script}");
+    assert!(
+        script.contains("$env:_CLAP_COMPLETE_INDEX = $index"),
+        "{script}"
+    );
+    // Windows PowerShell 5.1 does not pass an empty argument
+    let after_space = powershell_complete(&root, "2", &["--", "rml", "completions"]);
+    assert!(after_space.starts_with("bash"), "{after_space}");
+    let word = powershell_complete(&root, "1", &["--", "rml", "completions"]);
+    assert!(word.starts_with("completions"), "{word}");
+}
+
+#[cfg(feature = "resman-worlds")]
+#[test]
+fn powershell_completes_the_backups_of_a_world() {
+    let root = TempDir::new().unwrap();
+    std::fs::create_dir_all(root.path().join("saves/w")).unwrap();
+    std::fs::write(root.path().join("saves/w/level.dat"), "level").unwrap();
+    let worlds = ["resman", "worlds"];
+    run(
+        &root,
+        &[&worlds[..], &["backup", "w", "--game-path", "."]].concat(),
+        0,
+    );
+    let restore = [
+        "--",
+        "rml",
+        "resman",
+        "worlds",
+        "restore",
+        "--game-path",
+        ".",
+        "w",
+    ];
+    let backups = powershell_complete(&root, "7", &restore);
+    assert!(backups.starts_with("20"), "{backups}");
 }
 
 #[test]
@@ -574,6 +633,34 @@ fn instance_loader_flags() {
     assert_eq!(shown["config"]["fabric"], "latest");
     // Offline there is no release to choose
     run(&root, &["run", "fab", "--offline"], 1);
+}
+
+#[cfg(all(feature = "instances", feature = "quilt"))]
+#[test]
+fn instance_quilt_flags() {
+    let root = TempDir::new().unwrap();
+    let config = |name: &str| -> serde_json::Value {
+        let shown = run(&root, &["instance", "show", name, "-j"], 0);
+        serde_json::from_slice::<serde_json::Value>(&shown.stdout).unwrap()["config"].clone()
+    };
+    let create = ["instance", "create", "q", "--version", "1.21", "--quilt"];
+    run(&root, &create, 0);
+    assert_eq!(config("q")["quilt"], "latest");
+    run(&root, &["run", "q", "--offline"], 1);
+    run(&root, &["instance", "edit", "q", "--quilt", "0.29.2"], 0);
+    assert_eq!(config("q")["quilt"], "0.29.2");
+    #[cfg(feature = "fabric")]
+    {
+        let both = ["instance", "edit", "q", "--quilt", "--fabric"];
+        run(&root, &both, 2);
+        run(&root, &["instance", "edit", "q", "--fabric", "0.16.0"], 0);
+        assert_eq!(config("q")["fabric"], "0.16.0");
+        assert!(config("q")["quilt"].is_null());
+        run(&root, &["instance", "edit", "q", "--quilt", "0.29.2"], 0);
+        assert!(config("q")["fabric"].is_null());
+    }
+    run(&root, &["instance", "edit", "q", "--unset", "loader"], 0);
+    assert!(config("q")["quilt"].is_null());
 }
 
 #[cfg(feature = "instances")]
@@ -754,7 +841,10 @@ fn instance_names_complete() {
 }
 
 /// A loader profile that needs no libraries, under the default paths.
-#[cfg(all(feature = "instances", any(feature = "fabric", feature = "neoforge")))]
+#[cfg(all(
+    feature = "instances",
+    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+))]
 fn fake_loader(root: &TempDir, profile: &str) {
     let path = root.path().join("rml/versions/modloaders").join(profile);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -762,7 +852,10 @@ fn fake_loader(root: &TempDir, profile: &str) {
 }
 
 /// `--just-command` prints the command and nothing else; a launch prints the game only.
-#[cfg(all(feature = "instances", any(feature = "fabric", feature = "neoforge")))]
+#[cfg(all(
+    feature = "instances",
+    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+))]
 fn assert_stdout_is_clean(root: &TempDir, flag: &str) {
     run(
         root,
@@ -807,6 +900,46 @@ fn play_with_fabric_keeps_stdout_clean() {
     fake_version(&root);
     fake_loader(&root, "fabric/local/1.json");
     assert_stdout_is_clean(&root, "--fabric");
+}
+
+#[cfg(all(feature = "instances", feature = "quilt"))]
+#[test]
+fn play_with_quilt_keeps_stdout_clean() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    fake_loader(&root, "quilt/local/1.json");
+    assert_stdout_is_clean(&root, "--quilt");
+}
+
+/// The loader of the flags takes the place of that of the file.
+#[cfg(all(feature = "profiles", feature = "quilt"))]
+#[test]
+fn run_quilt_over_the_loader_of_a_file() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    let profile = root
+        .path()
+        .join("rml/versions/modloaders/quilt/local/1.json");
+    std::fs::create_dir_all(profile.parent().unwrap()).unwrap();
+    std::fs::write(profile, r#"{"mainClass":"QuiltMain","libraries":[]}"#).unwrap();
+    let game = root.path().join("game");
+    std::fs::create_dir(&game).unwrap();
+    let file = r#"{"version_id":"local","fabric":"0.16.0","java":"java"}"#;
+    std::fs::write(game.join("rml.json"), file).unwrap();
+    let out = run(
+        &root,
+        &[
+            "run",
+            "--instance",
+            "game",
+            "--quilt",
+            "1",
+            "--just-command",
+        ],
+        0,
+    );
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(out.contains("QuiltMain"), "{out}");
 }
 
 #[cfg(all(feature = "instances", feature = "neoforge"))]
@@ -868,4 +1001,167 @@ fn play_first_install_prints_only_the_command() {
     assert_eq!(out.lines().count(), 1, "{out}");
     assert!(out.starts_with("java "), "{out}");
     assert_eq!(std::fs::read(dir.join("local.jar")).unwrap(), b"client");
+}
+
+#[test]
+fn init_installs_the_standard_icons() {
+    let root = TempDir::new().unwrap();
+    let out = run(&root, &["init"], 0);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("icons: "));
+    // Where the config directory is depends on the system
+    let grass = find(root.path(), "grass.png").unwrap();
+    let dir = grass.parent().unwrap();
+    for name in ["unknown", "grass", "chest", "sword", "server"] {
+        let bytes = std::fs::read(dir.join(format!("{name}.png"))).unwrap();
+        assert_eq!(&bytes[16..24], [0, 0, 0, 64, 0, 0, 0, 64], "{name}");
+    }
+    std::fs::write(&grass, "mine").unwrap();
+    std::fs::write(dir.join("own.png"), "own").unwrap();
+    std::fs::remove_file(dir.join("chest.png")).unwrap();
+    run(&root, &["init"], 0);
+    assert_eq!(std::fs::read(&grass).unwrap(), b"mine");
+    assert!(dir.join("chest.png").is_file());
+    run(&root, &["init", "--force"], 0);
+    assert_ne!(std::fs::read(&grass).unwrap(), b"mine");
+    assert_eq!(std::fs::read(dir.join("own.png")).unwrap(), b"own");
+
+    // What a link points to is not written to
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(&grass).unwrap();
+        std::os::unix::fs::symlink(dir.join("own.png"), &grass).unwrap();
+        run(&root, &["init", "--force"], 0);
+        assert_eq!(std::fs::read(dir.join("own.png")).unwrap(), b"own");
+        assert!(!grass.is_symlink());
+    }
+}
+
+#[test]
+fn init_installs_the_languages() {
+    let root = TempDir::new().unwrap();
+    let out = run(&root, &["init"], 0);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("languages: "));
+    let ru = find(root.path(), "ru.json").unwrap();
+    let dir = ru.parent().unwrap();
+    assert_eq!(dir.file_name().unwrap(), "langs");
+    for name in ["en", "uk", "ru"] {
+        let text = std::fs::read(dir.join(format!("{name}.json"))).unwrap();
+        let text: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        assert!(text["language"]["name"].is_string(), "{name}");
+    }
+    std::fs::write(&ru, "mine").unwrap();
+    std::fs::write(dir.join("de.json"), "{}").unwrap();
+    std::fs::remove_file(dir.join("uk.json")).unwrap();
+    run(&root, &["init"], 0);
+    assert_eq!(std::fs::read(&ru).unwrap(), b"mine");
+    assert!(dir.join("uk.json").is_file());
+    run(&root, &["init", "--force"], 0);
+    assert_ne!(std::fs::read(&ru).unwrap(), b"mine");
+    assert_eq!(std::fs::read(dir.join("de.json")).unwrap(), b"{}");
+}
+
+fn find(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .find_map(|entry| match entry.path() {
+            path if path.is_dir() => find(&path, name),
+            path => (entry.file_name() == name).then_some(path),
+        })
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn instance_icons() {
+    let root = TempDir::new().unwrap();
+    run(&root, &["init"], 0);
+    let shown = || {
+        let out = run(&root, &["instance", "show", "fun", "--json"], 0);
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["config"].clone()
+    };
+    let create = ["instance", "create", "fun", "--version", "1", "--icon"];
+    let out = run(&root, &[&create[..], &["nope"]].concat(), 1);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no icon \"nope\""));
+    assert!(!root.path().join("rml/instances/fun").exists());
+
+    run(&root, &[&create[..], &["grass"]].concat(), 0);
+    assert_eq!(shown()["icon"], "grass");
+    // Kept by another edit
+    run(&root, &["instance", "edit", "fun", "--ram", "3G"], 0);
+    assert_eq!(shown()["icon"], "grass");
+    let edit = ["instance", "edit", "fun", "--ram", "4G", "--icon", "nope"];
+    run(&root, &edit, 1);
+    assert_eq!(shown()["ram"], "3G");
+
+    let out = run(&root, &["instance", "edit", "fun", "--icon", "sword"], 0);
+    assert!(out.stderr.is_empty(), "{out:?}");
+    assert_eq!(shown()["icon"], "sword");
+    let out = run(&root, &["instance", "edit", "fun", "--icon", "sword"], 0);
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("nothing to change"));
+    let listed = run(&root, &["instance", "list", "--json"], 0);
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert_eq!(listed[0]["config"]["icon"], "sword");
+
+    let unset = ["instance", "edit", "fun", "--unset", "icon"];
+    let out = run(&root, &unset, 0);
+    assert!(out.stderr.is_empty(), "{out:?}");
+    assert!(shown().get("icon").is_none());
+    let out = run(&root, &unset, 0);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("nothing to change"));
+
+    let out = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
+        .env("COMPLETE", "bash")
+        .env("_CLAP_COMPLETE_INDEX", "5")
+        .env("_CLAP_COMPLETE_COMP_TYPE", "0")
+        .env("_CLAP_COMPLETE_SPACE", "true")
+        .args(["--", "rml", "instance", "edit", "fun", "--icon", "s"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.contains("server") && out.contains("sword") && !out.contains("grass"),
+        "{out}"
+    );
+}
+
+#[test]
+fn doctor_json_finds_java_in_the_runtime_directory() {
+    let root = TempDir::new().unwrap();
+    let runtime = root.path().join("runtimes");
+    run(
+        &root,
+        &["config", "set", "runtime", runtime.to_str().unwrap()],
+        0,
+    );
+    let java = runtime.join("java-runtime-test");
+    std::fs::create_dir_all(java.join("bin")).unwrap();
+    std::fs::write(java.join(".version"), "21.0.1").unwrap();
+    let binary = if cfg!(windows) { "java.exe" } else { "java" };
+    std::fs::write(java.join("bin").join(binary), "").unwrap();
+
+    // Without a `java` on PATH the managed one is enough
+    let output = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
+        .env("LOCALAPPDATA", root.path().join("config"))
+        .env("PATH", root.path())
+        .args(["doctor", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    let checks = report["checks"].as_array().unwrap();
+    let java = checks.iter().find(|c| c["check"] == "java").unwrap();
+    assert!(java["on_path"].is_null());
+    assert_eq!(java["runtimes"][0]["name"], "java-runtime-test");
+    assert_eq!(java["runtimes"][0]["version"], "21.0.1");
 }

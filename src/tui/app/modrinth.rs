@@ -1,9 +1,12 @@
 //! Searching Modrinth and installing from it.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use rmlib::extra::modrinth::compatible_loaders;
 
 use super::super::form::{Form, Invocation};
 use super::super::input::Input;
+#[cfg(feature = "server")]
+use super::hosting::{HostEffect, HostRow};
 use super::*;
 
 /// The project types, as `modrinth search --type` names them.
@@ -19,6 +22,42 @@ pub const KINDS: &[&str] = &[
 
 const SORTS: &[&str] = &["relevance", "downloads", "follows", "newest", "updated"];
 
+/// A server of one's own that is searched for, instead of the selection.
+#[cfg(feature = "server")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerTarget {
+    pub name: String,
+    pub dir: std::path::PathBuf,
+    pub version: String,
+    pub core: rmlib::extra::server::ServerCore,
+}
+
+#[cfg(feature = "server")]
+impl ServerTarget {
+    pub fn of(row: &HostRow) -> Option<Self> {
+        super::hosting::content_of_core(row.core)?;
+        Some(Self {
+            name: row.name.clone(),
+            dir: row.dir.clone(),
+            version: row.version.clone(),
+            core: row.core,
+        })
+    }
+
+    /// The type of project it takes.
+    pub fn kind(&self) -> &'static str {
+        match self.core.content_dir() {
+            Some("plugins") => "plugin",
+            _ => "mod",
+        }
+    }
+
+    /// Its loaders, as a list of words.
+    fn loaders(&self) -> String {
+        self.core.loaders().join(" ")
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Search {
     pub query: Input,
@@ -31,6 +70,10 @@ pub struct Search {
     /// What the results are for.
     of: Option<Target>,
     asked: bool,
+    #[cfg(feature = "server")]
+    pub server: Option<ServerTarget>,
+    #[cfg(feature = "server")]
+    of_server: Option<ServerTarget>,
 }
 
 impl Search {
@@ -68,20 +111,53 @@ impl Search {
         if self.chosen {
             return;
         }
+        #[cfg(feature = "server")]
+        if let Some(server) = &self.server {
+            filters.game_version.clone_from(&server.version);
+            filters.loader = if filters.kind == server.kind() {
+                server.loaders()
+            } else {
+                String::new()
+            };
+            return;
+        }
         let version = target.and_then(|t| t.version.clone());
         filters.game_version = version.unwrap_or_default();
         // Other projects do not depend on a mod loader
         let loader = target
             .and_then(|t| t.loader)
             .filter(|_| filters.kind == "mod");
-        filters.loader = loader.unwrap_or("").into();
+        // With those whose mods it runs too
+        filters.loader = loader
+            .map(|l| compatible_loaders(l).join(" "))
+            .unwrap_or_default();
     }
 }
 
 impl App {
     pub(super) fn open_search(&mut self) -> Vec<Effect> {
         let target = self.target().cloned();
-        if self.search.of != target {
+        #[cfg(feature = "server")]
+        let other = {
+            // As the server is now
+            if let Some(server) = &self.search.server {
+                let mut rows = self.hosting.list.all().iter();
+                self.search.server = match rows.find(|r| r.name == server.name) {
+                    Some(row) => ServerTarget::of(row),
+                    None => None,
+                };
+            }
+            let other = self.search.of_server != self.search.server;
+            // Instances have no plugins: back to what they take
+            if other && self.search.server.is_none() && self.search.filters.kind == "plugin" {
+                self.search.set_kind("mod");
+            }
+            self.search.of_server.clone_from(&self.search.server);
+            other
+        };
+        #[cfg(not(feature = "server"))]
+        let other = false;
+        if self.search.of != target || other {
             self.search.of.clone_from(&target);
             self.search.chosen = false;
             self.search.stale();
@@ -112,7 +188,7 @@ impl App {
     pub(super) fn run_search(&mut self) -> Vec<Effect> {
         self.search.editing = false;
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         self.info("searching Modrinth (Esc cancels)");
@@ -141,7 +217,6 @@ impl App {
             ("type", &f.kind),
             ("project_type", &f.kind),
             ("game_version", &f.game_version),
-            ("loader", &f.loader),
             ("category", &f.category),
             ("client_side", &f.client_side),
             ("server_side", &f.server_side),
@@ -152,6 +227,9 @@ impl App {
             if !value.is_empty() {
                 form.set(id, value);
             }
+        }
+        if !f.loader.is_empty() {
+            form.set_loaders(&f.loader);
         }
         self.overlay = Overlay::Filters(Box::new(form));
     }
@@ -208,31 +286,47 @@ impl App {
 
     fn modrinth_menu(&mut self) {
         let form = |path| Act::Form(path, Vec::new());
-        self.open_menu(
-            "Modrinth",
-            vec![
-                ("Install with options", form("modrinth install")),
-                ("Versions of this project", form("modrinth versions")),
-                ("Dependencies of this project", form("modrinth deps")),
-                ("Team of this project", form("modrinth members")),
-                ("Install one version", form("modrinth install-version")),
-                ("Install a datapack", form("modrinth install-datapack")),
-                (
-                    "Install a .mrpack file into a directory",
-                    form("modrinth install-mrpack"),
-                ),
-                ("Install by file hash", form("modrinth install-hash")),
-                ("Projects of a user", form("modrinth user-projects")),
-                ("Categories, loaders, versions", form("modrinth tags")),
-            ],
-        );
+        let mut items = Vec::new();
+        if let Some(name) = self.instance() {
+            let into = Act::Form("modrinth install", vec![("instance", name)]);
+            items.push(("Install into the instance, with a plan", into));
+        }
+        items.extend([
+            ("Install with options", form("modrinth install")),
+            ("Versions of this project", form("modrinth versions")),
+            ("Dependencies of this project", form("modrinth deps")),
+            ("Team of this project", form("modrinth members")),
+            ("Install one version", form("modrinth install-version")),
+            ("Install a datapack", form("modrinth install-datapack")),
+            (
+                "Install a .mrpack file into a directory",
+                form("modrinth install-mrpack"),
+            ),
+            ("Install by file hash", form("modrinth install-hash")),
+            ("Projects of a user", form("modrinth user-projects")),
+            ("Categories, loaders, versions", form("modrinth tags")),
+        ]);
+        self.open_menu("Modrinth", items);
     }
 
     /// Asks for the versions that fit the target, to choose one.
     pub(super) fn install(&mut self, hit: &Hit) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
+        }
+        #[cfg(feature = "server")]
+        if let Some(server) = &self.search.server {
+            if hit.kind != "mod" && hit.kind != "plugin" {
+                let text = format!("the server {} takes only {}s", server.name, server.kind());
+                self.error(text);
+                return Vec::new();
+            }
+            let (game, loader) = (server.version.clone(), server.loaders());
+            let hit = Box::new(hit.clone());
+            return self.fetch("looking for versions", |n| {
+                Effect::Releases(n, hit, game, loader)
+            });
         }
         let (mut game, mut loader) = (String::new(), String::new());
         if hit.kind == "modpack" {
@@ -260,18 +354,25 @@ impl App {
     /// Shows what a version needs, or the newest one for the target.
     pub(super) fn dependencies(&mut self, hit: &Hit, version: Option<String>) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         let target = self.target().cloned().unwrap_or_default();
         let loader = target.loader.filter(|_| hit.kind == "mod");
-        let request = Box::new(DependencyRequest {
+        #[allow(unused_mut)]
+        let mut request = Box::new(DependencyRequest {
             project: hit.clone(),
             version,
             game: target.version.unwrap_or_default(),
             loader: loader.unwrap_or_default().into(),
             dir: target.dir,
         });
+        #[cfg(feature = "server")]
+        if let Some(server) = &self.search.server {
+            request.game.clone_from(&server.version);
+            request.loader = server.loaders();
+            request.dir.clone_from(&server.dir);
+        }
         self.fetch("looking for dependencies", |n| {
             Effect::Dependencies(n, request)
         })
@@ -279,6 +380,13 @@ impl App {
 
     /// Installs the newest releases of several projects.
     pub(super) fn install_several(&mut self, ids: Vec<String>) -> Vec<Effect> {
+        #[cfg(feature = "server")]
+        if let Some(server) = &self.search.server {
+            let name = server.name.clone();
+            return self.fetch("planning the installation", |n| {
+                Effect::Host(HostEffect::PlanInstalls(n, name, ids))
+            });
+        }
         let Some(target) = self.target().cloned() else {
             self.error("nothing to install into: make an instance first (1, n)");
             return Vec::new();
@@ -306,6 +414,13 @@ impl App {
             )];
             self.confirm("Install modpack", lines, Effect::InstallPack(id));
             return Vec::new();
+        }
+        #[cfg(feature = "server")]
+        if let Some(server) = &self.search.server {
+            let (name, project) = (server.name.clone(), hit.id.clone());
+            return self.fetch("planning the installation", |n| {
+                Effect::Host(HostEffect::PlanInstall(n, name, project, id))
+            });
         }
         let Some(target) = self.target().cloned() else {
             return Vec::new();
@@ -412,6 +527,12 @@ impl App {
                 Some(hit) => self.install(&hit),
                 None => Vec::new(),
             },
+            // Back to where the server was chosen
+            #[cfg(feature = "server")]
+            KeyCode::Esc if self.search.server.is_some() => {
+                self.search.server = None;
+                self.show(Screen::Hosting)
+            }
             code => self.other_key(code),
         }
     }

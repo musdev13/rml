@@ -26,6 +26,8 @@ Run Minecraft client, or start an [instance](instance.md).
 | `--auth-path <DIR>` | Directory holding saved profiles. | Config (`auth_path`) |
 | `--instance <DIR>` | Load launch settings from `<DIR>/rml.json`; `DIR` also becomes `game_path` when unset. | — |
 | `--instance-file <PATH>` | Load launch settings from an explicit JSON file. | — |
+| `--jar <PATH>` | Client JAR to start instead of the installed one, see [files given directly](#jar-and-version-json-as-files). Not with NeoForge. | — |
+| `--version-json <PATH>`, `--json` | Version JSON to use instead of the installed one. | — |
 | `--instance-name <NAME>` | Start this [instance](#starting-an-instance), installing what it is missing. | — |
 | `--instances <DIR>` | Directory holding the instances, for this process. | `instances_path` (config) |
 | `--offline` | Instances only: neither refresh tokens nor install anything. | — |
@@ -33,7 +35,7 @@ Run Minecraft client, or start an [instance](instance.md).
 | `--instance-output [<PATH>]` | Save the launch settings to a JSON file and exit. Without a value → `<game_path>/rml.json`. | — |
 | `-b, --betafix` | Apply Betacraft/ely.by fix for pre-1.6 versions. | — |
 | `--no-betafix` | Disable the Betacraft fix for this launch (conflicts with `-b`). | — |
-| `--server <HOST[:PORT]>` | Join a server on start (conflicts with `--world`). | — |
+| `--server <HOST[:PORT]>` | Join a server on start (conflicts with `--world`). [Saved servers](resman/servers.md) are offered by completion. | — |
 | `--world <NAME>` | Open a world from `saves` on start; Minecraft 1.20 or newer. Conflicts with `--server`. | — |
 | `--width <W>`, `--height <H>` | Window size; both are required together. | — |
 | `--just-command` | Print the launch command instead of starting the game. An instance first gets what it is missing; the printed line includes the access token: do not share it. Stdout carries only the command. | — |
@@ -46,8 +48,9 @@ Run Minecraft client, or start an [instance](instance.md).
 | `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). Created if it does not exist. | `~/.minecraft` |
 | `-s, --spawn-path <SPAWN_PATH>` | **Optional.** Path to the directory from which the game is launched. | `GAME_PATH` |
 | `--java <RUNTIME_OR_PATH>` | **Optional.** Runtime name from `rml java list`, executable path, or command on `PATH`. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
-| `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--neoforge`. | — |
-| `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric`. | — |
+| `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--quilt` and `--neoforge`. | — |
+| `--quilt <QUILT_VERSION>` | **Optional.** Specify Quilt Loader version to run. Conflicts with `--fabric` and `--neoforge`. | — |
+| `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric` and `--quilt`. | — |
 
 ### Launch summary
 
@@ -82,6 +85,21 @@ If the profile cannot be found or read, a warning is printed and the launch cont
 A Microsoft profile is refreshed before the launch: if its token expires within an hour, `rml` renews it with the refresh token stored in the profile and saves the profile. If that fails, a warning is printed and the saved token is used. A profile without a refresh token (saved by an older `rml`) cannot be refreshed — save it again with `rml login ms data --save`. Ely.by profiles are used as is.
 
 Profiles are created at login time with `rml login ely --save` / `rml login ms --save`.
+
+### Default account and offline names
+
+A launch that gives no `--username`, `--uuid`, `--token` or `--xuid`, and whose settings name no account, uses the default account; `--no-profile` and the Ely.by switches still keep a default of the other kind out. Without one nothing changes.
+
+| Command | Description |
+|---|---|
+| `rml profiles default` | Show the default account |
+| `rml profiles set-default <NAME>` | A saved profile of `--provider` (`ms` or `ely`) |
+| `rml profiles set-default --offline <NAME>` | An offline name, which is stored too |
+| `rml profiles clear-default` | Have no default |
+| `rml profiles add-offline <NAME>`, `remove-offline <NAME>` | Store or forget an offline name |
+| `rml profiles list --offline` | The stored offline names |
+
+`--auth-path` and `-j` apply to them. All commands for saved accounts are in [profiles](profiles.md).
 
 ### Settings files
 
@@ -151,9 +169,9 @@ resolved executable path.
 
 ### Modloaders
 
-The `--fabric` and `--neoforge` options allow you to run a specific modloader version.
+The `--fabric`, `--quilt` and `--neoforge` options allow you to run a specific modloader version.
 
-These options are mutually exclusive.
+These options are mutually exclusive. One of them also takes the place of the loader of `--instance` or `--instance-file`.
 
 ### Custom Arguments
 
@@ -241,6 +259,12 @@ Run a Fabric installation:
 
 ```sh
 rml run 26.2 --fabric 0.17.2
+```
+
+Run a Quilt installation:
+
+```sh
+rml run 26.2 --quilt 0.29.2
 ```
 
 Run a NeoForge installation:
@@ -380,6 +404,29 @@ Each launch of an instance is [counted](shortcuts.md#playtime).
 ## Signals
 
 For an instance, on `SIGINT` (`Ctrl+C`), `SIGHUP` (the terminal is closed) and `SIGTERM`, `rml run` asks the game to end, waits for it, records the time played and exits with 128 plus the signal (130, 129, 143). The same signal again kills the game at once. After `SIGHUP` or `SIGTERM` a game still running 30 seconds later is killed; after one `Ctrl+C` it is waited for, so it can finish saving. A signal ignored when `rml run` starts, as under `nohup`, stays ignored.
+
+## JAR and version JSON as files
+
+```sh
+rml run --jar my.jar --version-json my.json
+rml run 1.21.1 --jar patched.jar
+rml run --version-json custom.json --fabric 0.16.0
+rml run fun --jar patched.jar      # instance, for this launch only
+```
+
+`--version-json` replaces `versions/<id>/<id>.json`. The version id is the positional one, else the `id` in the JSON, else its file name; it picks the natives (`libs/natives/<id>`) and the loader profile. `inheritsFrom` is looked up in the versions directory.
+
+The client JAR is `--jar`; else, with `--version-json`, the file of the same name ending in `.jar` beside it; else the installed one. `--jar` alone uses the JSON of the version or instance, and without either the `.json` of the same name beside the JAR. NeoForge does not take the game from the JAR, so `--jar` is refused with it and a JAR beside the JSON is not used.
+
+Paths may start with `~` or be relative to the current directory. Nothing is installed or copied for these files; if libraries of the JSON are missing, a warning says so and `rml versions install --version-json <PATH>` installs them. [`rml clean`](clean.md) does not know of libraries used only by such a JSON.
+
+For an instance its own version is installed as usual, then the given files are used for this launch; the Java follows the given JSON. They are not saved, neither by the instance nor by `--instance-output`.
+
+## Log4Shell
+
+Log4j in Minecraft 1.7 to 1.18.1 has a hole that other players can use through the chat (Log4Shell). `rml` closes it at every launch, as for [servers](server.md). 1.7 to 1.16.5 need a small file of Mojang for it, `log_configs/log4j2_*.xml` in the assets directory: [`rml versions install`](versions.md#install) downloads it, or the first launch or `--just-command` if the version was installed before. Without the file, for example with `--offline`, the game does not start.
+
+In 1.7 to 1.11.2 a chat message with `${...}` is then missing from the log; the chat itself shows it.
 
 ## Wrapper and environment
 

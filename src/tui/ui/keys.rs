@@ -1,12 +1,18 @@
 //! What the keys do: the help and the line at the bottom.
 
-use super::super::app::{AccountTab, App, ContentKind, Overlay, Page, Screen, VersionTab};
+#[cfg(feature = "server")]
+use super::super::app::HostTab;
+use super::super::app::{AccountTab, App, Overlay, Page, Screen, VersionTab};
 use super::super::form::{Kind, Value};
+#[cfg(feature = "server")]
+use rmlib::extra::server::ServerState;
 
 type Keys = &'static [(&'static str, &'static str)];
 
 const EVERYWHERE: Keys = &[
-    ("1-8, Tab", "switch screen"),
+    ("C", "cycle the launcher theme"),
+    ("B", "toggle background effects"),
+    ("1-9, Tab", "switch screen"),
     ("j/k, arrows", "move"),
     ("PgUp/PgDn", "move a page"),
     ("g/G", "first, last"),
@@ -24,7 +30,7 @@ fn screen_keys(screen: Screen) -> Keys {
         Screen::Library => &[
             ("p / P", "play / play offline"),
             ("o", "launch with options"),
-            ("Enter", "mods, packs, shaders and worlds"),
+            ("Enter", "mods, packs, worlds, servers and more"),
             ("i", "all details"),
             ("n", "new instance"),
             ("e", "edit the instance"),
@@ -36,14 +42,20 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Content => &[
-            ("h/l, [ ]", "mods, resource packs, shaders, worlds"),
+            ("h/l, [ ]", "mods, packs, worlds, servers and more"),
             ("Space, Enter", "enable or disable"),
+            ("a", "add a mod, pack or shader file from disk"),
             ("d", "remove, keeping a backup"),
-            ("u", "check for upgrades"),
+            ("u", "check mods, packs or shaders for upgrades"),
             ("i", "find more on Modrinth"),
             ("p", "play; on a world, open it"),
             ("b", "back up a world"),
             ("r, Enter", "backups of a world"),
+            ("Enter", "open a screenshot in a viewer"),
+            ("d", "on a screenshot: delete for good"),
+            ("p, Enter", "on a server: play and join it"),
+            ("n", "add a server"),
+            ("d", "on a server: remove it"),
             ("R", "reload"),
         ],
         Screen::Modrinth => &[
@@ -56,6 +68,8 @@ fn screen_keys(screen: Screen) -> Keys {
             ("Enter", "details and pictures"),
             ("i", "install into the selection: choose a version"),
             ("d", "dependencies, required and optional"),
+            #[cfg(feature = "server")]
+            ("Esc", "for a server: back to Hosting"),
         ],
         Screen::Versions => &[
             ("h/l, [ ]", "Minecraft, loaders, Java"),
@@ -63,6 +77,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("i, Enter", "install"),
             ("n", "new instance of the version"),
             ("v / V", "verify / verify and repair"),
+            ("J", "the Java a Minecraft version needs"),
             ("d", "remove"),
             ("R", "reload"),
         ],
@@ -71,6 +86,9 @@ fn screen_keys(screen: Screen) -> Keys {
             ("n", "game: sign in with Microsoft"),
             ("e / b", "game: sign in to Ely.by here / in a browser"),
             ("u, Enter", "game: play the selected instance with it"),
+            ("r", "game: renew the Microsoft session of the account"),
+            ("s / S", "game: make it the default / have no default"),
+            ("o", "game: add an offline name"),
             ("b", "skin site: take the login from a browser"),
             ("k", "skin site: enter a key"),
             ("d", "delete the account, login or skin"),
@@ -93,9 +111,39 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Settings => &[
-            ("e, Enter", "change a directory"),
+            ("Enter", "choose theme or effect, switch, change directory"),
             ("u", "back to the default"),
             ("w", "keep a directory given for this session"),
+            ("R", "reload"),
+        ],
+        #[cfg(feature = "server")]
+        Screen::Hosting => &[
+            ("j/k, arrows", "choose a server"),
+            ("h/l, [ ]", "console, players, settings, mods, world"),
+            ("n", "new server"),
+            ("s", "start or stop"),
+            ("r", "restart"),
+            ("p", "play the selection and join"),
+            ("d", "delete a stopped server"),
+            ("w", "why a crashed server crashed"),
+            ("i", "public IP: asks api.ipify.org"),
+            ("m", "edit, backup, log, send, force"),
+            ("a", "players: add; world: add data pack"),
+            ("b", "world: back up"),
+            ("Enter", "players: change the list"),
+            ("Enter, r", "world: restore a backup"),
+            ("a", "mods, plugins: search Modrinth for the server"),
+            ("u", "mods, plugins: upgrade all"),
+            ("Enter", "mods, plugins: into the list, or search"),
+            ("Space, d", "mods, plugins: on/off, delete"),
+            ("Space, d", "data pack: on/off, delete"),
+            ("Enter", "type a command / go into settings"),
+            ("Up/Down", "command line: earlier commands"),
+            ("PgUp/PgDn", "scroll the console; Home, End"),
+            ("/", "search the console"),
+            ("Enter, Up, Down", "search: older, older, newer match"),
+            ("Enter", "settings: change the line"),
+            ("Esc", "leave the command line or settings"),
             ("R", "reload"),
         ],
         Screen::Commands => &[
@@ -123,7 +171,7 @@ pub fn help(screen: Screen) -> Page {
     // The screen it was asked for comes first
     section(screen.title(), screen_keys(screen));
     section("Everywhere", EVERYWHERE);
-    for other in Screen::ALL.into_iter().filter(|s| *s != screen) {
+    for &other in Screen::ALL.iter().filter(|s| **s != screen) {
         section(other.title(), screen_keys(other));
     }
     Page::new("Help", lines)
@@ -168,6 +216,16 @@ pub fn hints(app: &App) -> Keys {
         Overlay::Plan(view) if !view.empty && !view.blocked => &[("y", "apply"), ("n", "cancel")],
         Overlay::Plan(_) | Overlay::Help(_) => &[("j/k", "scroll"), ("Esc", "close")],
         Overlay::Menu { .. } => &[("Enter", "open"), ("/", "find"), ("Esc", "close")],
+        Overlay::ThemePicker { .. } => &[
+            ("j/k, arrows", "preview theme"),
+            ("Enter", "apply theme"),
+            ("Esc", "discard preview"),
+        ],
+        Overlay::BackgroundPicker(_) => &[
+            ("j/k, arrows", "preview effect"),
+            ("Enter", "apply effect"),
+            ("Esc", "discard preview"),
+        ],
         Overlay::Form(form) | Overlay::Filters(form) => {
             let run = matches!(app.overlay, Overlay::Form(_));
             let chosen = matches!(
@@ -226,6 +284,19 @@ pub fn hints(app: &App) -> Keys {
             ],
             Screen::Logs => &[("Enter", "find"), ("Esc", "cancel")],
             Screen::Commands => &[("Enter", "open"), ("↑/↓", "move"), ("Esc", "clear")],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.console.editing => &[
+                ("Enter", "older match"),
+                ("↓", "newer"),
+                ("Esc", "close search"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting => &[
+                ("Enter", "send"),
+                ("↑/↓", "history"),
+                ("Esc", "leave the line"),
+                ("PgUp/PgDn", "scroll"),
+            ],
             _ => &[("Enter", "keep"), ("↑/↓", "move"), ("Esc", "clear")],
         },
         Overlay::None => match app.screen {
@@ -252,11 +323,17 @@ pub fn hints(app: &App) -> Keys {
                 ("m", "more"),
                 ("?", "help"),
             ],
-            Screen::Content if app.kind == ContentKind::Mods => &[
-                ("Space", "on/off"),
-                ("u", "upgrades"),
-                ("i", "install"),
+            Screen::Content if app.kind.is_servers() => &[
+                ("Enter", "join"),
+                ("n", "add"),
                 ("d", "remove"),
+                ("←/→", "kind"),
+                ("m", "more"),
+                ("?", "help"),
+            ],
+            Screen::Content if app.kind.is_screenshots() => &[
+                ("Enter", "open"),
+                ("d", "delete"),
                 ("←/→", "kind"),
                 ("m", "more"),
                 ("/", "filter"),
@@ -264,11 +341,23 @@ pub fn hints(app: &App) -> Keys {
             ],
             Screen::Content => &[
                 ("Space", "on/off"),
+                ("u", "upgrades"),
                 ("i", "install"),
+                ("a", "add file"),
                 ("d", "remove"),
                 ("←/→", "kind"),
                 ("m", "more"),
                 ("/", "filter"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Modrinth if app.search.server.is_some() => &[
+                ("/", "search"),
+                ("Enter", "details"),
+                ("i", "install on server"),
+                ("Esc", "leave server"),
+                ("f", "filters"),
+                ("n", "next page"),
                 ("?", "help"),
             ],
             Screen::Modrinth => &[
@@ -315,6 +404,9 @@ pub fn hints(app: &App) -> Keys {
                 #[cfg(feature = "ely")]
                 ("e", "Ely.by"),
                 ("u", "use"),
+                ("s", "default"),
+                ("o", "offline name"),
+                ("r", "renew"),
                 ("d", "delete"),
                 #[cfg(feature = "ely")]
                 ("←/→", "skin site"),
@@ -352,11 +444,90 @@ pub fn hints(app: &App) -> Keys {
                 ("?", "help"),
             ],
             Screen::Settings => &[
-                ("e", "change"),
+                ("Enter", "choose / change"),
                 ("u", "default"),
                 ("w", "keep"),
                 ("m", "more"),
                 ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.list.is_empty() => &[("n", "new server"), ("?", "help")],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.focus && app.hosting.tab == HostTab::World => &[
+                ("Enter/r", "restore"),
+                ("Space", "pack on/off"),
+                ("d", "delete pack"),
+                ("b", "back up"),
+                ("Esc", "back"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.focus && app.hosting.tab == HostTab::Content => &[
+                ("Space", "on/off"),
+                ("d", "delete"),
+                ("u", "upgrade all"),
+                ("a", "add"),
+                ("Esc", "back"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.tab == HostTab::Content => &[
+                ("Enter", "choose"),
+                ("a", "add"),
+                ("u", "upgrade all"),
+                ("s", "start/stop"),
+                ("←/→", "tab"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.focus => &[
+                ("Enter", "change"),
+                ("j/k", "move"),
+                ("Esc", "back"),
+                ("r", "restart"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.tab == HostTab::World => &[
+                ("b", "back up"),
+                ("a", "data pack"),
+                ("Enter", "choose"),
+                ("s", "start/stop"),
+                ("←/→", "tab"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.tab == HostTab::Players => &[
+                ("a", "add"),
+                ("Enter", "choose"),
+                ("s", "start/stop"),
+                ("←/→", "tab"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting
+                if app
+                    .server()
+                    .is_some_and(|row| row.state == ServerState::Crashed) =>
+            {
+                &[
+                    ("w", "why it crashed"),
+                    ("s", "start"),
+                    ("m", "more"),
+                    ("?", "help"),
+                    ("←/→", "tab"),
+                ]
+            }
+            #[cfg(feature = "server")]
+            Screen::Hosting => &[
+                ("s", "start/stop"),
+                ("r", "restart"),
+                ("p", "join"),
+                ("n", "new"),
+                ("d", "delete"),
+                ("m", "more"),
+                ("?", "help"),
+                ("←/→", "tab"),
+                ("Enter", "type/edit"),
+                ("i", "public IP (api.ipify.org)"),
             ],
             Screen::Commands => &[
                 ("Enter", "open"),

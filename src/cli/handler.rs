@@ -1,19 +1,24 @@
 use crate::cli::Cli;
 use crate::cli::commands::login::LoginCommands;
 use crate::cli::commands::login::ms::MsCommands;
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 use crate::cli::commands::modloaders::ModloadersCommands;
 #[cfg(feature = "fabric")]
 use crate::cli::commands::modloaders::fabric::FabricCommands;
 #[cfg(feature = "neoforge")]
 use crate::cli::commands::modloaders::neoforge::NeoforgeCommands;
+#[cfg(feature = "quilt")]
+use crate::cli::commands::modloaders::quilt::QuiltCommands;
 #[cfg(feature = "modrinth")]
 use crate::cli::commands::modrinth::ModrinthCommands;
 #[cfg(any(
     feature = "resman-mods",
     feature = "resman-resourcepacks",
     feature = "resman-shaders",
-    feature = "resman-worlds"
+    feature = "resman-worlds",
+    feature = "resman-screenshots",
+    feature = "resman-servers",
+    feature = "resman-plugins"
 ))]
 use crate::cli::commands::resman::ResmanCommands;
 #[cfg(feature = "resman-mods")]
@@ -73,10 +78,15 @@ pub async fn handle_cli() -> bool {
                 commands::CompletionShell::Fish => {
                     println!("COMPLETE=fish rml | source");
                 }
+                commands::CompletionShell::PowerShell => {
+                    println!(
+                        "$env:COMPLETE = 'powershell'; rml | Out-String | Invoke-Expression; Remove-Item Env:\\COMPLETE"
+                    );
+                }
             },
             Commands::Config { command } => commands::config::handle(command),
             Commands::Java(args) => commands::java::handle(args).await,
-            Commands::Doctor { network } => commands::config::doctor(network).await,
+            Commands::Doctor { network, json } => commands::config::doctor(network, json).await,
             #[cfg(feature = "profiles")]
             Commands::Profiles(args) => commands::profiles::handle(args),
             Commands::Init { force } => {
@@ -118,14 +128,25 @@ pub async fn handle_cli() -> bool {
                 VersionsCommands::Install(args) => {
                     commands::versions::install::handle(args).await;
                 }
+                VersionsCommands::Info(args) => commands::versions::info::handle(args).await,
+                VersionsCommands::Remove(args) => commands::versions::remove::handle(args),
             },
             Commands::Run(args) => {
                 commands::run::handler(args).await;
             }
             #[cfg(feature = "instances")]
             Commands::Instance { command } => commands::instance::handle(command).await,
+            #[cfg(feature = "server")]
+            Commands::Server { command } => commands::server::handle(command).await,
             #[cfg(feature = "tui")]
             Commands::Tui(args) => crate::tui::run(args).await,
+            #[cfg(feature = "gui")]
+            // The window needs the main thread, which this is
+            Commands::Gui(args) => {
+                if let Err(e) = tokio::task::block_in_place(|| crate::gui::run(&args)) {
+                    super::fail(e);
+                }
+            }
             #[cfg(feature = "instances")]
             Commands::Crash(args) => commands::crash::handle(args),
             #[cfg(feature = "instances")]
@@ -155,19 +176,35 @@ pub async fn handle_cli() -> bool {
                 feature = "resman-mods",
                 feature = "resman-resourcepacks",
                 feature = "resman-shaders",
-                feature = "resman-worlds"
+                feature = "resman-worlds",
+                feature = "resman-screenshots",
+                feature = "resman-servers",
+                feature = "resman-plugins"
             ))]
             Commands::Resman(r) => match r.subcommand {
                 #[cfg(feature = "resman-mods")]
                 ResmanCommands::Mods(m) => match m.subcommand {
-                    ModsCommands::Remove(a) => commands::resman::manage::remove(a, ".jar"),
+                    ModsCommands::Add(a) => commands::resman::mods::add(a),
+                    ModsCommands::Remove(a) => commands::resman::mods::remove(a),
                     #[cfg(feature = "modrinth")]
                     ModsCommands::Update(a) => commands::resman::manage::update(a, ".jar").await,
                     ModsCommands::List(a) => {
                         commands::resman::mods::list::handler(a).await;
                     }
-                    #[cfg(all(feature = "instances", feature = "modrinth"))]
-                    ModsCommands::Upgrade(a) => commands::resman::mods::upgrade::handle(a).await,
+                    #[cfg(all(
+                        feature = "instances",
+                        feature = "modrinth",
+                        not(feature = "server")
+                    ))]
+                    ModsCommands::Upgrade(a) => {
+                        commands::resman::upgrade::handle(
+                            a,
+                            rmlib::extra::instances::UpgradeKind::Mods,
+                        )
+                        .await;
+                    }
+                    #[cfg(all(feature = "modrinth", feature = "server"))]
+                    ModsCommands::Upgrade(a) => commands::resman::upgrade::mods(a).await,
                     ModsCommands::Info(a) => {
                         commands::resman::mods::info::handler(a).await;
                     }
@@ -191,6 +228,8 @@ pub async fn handle_cli() -> bool {
                         );
                     }
                 },
+                #[cfg(feature = "resman-plugins")]
+                ResmanCommands::Plugins(p) => commands::resman::plugins::handle(p.subcommand).await,
                 #[cfg(feature = "resman-resourcepacks")]
                 ResmanCommands::Resourcepacks(rp) => match rp.subcommand {
                     ResourcepacksCommands::Enable(a) => {
@@ -202,10 +241,31 @@ pub async fn handle_cli() -> bool {
                     ResourcepacksCommands::Toggle(a) => {
                         commands::resman::resourcepacks::toggle::handle(a, None)
                     }
+                    ResourcepacksCommands::Add(a) => {
+                        let dir = a
+                            .directory("resourcepacks")
+                            .unwrap_or_else(|e| crate::cli::fail(e));
+                        if !commands::resman::add::copy(
+                            &a.files,
+                            &dir,
+                            a.json,
+                            rmlib::extra::resman::resourcepacks::add,
+                        ) {
+                            std::process::exit(1);
+                        }
+                    }
                     ResourcepacksCommands::Remove(a) => commands::resman::manage::remove(a, ".zip"),
                     #[cfg(feature = "modrinth")]
                     ResourcepacksCommands::Update(a) => {
                         commands::resman::manage::update(a, ".zip").await
+                    }
+                    #[cfg(all(feature = "instances", feature = "modrinth"))]
+                    ResourcepacksCommands::Upgrade(a) => {
+                        commands::resman::upgrade::handle(
+                            a,
+                            rmlib::extra::instances::UpgradeKind::ResourcePacks,
+                        )
+                        .await;
                     }
                     ResourcepacksCommands::List(a) => {
                         commands::resman::resourcepacks::list::handler(a).await;
@@ -216,6 +276,28 @@ pub async fn handle_cli() -> bool {
                 },
                 #[cfg(feature = "resman-shaders")]
                 ResmanCommands::Shaders(s) => match s.subcommand {
+                    #[cfg(all(feature = "instances", feature = "modrinth"))]
+                    ShaderCommands::Upgrade(a) => {
+                        commands::resman::upgrade::handle(
+                            a,
+                            rmlib::extra::instances::UpgradeKind::Shaders,
+                        )
+                        .await;
+                    }
+                    ShaderCommands::Add(a) => {
+                        let dir = a
+                            .directory("shaderpacks")
+                            .unwrap_or_else(|e| crate::cli::fail(e));
+                        if !commands::resman::add::copy(
+                            &a.files,
+                            &dir,
+                            a.json,
+                            rmlib::extra::resman::shaders::add,
+                        ) {
+                            std::process::exit(1);
+                        }
+                    }
+                    ShaderCommands::Remove(a) => commands::resman::shaders::remove::handle(a),
                     ShaderCommands::List(a) => commands::resman::shaders::list::handler(a).await,
                     ShaderCommands::Info(a) => commands::resman::shaders::info::handler(a).await,
                     ShaderCommands::Enable(a) => {
@@ -228,6 +310,12 @@ pub async fn handle_cli() -> bool {
                 },
                 #[cfg(feature = "resman-worlds")]
                 ResmanCommands::Worlds(w) => commands::resman::worlds::handle(w.subcommand),
+                #[cfg(feature = "resman-screenshots")]
+                ResmanCommands::Screenshots(s) => {
+                    commands::resman::screenshots::handle(s.subcommand)
+                }
+                #[cfg(feature = "resman-servers")]
+                ResmanCommands::Servers(s) => commands::resman::servers::handle(s.subcommand),
             },
             #[cfg(feature = "ely")]
             Commands::Ely(args) => commands::ely::handle(args).await,
@@ -289,7 +377,7 @@ pub async fn handle_cli() -> bool {
                     }
                 }
             }
-            #[cfg(any(feature = "fabric", feature = "neoforge"))]
+            #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
             Commands::Modloaders { subcommand } => match subcommand {
                 #[cfg(feature = "fabric")]
                 ModloadersCommands::Fabric { subcommand } => match subcommand {
@@ -298,6 +386,15 @@ pub async fn handle_cli() -> bool {
                     }
                     FabricCommands::Install(args) => {
                         commands::modloaders::fabric::install::handler(args).await;
+                    }
+                },
+                #[cfg(feature = "quilt")]
+                ModloadersCommands::Quilt { subcommand } => match subcommand {
+                    QuiltCommands::FetchList(args) => {
+                        commands::modloaders::quilt::fetch_list::handler(args).await;
+                    }
+                    QuiltCommands::Install(args) => {
+                        commands::modloaders::quilt::install::handler(args).await;
                     }
                 },
                 #[cfg(feature = "neoforge")]

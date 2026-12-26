@@ -76,7 +76,59 @@ pub enum ModrinthCommands {
 }
 
 #[derive(Args, Debug, Default)]
+#[cfg_attr(
+    all(feature = "instances", feature = "resman-mods", feature = "server"),
+    command(group(clap::ArgGroup::new("planned").args(["instance", "server"])))
+)]
+#[cfg_attr(
+    all(feature = "instances", feature = "resman-mods", not(feature = "server")),
+    command(group(clap::ArgGroup::new("planned").args(["instance"])))
+)]
+#[cfg_attr(
+    all(feature = "server", not(feature = "resman-mods")),
+    command(group(clap::ArgGroup::new("planned").args(["server"])))
+)]
 pub struct InstallFlags {
+    #[cfg(all(feature = "instances", feature = "resman-mods"))]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["game_path", "install_dir", "minecraft_version", "loader", "overwrite"],
+        help = "Install mods into an instance: show the plan, keep a snapshot (install, install-version)",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::instance_names)
+    )]
+    pub instance: Option<String>,
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["game_path", "install_dir", "minecraft_version", "loader", "overwrite"],
+        help = "Install into the mods or plugins of a server of yours",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
+    #[cfg(any(
+        feature = "server",
+        all(feature = "instances", feature = "resman-mods")
+    ))]
+    #[arg(
+        short,
+        long,
+        requires = "planned",
+        help = "With --instance or --server: do not ask for confirmation"
+    )]
+    pub yes: bool,
+    #[cfg(any(
+        feature = "server",
+        all(feature = "instances", feature = "resman-mods")
+    ))]
+    #[arg(
+        long,
+        requires = "planned",
+        help = "With --instance or --server: proceed despite incompatibilities and unmet dependencies"
+    )]
+    pub allow_incompatible: bool,
+
     #[arg(long, value_name = "DIR", help = "Game directory for installation")]
     pub game_path: Option<PathBuf>,
     #[arg(long, value_name = "DIR", help = "Explicit installation directory")]
@@ -120,6 +172,12 @@ impl InstallFlags {
             install_dir: self.install_dir.clone(),
             minecraft_version: self.minecraft_version.clone(),
             loader: self.loader.clone(),
+            fallback_loaders: self
+                .loader
+                .iter()
+                .flat_map(|l| rmlib::extra::modrinth::fallback_loaders(l))
+                .map(|l| l.to_string())
+                .collect(),
             version_type,
             install_required_dependencies: self.deps,
             overwrite: self.overwrite,
@@ -203,4 +261,105 @@ impl From<Side> for rmlib::extra::modrinth::dto::SideSupport {
             Side::Unknown => Self::Unknown,
         }
     }
+}
+
+/// Plans adding projects, or one version of one, to a server, asks and applies it.
+#[cfg(feature = "server")]
+async fn into_server(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, json: bool) {
+    use crate::cli::commands::plan;
+    use rmlib::extra::modrinth::version;
+
+    let servers = plan::servers();
+    plan::recover(&servers, name);
+    let planned = match wanted {
+        Wanted::Projects(targets) => {
+            let ids = project_ids(targets).await;
+            let release = rmlib::extra::modrinth::VersionType::Release;
+            let channel = flags.version_type.map_or(release, Into::into);
+            servers.plan_content_install(name, &ids, channel).await
+        }
+        Wanted::Version(id) => {
+            let found = version::get_version(id)
+                .await
+                .unwrap_or_else(|e| crate::cli::fail(e));
+            servers
+                .plan_content_version_install(name, &found.project_id, &found.id)
+                .await
+        }
+    };
+    let planned = planned.unwrap_or_else(|e| plan::server_fail(e));
+    let answers = plan::Answers {
+        check: false,
+        yes: flags.yes,
+        allow_incompatible: flags.allow_incompatible,
+        json,
+    };
+    plan::apply_to_server(&servers, planned, answers).await;
+}
+
+/// Plans adding mods, or one version of one, to an instance, asks and applies it.
+#[cfg(all(feature = "instances", feature = "resman-mods"))]
+async fn into_instance(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, json: bool) {
+    use crate::cli::commands::instance::{instances, snapshot::report};
+    use crate::cli::commands::plan;
+    use rmlib::extra::modrinth::version;
+
+    let instances = instances();
+    instances
+        .snapshots(name)
+        .and_then(|snapshots| snapshots.recover(report))
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    let planned = match wanted {
+        Wanted::Projects(targets) => {
+            let ids = project_ids(targets).await;
+            let release = rmlib::extra::modrinth::VersionType::Release;
+            let channel = flags.version_type.map_or(release, Into::into);
+            instances.plan_mods_install(name, &ids, channel).await
+        }
+        Wanted::Version(id) => {
+            let found = version::get_version(id)
+                .await
+                .unwrap_or_else(|e| crate::cli::fail(e));
+            instances
+                .plan_mod_version_install(name, &found.project_id, &found.id)
+                .await
+        }
+    };
+    let planned = planned.unwrap_or_else(|e| crate::cli::fail(e));
+    let answers = plan::Answers {
+        check: false,
+        yes: flags.yes,
+        allow_incompatible: flags.allow_incompatible,
+        json,
+    };
+    plan::apply_to_instance(&instances, planned, answers).await;
+}
+
+/// The ids of these projects, given by id or slug.
+#[cfg(any(
+    feature = "server",
+    all(feature = "instances", feature = "resman-mods")
+))]
+async fn project_ids(targets: &[String]) -> Vec<String> {
+    let mut ids = Vec::new();
+    for target in targets {
+        let found = rmlib::extra::modrinth::project::get_project(target)
+            .await
+            .unwrap_or_else(|e| {
+                crate::cli::fail(format!("{:?}: {e}", crate::cli::text::sanitize(target)))
+            });
+        if !ids.contains(&found.id) {
+            ids.push(found.id);
+        }
+    }
+    ids
+}
+
+#[cfg(any(
+    feature = "server",
+    all(feature = "instances", feature = "resman-mods")
+))]
+enum Wanted<'a> {
+    Projects(&'a [String]),
+    Version(&'a str),
 }

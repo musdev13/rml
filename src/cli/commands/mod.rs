@@ -11,26 +11,42 @@ pub mod instance;
 pub mod java;
 pub mod launch_args;
 pub mod login;
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
+#[cfg(all(
+    feature = "instances",
+    feature = "modrinth",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "server"
+    )
+))]
+pub mod plan;
 #[cfg(feature = "profiles")]
 pub mod profiles;
 #[cfg(any(
     feature = "resman-mods",
     feature = "resman-resourcepacks",
     feature = "resman-shaders",
-    feature = "resman-worlds"
+    feature = "resman-worlds",
+    feature = "resman-screenshots",
+    feature = "resman-servers",
+    feature = "resman-plugins"
 ))]
 pub mod resman;
 pub mod run;
+#[cfg(feature = "server")]
+pub mod server;
 pub mod verify;
 pub mod versions;
 
 use clap::{Subcommand, ValueEnum};
 use login::LoginCommands;
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 use modloaders::ModloadersCommands;
 #[cfg(feature = "modrinth")]
 use modrinth::ModrinthArgs;
@@ -38,7 +54,10 @@ use modrinth::ModrinthArgs;
     feature = "resman-mods",
     feature = "resman-resourcepacks",
     feature = "resman-shaders",
-    feature = "resman-worlds"
+    feature = "resman-worlds",
+    feature = "resman-screenshots",
+    feature = "resman-servers",
+    feature = "resman-plugins"
 ))]
 use resman::ResmanArgs;
 use run::RunArgs;
@@ -57,6 +76,8 @@ pub enum Commands {
     Doctor {
         #[arg(long, help = "Also check access to the Minecraft manifest")]
         network: bool,
+        #[arg(short = 'j', long, help = "Print machine-readable JSON")]
+        json: bool,
     },
     /// Inspect and change launcher configuration
     Config {
@@ -86,6 +107,12 @@ pub enum Commands {
         #[command(subcommand)]
         command: instance::InstanceCommands,
     },
+    #[cfg(feature = "server")]
+    /// Create and run your own Minecraft servers (the game's multiplayer list is `resman servers`)
+    Server {
+        #[command(subcommand)]
+        command: server::ServerCommands,
+    },
     #[cfg(feature = "instances")]
     /// Find out why the game crashed
     Crash(crash::CrashArgs),
@@ -95,15 +122,21 @@ pub enum Commands {
     #[cfg(feature = "tui")]
     /// Do everything here in a full-screen interface
     Tui(crate::tui::args::TuiArgs),
+    #[cfg(feature = "gui")]
+    /// Do everything here in a window
+    Gui(crate::gui::GuiArgs),
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(
         feature = "resman-mods",
         feature = "resman-resourcepacks",
         feature = "resman-shaders",
-        feature = "resman-worlds"
+        feature = "resman-worlds",
+        feature = "resman-screenshots",
+        feature = "resman-servers",
+        feature = "resman-plugins"
     ))]
-    /// Manage mods, resource packs, shaders and worlds
+    /// Manage mods, resource packs, shaders, worlds, screenshots and servers
     Resman(ResmanArgs),
     /// Authenticate with an account provider
     Login {
@@ -116,7 +149,7 @@ pub enum Commands {
     #[cfg(feature = "modrinth")]
     /// Search and install projects from Modrinth
     Modrinth(ModrinthArgs),
-    #[cfg(any(feature = "fabric", feature = "neoforge"))]
+    #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
     /// List or install compatible mod loaders
     Modloaders {
         #[command(subcommand)]
@@ -129,4 +162,6 @@ pub enum CompletionShell {
     Bash,
     Zsh,
     Fish,
+    #[value(name = "powershell")]
+    PowerShell,
 }

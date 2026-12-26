@@ -14,11 +14,16 @@ pub struct ResourcepacksArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ResourcepacksCommands {
-    /// Remove a file, keeping a .removed backup
+    /// Copy resource pack ZIP files in
+    Add(super::add::AddArgs),
+    /// Delete a file
     Remove(super::manage::RemoveArgs),
     #[cfg(feature = "modrinth")]
     /// Check or install a compatible Modrinth release
     Update(super::manage::UpdateArgs),
+    #[cfg(all(feature = "instances", feature = "modrinth"))]
+    /// Upgrade the Modrinth resource packs of an instance
+    Upgrade(super::upgrade::UpgradeArgs),
     /// List installed resource packs
     List(list::ListArgs),
     /// Enable a resource pack ZIP

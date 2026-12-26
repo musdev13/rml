@@ -24,6 +24,7 @@ pub enum Field {
     Assets,
     Libs,
     AuthPath,
+    Icon,
 }
 
 #[derive(Args, Debug)]
@@ -40,6 +41,7 @@ pub struct EditArgs {
     pub version_id: Option<String>,
 
     #[cfg(feature = "fabric")]
+    #[cfg_attr(feature = "quilt", arg(conflicts_with = "quilt"))]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
     #[arg(
         long,
@@ -50,6 +52,18 @@ pub struct EditArgs {
         add = ArgValueCompleter::new(crate::cli::completion::installed_fabric_versions)
     )]
     pub fabric: Option<String>,
+
+    #[cfg(feature = "quilt")]
+    #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[arg(
+        long,
+        value_name = "LOADER",
+        num_args = 0..=1,
+        default_missing_value = "latest",
+        help = "Use Quilt; without a value the latest loader",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_quilt_versions)
+    )]
+    pub quilt: Option<String>,
 
     #[cfg(feature = "neoforge")]
     #[arg(
@@ -145,7 +159,11 @@ pub struct EditArgs {
     pub unset: Vec<Field>,
 }
 
-pub fn handle(args: EditArgs) {
+pub fn handle(mut args: EditArgs) {
+    let icon = args.stored.icon.take();
+    if let Some(icon) = &icon {
+        crate::icons::check(icon);
+    }
     let instances = super::instances();
     let mut instance = instances
         .get(&args.name)
@@ -161,6 +179,12 @@ pub fn handle(args: EditArgs) {
     let readable = stored.is_ok();
     let stored = stored.unwrap_or_default();
     let mut settings = stored.clone();
+    let chosen = instances.icon(&args.name);
+    // An icon given again is stored again: a shortcut may still have the old one
+    let unset_icon = args.unset.iter().any(|f| matches!(f, Field::Icon));
+    let icon = (icon.map(Some))
+        .or(unset_icon.then_some(None))
+        .filter(|new| new.is_some() || !chosen.is_ok_and(|old| old.is_none()));
     let config = &mut instance.config;
 
     for field in &args.unset {
@@ -172,7 +196,7 @@ pub fn handle(args: EditArgs) {
             Field::Ely => config.ely = None,
             Field::JvmArgs => config.jvm_args = None,
             Field::GameArgs => config.game_args = None,
-            Field::Loader => (config.fabric, config.neoforge) = (None, None),
+            Field::Loader => config.clear_loader(),
             Field::BackupWorlds => keep = None,
             Field::Wrapper => settings.wrapper = None,
             Field::Env => settings.env.clear(),
@@ -183,6 +207,8 @@ pub fn handle(args: EditArgs) {
             Field::Assets => config.assets = None,
             Field::Libs => config.libs = None,
             Field::AuthPath => config.auth_path = None,
+            // Stored apart, below
+            Field::Icon => {}
         }
     }
 
@@ -190,6 +216,10 @@ pub fn handle(args: EditArgs) {
     let fabric = args.fabric;
     #[cfg(not(feature = "fabric"))]
     let fabric: Option<String> = None;
+    #[cfg(feature = "quilt")]
+    let quilt = args.quilt;
+    #[cfg(not(feature = "quilt"))]
+    let quilt: Option<String> = None;
     #[cfg(feature = "neoforge")]
     let neoforge = args.neoforge;
     #[cfg(not(feature = "neoforge"))]
@@ -209,11 +239,9 @@ pub fn handle(args: EditArgs) {
         }
         config.version_id = Some(version);
     }
-    if let Some(release) = fabric {
-        (config.fabric, config.neoforge) = (Some(release), None);
-    }
-    if let Some(release) = neoforge {
-        (config.fabric, config.neoforge) = (None, Some(release));
+    // One loader: the new one takes the place of the other
+    if fabric.is_some() || quilt.is_some() || neoforge.is_some() {
+        (config.fabric, config.quilt, config.neoforge) = (fabric, quilt, neoforge);
     }
     if let Some(ram) = args.ram {
         config.ram = Some(ram);
@@ -258,7 +286,7 @@ pub fn handle(args: EditArgs) {
             .apply(&mut Default::default())
             .unwrap_or_else(|e| crate::cli::fail(e));
     }
-    if *config == before && keep == kept && !changed {
+    if *config == before && keep == kept && !changed && icon.is_none() {
         eprintln!("{}: nothing to change", Status::Inf.for_stderr());
         return;
     }
@@ -272,6 +300,11 @@ pub fn handle(args: EditArgs) {
     }
     if keep != kept
         && let Err(e) = instances.set_world_backup_keep(&args.name, keep)
+    {
+        crate::cli::fail(e);
+    }
+    if let Some(icon) = icon
+        && let Err(e) = super::set_icon(&instances, &args.name, icon.as_deref())
     {
         crate::cli::fail(e);
     }

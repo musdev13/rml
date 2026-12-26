@@ -1,53 +1,77 @@
-//! The directories of `paths.json`.
+//! Read and write directory and appearance settings.
 
-use rmlib::core::config::{
-    DEFAULT_PATHS_CONFIG, PATH_KEYS, Paths, configured_instances_path, path_overrides, set_path,
-};
+use rmlib::core::config::set_path;
 
-use super::super::app::{Outcome, SettingRow};
+use super::super::app::{Outcome, SettingRow, Switches};
+use super::super::background::BackgroundEffect;
 use super::super::text::sanitize;
 use super::error;
-use super::library::short;
+use crate::shared::config;
+use crate::shared::library::short;
+use crate::shared::setup;
+pub use crate::shared::setup::sizes;
 
 pub fn rows() -> Outcome<Vec<SettingRow>> {
-    let stored = Paths::configured().map_err(error)?;
-    let instances = configured_instances_path().map_err(error)?;
-    let over = path_overrides();
-    Ok(PATH_KEYS
+    let mut rows: Vec<SettingRow> = setup::directories()?
         .into_iter()
-        .map(|key| {
-            let (configured, given, about) = match key {
-                "versions_path" => (&stored.versions, &over.versions, "Minecraft versions"),
-                "assets_path" => (&stored.assets, &over.assets, "Sounds and textures"),
-                "libs_path" => (&stored.libs, &over.libs, "Libraries of the game"),
-                "auth_path" => (&stored.auth, &over.auth, "Saved accounts"),
-                "runtime_path" => (&stored.runtime, &over.runtime, "Java runtimes"),
-                _ => (&instances, &over.instances, "Instances"),
-            };
-            let path = given
-                .clone()
-                .unwrap_or_else(|| musutils::fs::expand(configured));
-            SettingRow {
-                key,
-                about,
-                configured: sanitize(configured),
-                effective: sanitize(&match given {
-                    Some(path) => path.display().to_string(),
-                    None => short(&path),
-                }),
-                default: DEFAULT_PATHS_CONFIG[key]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string(),
-                overridden: given.is_some(),
-                exists: path.is_dir(),
-                writable: path
-                    .ancestors()
-                    .find(|dir| dir.exists())
-                    .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok()),
-            }
+        .map(|one| SettingRow {
+            key: one.key,
+            about: match one.key {
+                "versions_path" => "Minecraft versions",
+                "assets_path" => "Sounds and textures",
+                "libs_path" => "Libraries of the game",
+                "auth_path" => "Saved accounts",
+                "runtime_path" => "Java runtimes",
+                "servers_path" => "Your own servers",
+                _ => "Instances",
+            },
+            configured: sanitize(&one.configured),
+            effective: sanitize(&if one.overridden {
+                one.path.display().to_string()
+            } else {
+                short(&one.path)
+            }),
+            default: one.default,
+            overridden: one.overridden,
+            exists: one.exists,
+            writable: one.writable,
         })
-        .collect())
+        .collect();
+    let stored = stored_switches();
+    for (key, about, on, default) in [
+        ("offline", "Offline mode", stored.offline, "off"),
+        ("images", "Icons and images", !stored.no_images, "on"),
+    ] {
+        let value = if on { "on" } else { "off" };
+        rows.push(SettingRow {
+            key,
+            about,
+            configured: value.into(),
+            effective: value.into(),
+            default: default.into(),
+            overridden: false,
+            exists: true,
+            writable: true,
+        });
+    }
+    rows.push(SettingRow {
+        key: "theme",
+        about: "Launcher theme",
+        configured: "theme files in rml/themes".into(),
+        effective: "choose a theme".into(),
+        default: "Meadow".into(),
+        overridden: false,
+        exists: true,
+        writable: true,
+    });
+    rows.push(SettingRow {
+        key: "background_effect",
+        about: "Background effect",
+        exists: true,
+        writable: true,
+        ..SettingRow::default()
+    });
+    Ok(rows)
 }
 
 pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {
@@ -65,4 +89,47 @@ pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {
         Some(value) => format!("saved {key} = {}", sanitize(&value)),
         None => format!("{key} is the default again"),
     })
+}
+
+/// A file without these keys, or none, leaves both off.
+pub fn switches_of(config: &serde_json::Value) -> Switches {
+    let on = |key: &str| config[key].as_bool().unwrap_or(false);
+    Switches {
+        offline: on("offline"),
+        no_images: on("no_images"),
+    }
+}
+
+pub fn stored_switches() -> Switches {
+    switches_of(&config::read("tui.json"))
+}
+
+pub fn save_switch(key: &str, on: bool) -> Outcome<String> {
+    let (stored, value) = match key {
+        "images" => ("no_images", !on),
+        _ => ("offline", on),
+    };
+    config::update("tui.json", |config| {
+        config[stored] = serde_json::json!(value)
+    })?;
+    let state = if on { "on" } else { "off" };
+    Ok(format!("{key} saved: {state}"))
+}
+
+pub fn save_theme(name: &str) -> Outcome<String> {
+    config::update("tui.json", |value| {
+        value["theme"] = serde_json::json!(name);
+        if let Some(object) = value.as_object_mut() {
+            object.remove("palette");
+        }
+    })?;
+    Ok(format!("theme saved: {name}"))
+}
+
+pub fn save_background(effect: BackgroundEffect) -> Outcome<String> {
+    config::update("tui.json", |value| {
+        value["background_effect"] = serde_json::json!(effect.id());
+        value["background_effects"] = serde_json::json!(effect != BackgroundEffect::Off);
+    })?;
+    Ok(format!("background effect saved: {}", effect.name()))
 }

@@ -1,3 +1,13 @@
+#[cfg(all(
+    feature = "modrinth",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "server"
+    )
+))]
+pub mod check_upgrades;
 pub mod clone;
 pub mod create;
 pub mod delete;
@@ -8,7 +18,13 @@ pub mod import;
 #[cfg(feature = "modrinth")]
 pub mod install;
 pub mod list;
+#[cfg(feature = "modrinth")]
+mod online;
+#[cfg(feature = "modrinth")]
+pub mod pack;
 pub mod playtime;
+mod preview;
+pub mod rename;
 pub mod shortcut;
 pub mod show;
 pub mod snapshot;
@@ -17,7 +33,8 @@ mod stored;
 use std::path::PathBuf;
 
 use clap::Subcommand;
-use rmlib::extra::instances::{Instance, Instances};
+use musutils::types::Status;
+use rmlib::extra::instances::{Instance, InstanceError, Instances};
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
@@ -32,11 +49,30 @@ pub enum InstanceCommands {
     Edit(edit::EditArgs),
     /// Copy an instance with its worlds and mods
     Clone(clone::CloneArgs),
+    /// Give an instance another name
+    Rename(rename::RenameArgs),
     /// Delete an instance and everything in it
     Delete(delete::DeleteArgs),
     #[cfg(feature = "modrinth")]
-    /// Create an instance from a Modrinth .mrpack file
+    /// Create an instance from a modpack: a .mrpack file or one on Modrinth
     Install(install::InstallArgs),
+    #[cfg(feature = "modrinth")]
+    /// Bring an instance to another version of its modpack
+    Upgrade(pack::UpgradeArgs),
+    #[cfg(feature = "modrinth")]
+    /// Bring back files of the modpack that an instance lost
+    Repair(pack::RepairArgs),
+    #[cfg(all(
+        feature = "modrinth",
+        any(
+            feature = "resman-mods",
+            feature = "resman-resourcepacks",
+            feature = "resman-shaders",
+            feature = "server"
+        )
+    ))]
+    /// Check every instance for newer mods or packs
+    CheckUpgrades(check_upgrades::CheckUpgradesArgs),
     /// Save the mods, settings and packs of an instance
     Snapshot(snapshot::SnapshotArgs),
     /// List the snapshots of an instance
@@ -63,9 +99,24 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Show(args) => show::handle(args),
         InstanceCommands::Edit(args) => edit::handle(args),
         InstanceCommands::Clone(args) => clone::handle(args),
+        InstanceCommands::Rename(args) => rename::handle(args),
         InstanceCommands::Delete(args) => delete::handle(args),
         #[cfg(feature = "modrinth")]
         InstanceCommands::Install(args) => install::handle(args).await,
+        #[cfg(feature = "modrinth")]
+        InstanceCommands::Upgrade(args) => pack::upgrade(args).await,
+        #[cfg(feature = "modrinth")]
+        InstanceCommands::Repair(args) => pack::repair(args).await,
+        #[cfg(all(
+            feature = "modrinth",
+            any(
+                feature = "resman-mods",
+                feature = "resman-resourcepacks",
+                feature = "resman-shaders",
+                feature = "server"
+            )
+        ))]
+        InstanceCommands::CheckUpgrades(args) => check_upgrades::handle(args).await,
         InstanceCommands::Snapshot(args) => snapshot::create(args),
         InstanceCommands::Snapshots(args) => snapshot::list(args),
         InstanceCommands::SnapshotDelete(args) => snapshot::delete(args),
@@ -92,6 +143,24 @@ pub fn java_setting(java: PathBuf) -> PathBuf {
     }
 }
 
+/// Stores the choice and says what it could not change.
+fn set_icon(instances: &Instances, name: &str, icon: Option<&str>) -> Result<(), InstanceError> {
+    if let Some(e) = instances.set_icon(name, icon)?.shortcut_error {
+        eprintln!(
+            "{}: the icon is saved, but a shortcut keeps the old one: {e}",
+            Status::Warn.for_stderr()
+        );
+    }
+    Ok(())
+}
+
+/// Adds the chosen icon to what [`json`] gave; nothing if there is none.
+fn add_icon(instances: &Instances, name: &str, json: &mut serde_json::Value) {
+    if let Ok(Some(icon)) = instances.icon(name) {
+        json["config"]["icon"] = icon.into();
+    }
+}
+
 pub fn summary(instance: &Instance) -> String {
     let version = instance.config.version_id.as_deref().unwrap_or("-");
     match instance.loader() {
@@ -106,6 +175,7 @@ pub fn json(instance: &Instance) -> serde_json::Value {
     for (key, value) in [
         ("version_id", serde_json::json!(c.version_id)),
         ("fabric", serde_json::json!(c.fabric)),
+        ("quilt", serde_json::json!(c.quilt)),
         ("neoforge", serde_json::json!(c.neoforge)),
         ("ram", serde_json::json!(c.ram)),
         ("java", serde_json::json!(c.java)),

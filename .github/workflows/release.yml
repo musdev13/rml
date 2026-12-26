@@ -66,13 +66,13 @@ jobs:
 
       - name: Build (Linux)
         working-directory: rml
-        run: make build
+        run: make dist-linux
 
-      - name: Upload rml
+      - name: Upload the binaries
         uses: actions/upload-artifact@v4
         with:
           name: rml-linux
-          path: rml/target/release/rml
+          path: rml/dist/
           if-no-files-found: error
 
   build-windows:
@@ -114,13 +114,13 @@ jobs:
       - name: Build (Windows)
         working-directory: rml
         shell: bash
-        run: make build-windows
+        run: make dist-windows
 
-      - name: Upload rml.exe
+      - name: Upload the binaries
         uses: actions/upload-artifact@v4
         with:
           name: rml-windows
-          path: rml/target/x86_64-pc-windows-gnu/release/rml.exe
+          path: rml/dist/
           if-no-files-found: error
 
   release:
@@ -129,13 +129,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download rml (Linux)
+      - name: Download the binaries (Linux)
         uses: actions/download-artifact@v4
         with:
           name: rml-linux
           path: dist
 
-      - name: Download rml.exe (Windows)
+      - name: Download the binaries (Windows)
         uses: actions/download-artifact@v4
         with:
           name: rml-windows
@@ -146,6 +146,22 @@ jobs:
         with:
           name: ${{ needs.prepare.outputs.title }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            | File | What is in it |
+            | --- | --- |
+            | `rml-cli` | commands only |
+            | `rml-tui` | commands and `rml tui`, the full-screen interface in a terminal |
+            | `rml-gui` | commands and `rml gui`, the window |
+            | `rml-all` | everything |
+
+            For Windows take the file ending in `.exe`.
           files: |
-            dist/rml
-            dist/rml.exe
+            dist/rml-cli
+            dist/rml-tui
+            dist/rml-gui
+            dist/rml-all
+            dist/rml-cli.exe
+            dist/rml-tui.exe
+            dist/rml-gui.exe
+            dist/rml-all.exe

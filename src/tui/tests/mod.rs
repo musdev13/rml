@@ -1,5 +1,7 @@
 mod draw;
 mod forms;
+#[cfg(feature = "server")]
+mod hosting;
 mod images;
 mod keys;
 mod work;
@@ -82,6 +84,7 @@ fn with_mods() -> App {
         badges: vec!["fabric".into()],
         details: vec![("File", "sodium.jar".into()), ("Size", "1.2 MiB".into())],
         icon: None,
+        server: None,
     };
     let zoom = ContentRow {
         path: "/games/fun/mods/zoom.jar.disabled".into(),
@@ -119,5 +122,33 @@ fn with_hits(kind: &str) -> App {
     };
     let hits = vec![hit("AAA", kind), hit("BBB", kind)];
     app.on_reply(Reply::Search(*n, Ok((hits, 240))));
+    app
+}
+
+/// The versions screen with the Quilt Loaders for 1.21.1.
+#[cfg(feature = "quilt")]
+fn quilt_tab() -> App {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('4'));
+    app.versions.game = List::of(vec![VersionRow {
+        id: "1.21.1".into(),
+        kind: "release".into(),
+        installed: true,
+        ..Default::default()
+    }]);
+    let mut effects = Vec::new();
+    while app.versions.tab != VersionTab::Quilt {
+        effects = press(&mut app, KeyCode::Char('l'));
+    }
+    let [Effect::LoadLoaders(n, "quilt", version, _)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(version, "1.21.1");
+    let row = |version: &str, installed| LoaderRow {
+        version: version.into(),
+        installed,
+    };
+    let rows = vec![row("0.29.2", false), row("0.29.1", true)];
+    app.on_reply(Reply::Loaders(*n, Ok(rows)));
     app
 }

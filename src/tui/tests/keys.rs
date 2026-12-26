@@ -1,4 +1,5 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use rmlib::extra::instances::UpgradeKind;
 
 use super::super::form::Value;
 use super::super::suggest::{Ask, Candidate};
@@ -251,10 +252,49 @@ fn the_command_line_chooses_screen_target_and_query() {
 
 fn plan_request(app: &mut App) -> u64 {
     let effects = press(app, KeyCode::Char('u'));
-    let [Effect::PlanUpgrade(n, _)] = effects[..] else {
+    let [Effect::PlanUpgrade(n, _, UpgradeKind::Mods)] = effects[..] else {
         panic!("{effects:?}");
     };
     n
+}
+
+#[cfg(all(feature = "resman-resourcepacks", feature = "resman-shaders"))]
+#[test]
+fn packs_and_shaders_of_an_instance_have_upgrades_too() {
+    let mut app = with_mods();
+    for wanted in [UpgradeKind::ResourcePacks, UpgradeKind::Shaders] {
+        press(&mut app, KeyCode::Right);
+        // Also before they are listed
+        let effects = press(&mut app, KeyCode::Char('u'));
+        let [Effect::PlanUpgrade(n, ref name, kind)] = effects[..] else {
+            panic!("{effects:?}");
+        };
+        assert_eq!((name.as_str(), kind), ("fun", wanted));
+        app.on_reply(Reply::Plan(n, Ok(PlanView::default())));
+        assert!(matches!(
+            press(&mut app, KeyCode::Char('y'))[..],
+            [Effect::Apply(_)]
+        ));
+        app.on_reply(Reply::JobDone(Ok(String::new())));
+    }
+
+    // A game directory has no plan
+    let mut app = self::app();
+    list(
+        &mut app,
+        vec![target(TargetKind::Directory, "~/.minecraft", None)],
+    );
+    press(&mut app, KeyCode::Char('2'));
+    press(&mut app, KeyCode::Right);
+    assert!(press(&mut app, KeyCode::Char('u')).is_empty());
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert!(form.preview().contains("resman resourcepacks update"));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Right);
+    assert!(press(&mut app, KeyCode::Char('u')).is_empty());
+    assert!(app.status.text.contains("of an instance"));
 }
 
 #[test]
@@ -292,6 +332,22 @@ fn a_plan_is_applied_only_when_it_can_be() {
         assert_eq!(matches!(effects[..], [Effect::Apply(_)]), applies);
         press(&mut app, KeyCode::Esc);
     }
+}
+
+#[test]
+fn problems_found_while_applying_are_shown() {
+    let mut app = with_mods();
+    let n = plan_request(&mut app);
+    app.on_reply(Reply::Plan(n, Ok(PlanView::default())));
+    press(&mut app, KeyCode::Char('y'));
+    let blocked = PlanView {
+        blocked: true,
+        ..Default::default()
+    };
+    app.on_reply(Reply::Blocked(blocked));
+    app.on_reply(Reply::JobDone(Err("nothing was changed".into())));
+    assert!(matches!(&app.overlay, Overlay::Plan(view) if view.blocked));
+    assert!(press(&mut app, KeyCode::Char('y')).is_empty());
 }
 
 /// Asks to install the selected project and answers with three versions.
@@ -447,7 +503,7 @@ fn rollback_is_chosen_compared_and_confirmed() {
 fn settings_are_saved_after_a_yes() {
     let mut app = app();
     let effects = press(&mut app, KeyCode::Char('7'));
-    let [Effect::LoadSettings(n)] = effects[..] else {
+    let [Effect::LoadSettings(n), Effect::LoadSizes(_)] = effects[..] else {
         panic!("{effects:?}");
     };
     let row = SettingRow {
@@ -486,7 +542,14 @@ fn settings_are_saved_after_a_yes() {
 fn a_world_is_backed_up_and_restored_after_a_yes() {
     let mut app = app();
     press(&mut app, KeyCode::Char('2'));
-    let effects = press(&mut app, KeyCode::Left);
+    let worlds = ContentKind::ALL.iter().position(|k| k.is_worlds()).unwrap();
+    let mut effects = Vec::new();
+    for _ in 0..worlds {
+        effects = press(&mut app, KeyCode::Right);
+        if let [Effect::LoadContent(n, ..)] = effects[..] {
+            app.on_reply(Reply::Content(n, Ok(Vec::new())));
+        }
+    }
     let [Effect::LoadContent(n, _, ContentKind::Worlds)] = effects[..] else {
         panic!("{effects:?}");
     };
@@ -516,6 +579,102 @@ fn a_world_is_backed_up_and_restored_after_a_yes() {
         &press(&mut app, KeyCode::Char('b'))[..],
         [Effect::BackupWorld(_, w)] if w == "home"
     ));
+}
+
+#[cfg(feature = "resman-screenshots")]
+#[test]
+fn screenshots_are_opened_and_deleted_after_a_yes() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    let effects = press(&mut app, KeyCode::Left);
+    let [Effect::LoadContent(n, _, ContentKind::Screenshots)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let shot = ContentRow {
+        file: "a.png".into(),
+        name: "a.png".into(),
+        path: "/games/fun/screenshots/a.png".into(),
+        enabled: true,
+        ..Default::default()
+    };
+    app.on_reply(Reply::Content(n, Ok(vec![shot])));
+    for (key, message) in [
+        (' ', "cannot be disabled"),
+        ('u', "no upgrades"),
+        ('i', "not on Modrinth"),
+    ] {
+        assert!(press(&mut app, KeyCode::Char(key)).is_empty());
+        assert_eq!(app.screen, Screen::Content);
+        assert!(app.status.text.contains(message), "{}", app.status.text);
+    }
+    assert!(matches!(
+        &press(&mut app, KeyCode::Enter)[..],
+        [Effect::OpenPicture(path)] if path.ends_with("a.png")
+    ));
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    assert!(press(&mut app, KeyCode::Char('n')).is_empty());
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    assert!(matches!(
+        &press(&mut app, KeyCode::Char('y'))[..],
+        [Effect::DeleteScreenshot(_, name)] if name == "a.png"
+    ));
+}
+
+#[cfg(feature = "resman-servers")]
+#[test]
+fn servers_are_joined_added_and_removed_after_a_yes() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    let mut request = None;
+    while request.is_none() {
+        if let [Effect::LoadContent(n, _, ContentKind::Servers)] =
+            press(&mut app, KeyCode::Right)[..]
+        {
+            request = Some(n);
+        }
+    }
+    let server = ServerRow {
+        index: 1,
+        name: "Friends".into(),
+        address: "a.example:25566".into(),
+    };
+    let row = ContentRow {
+        name: "Friends".into(),
+        enabled: true,
+        server: Some(server.clone()),
+        ..Default::default()
+    };
+    app.on_reply(Reply::Content(request.unwrap(), Ok(vec![row])));
+    for (key, message) in [
+        (' ', "cannot be disabled"),
+        ('u', "no upgrades"),
+        ('i', "not on Modrinth"),
+        ('P', "p joins"),
+    ] {
+        assert!(press(&mut app, KeyCode::Char(key)).is_empty());
+        assert_eq!(app.screen, Screen::Content);
+        assert!(app.status.text.contains(message), "{}", app.status.text);
+    }
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    assert!(matches!(
+        &press(&mut app, KeyCode::Char('y'))[..],
+        [Effect::RemoveServer(_, removed)] if *removed == server
+    ));
+    app.on_reply(Reply::JobDone(Ok("removed".into())));
+
+    press(&mut app, KeyCode::Char('n'));
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert!(form.preview().contains("resman servers add"));
+    press(&mut app, KeyCode::Esc);
+
+    let effects = press(&mut app, KeyCode::Char('p'));
+    let [Effect::Terminal(invocation, _)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    let joined = std::ffi::OsString::from("--server=a.example:25566");
+    assert!(invocation.args.contains(&joined));
 }
 
 /// Goes to a field of the open form and answers what it asks.
@@ -600,6 +759,46 @@ fn loaders_are_offered_for_the_version() {
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Tab);
     assert_eq!(suggested(&app).1, "0.20.1");
+}
+
+#[cfg(feature = "quilt")]
+#[test]
+fn quilt_loaders_are_installed_from_their_tab() {
+    let mut app = quilt_tab();
+    let effects = press(&mut app, KeyCode::Char('i'));
+    let wanted = ["modloaders", "quilt", "install", "1.21.1", "0.29.2"];
+    assert_eq!(args(&effects), wanted);
+}
+
+#[cfg(feature = "quilt")]
+#[test]
+fn a_quilt_instance_searches_for_fabric_mods_too() {
+    let mut app = App::default();
+    app.start(Start::default());
+    list(
+        &mut app,
+        vec![target(TargetKind::Instance, "fun", Some("quilt"))],
+    );
+    press(&mut app, KeyCode::Char('3'));
+    typed(&mut app, "x");
+    let effects = press(&mut app, KeyCode::Enter);
+    let Some(Effect::Search(_, request)) = effects.first() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(request.loader, "quilt fabric");
+    // The form shows them as separate values
+    press(&mut app, KeyCode::Char('f'));
+    let Overlay::Filters(form) = &app.overlay else {
+        panic!("{:?}", app.overlay);
+    };
+    let args = form.build().unwrap().args;
+    for word in ["--loader=quilt", "--loader=fabric"] {
+        assert!(args.contains(&word.into()), "{args:?}");
+    }
+    // An argument for one loader gets that of the instance
+    let mut form = crate::tui::form::Form::of("modrinth install").unwrap();
+    form.set_loaders(&request.loader);
+    assert_eq!(form.value("loader").as_deref(), Some("quilt"));
 }
 
 #[test]
@@ -758,4 +957,178 @@ fn all_filters_are_dropped_and_come_back() {
         ..fitting
     };
     assert_eq!(again, expected);
+}
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn modpack_entries_are_in_the_menu_of_instances_that_have_one() {
+    let labels = |app: &App| match &app.overlay {
+        Overlay::Menu { list, .. } => list
+            .all()
+            .iter()
+            .map(|item| item.label.clone())
+            .collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    let mut app = app();
+    press(&mut app, KeyCode::Char('m'));
+    assert!(labels(&app).contains(&"Upgrade the modpack".to_string()));
+    assert!(labels(&app).contains(&"Repair the modpack".to_string()));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char('m'));
+    assert!(!labels(&app).iter().any(|l| l.ends_with("the modpack")));
+}
+
+#[test]
+fn offline_and_images_are_switched_on_the_settings_screen() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('7'));
+    let [Effect::LoadSettings(n), Effect::LoadSizes(_)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let row = |key, value: &str| SettingRow {
+        key,
+        about: "Switch",
+        configured: value.into(),
+        ..SettingRow::default()
+    };
+    let rows = vec![row("offline", "off"), row("images", "on")];
+    app.on_reply(Reply::Settings(n, Ok(rows)));
+    assert!(matches!(
+        press(&mut app, KeyCode::Enter)[..],
+        [Effect::SaveSwitch("offline", true), Effect::Redraw]
+    ));
+    assert!(app.offline);
+    app.on_reply(Reply::JobDone(Ok(String::new())));
+    press(&mut app, KeyCode::Down);
+    assert!(matches!(
+        press(&mut app, KeyCode::Enter)[..],
+        [Effect::SaveSwitch("images", false), Effect::Redraw]
+    ));
+    assert!(!app.images_shown());
+}
+
+#[test]
+fn flags_win_over_the_stored_switches() {
+    let stored = Switches {
+        offline: true,
+        no_images: false,
+    };
+    let mut app = App::default();
+    app.start(Start {
+        stored,
+        ..Start::default()
+    });
+    assert!(app.offline && app.images_shown());
+    app.start(Start {
+        offline: true,
+        no_images: true,
+        ..Start::default()
+    });
+    assert!(app.offline && !app.images_shown());
+}
+
+#[test]
+fn a_tui_json_without_the_switches_leaves_them_off() {
+    use super::super::tasks::settings::switches_of;
+    let old = serde_json::json!({"theme": "Meadow", "directories": []});
+    assert_eq!(switches_of(&old), Switches::default());
+    let new = serde_json::json!({"offline": true, "no_images": true});
+    assert!(switches_of(&new).offline && switches_of(&new).no_images);
+}
+
+#[test]
+fn keys_of_content_files_and_of_the_java_of_a_version() {
+    let mut app = with_mods();
+    press(&mut app, KeyCode::Char('a'));
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("{:?}", app.overlay);
+    };
+    assert_eq!(form.spec.title(), "resman mods add");
+    assert_eq!(form.value("instance_name").as_deref(), Some("fun"));
+    assert_eq!(form.value("game_path"), None);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('4'));
+    let version = VersionRow {
+        id: "1.21.1".into(),
+        kind: "release".into(),
+        installed: true,
+        ..VersionRow::default()
+    };
+    app.versions.take(vec![version], None);
+    let effects = press(&mut app, KeyCode::Char('J'));
+    let [Effect::LoadJavaNeeded(ref id)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(id, "1.21.1");
+    app.on_reply(Reply::JavaNeeded(id.clone(), Ok(21)));
+    assert_eq!(app.versions.needed["1.21.1"], Some(Ok(21)));
+}
+
+#[test]
+fn accounts_are_made_default_added_and_removed() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('5'));
+    let [Effect::LoadAccounts(n)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let row = |provider, name: &str| AccountRow {
+        provider,
+        name: name.into(),
+        ..AccountRow::default()
+    };
+    let rows = vec![row("ms", "Steve"), row("offline", "Guest")];
+    app.on_reply(Reply::Accounts(n, Ok(rows)));
+    let effects = press(&mut app, KeyCode::Char('s'));
+    assert_eq!(
+        args(&effects),
+        ["profiles", "set-default", "--provider=ms", "--", "Steve"]
+    );
+    app.on_reply(Reply::Exited(Ok("done".into())));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Down);
+    let effects = press(&mut app, KeyCode::Char('s'));
+    assert_eq!(
+        args(&effects),
+        ["profiles", "set-default", "--offline", "--", "Guest"]
+    );
+    app.on_reply(Reply::Exited(Ok("done".into())));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('d'));
+    let effects = press(&mut app, KeyCode::Char('y'));
+    assert_eq!(
+        args(&effects),
+        ["profiles", "remove-offline", "--", "Guest"]
+    );
+    #[cfg(feature = "ely")]
+    {
+        app.on_reply(Reply::Exited(Ok("done".into())));
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('u'));
+        let effects = press(&mut app, KeyCode::Char('y'));
+        assert!(args(&effects).contains(&"--unset=ely".to_string()));
+    }
+}
+
+#[test]
+fn sizes_are_counted_until_the_settings_are_left() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('7'));
+    let [Effect::LoadSettings(_), Effect::LoadSizes(n)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert!(app.counting);
+    let size = rmlib::core::dir_size::DirSize::default();
+    app.on_reply(Reply::Size(n, Ok(("assets_path", size))));
+    assert_eq!(app.sizes.len(), 1);
+    let effects = press(&mut app, KeyCode::Char('1'));
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::CancelSizes)),
+        "{effects:?}"
+    );
+    // What comes late is not shown
+    app.on_reply(Reply::Size(n, Ok(("libs_path", size))));
+    assert_eq!(app.sizes.len(), 1);
 }

@@ -3,11 +3,13 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::style::Color;
 
+use super::super::background::BackgroundEffect;
 use super::super::images::{Images, Source};
+use super::super::suggest::Candidate;
 use super::super::ui::{Colors, Theme, cut_text, draw, wrap_text};
 use super::*;
 
-fn frame(app: &mut App, width: u16, height: u16, colors: Colors) -> Buffer {
+pub(super) fn frame(app: &mut App, width: u16, height: u16, colors: Colors) -> Buffer {
     app.size = (width, height);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     let images = Images::none();
@@ -17,7 +19,7 @@ fn frame(app: &mut App, width: u16, height: u16, colors: Colors) -> Buffer {
     terminal.backend().buffer().clone()
 }
 
-fn text(app: &mut App, width: u16, height: u16) -> String {
+pub(super) fn text(app: &mut App, width: u16, height: u16) -> String {
     frame(app, width, height, Colors::True)
         .content()
         .chunks(usize::from(width).max(1))
@@ -64,6 +66,7 @@ fn accounts() -> App {
             uuid: "0123456789abcdef0123456789abcdef".into(),
             license: Some(true),
             icon: None,
+            default: name == "Alex",
         };
         let rows = vec![row("ms", "Steve"), row("ely", "Alex")];
         Some(Reply::Accounts(*n, Ok(rows)))
@@ -178,6 +181,8 @@ fn settings() -> App {
         let rows = vec![
             row("versions_path", "Minecraft versions", false),
             row("instances_path", "Instances", true),
+            row("servers_path", "Your own servers", false),
+            row("background_effect", "Background effect", false),
         ];
         Some(Reply::Settings(*n, Ok(rows)))
     })
@@ -198,9 +203,74 @@ fn states() -> Vec<(&'static str, App)> {
         ("versions", versions()),
         ("accounts", accounts()),
         ("settings", settings()),
+        #[cfg(feature = "quilt")]
+        ("quilt loaders", quilt_tab()),
         #[cfg(feature = "ely")]
         ("site", site(None)),
     ];
+    #[cfg(feature = "resman-screenshots")]
+    for (name, rows) in [("screenshots", 1), ("no screenshots", 0)] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('2'));
+        let effects = press(&mut app, KeyCode::Left);
+        let Effect::LoadContent(n, ..) = effects[0] else {
+            panic!("{effects:?}")
+        };
+        let row = ContentRow {
+            file: "2026-12-24_10.00.00.png".into(),
+            name: "2026-12-24_10.00.00.png".into(),
+            path: "/games/fun/screenshots/2026-12-24_10.00.00.png".into(),
+            about: "2026-12-24 10:00 UTC".into(),
+            enabled: true,
+            badges: vec!["2.0 MiB".into()],
+            details: vec![("Size", "2.0 MiB".into())],
+            ..Default::default()
+        };
+        app.on_reply(Reply::Content(n, Ok(vec![row; rows])));
+        all.push((name, app));
+    }
+    #[cfg(any(feature = "resman-resourcepacks", feature = "resman-shaders"))]
+    for (name, kind) in [
+        #[cfg(feature = "resman-resourcepacks")]
+        ("resource packs", ContentKind::Packs),
+        #[cfg(feature = "resman-shaders")]
+        ("shaders", ContentKind::Shaders),
+    ] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('2'));
+        let (_, n) = turn_to(&mut app, kind);
+        let row = ContentRow {
+            file: "a.zip".into(),
+            name: "A pack".into(),
+            enabled: true,
+            ..Default::default()
+        };
+        app.on_reply(Reply::Content(n, Ok(vec![row])));
+        all.push((name, app));
+    }
+    #[cfg(feature = "resman-servers")]
+    for (name, rows) in [("servers", 1), ("no servers", 0)] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('2'));
+        let (kind, n) = turn_to(&mut app, ContentKind::Servers);
+        assert_eq!(kind, ContentKind::Servers);
+        let row = ContentRow {
+            name: "Friends".into(),
+            file: "play.example.org".into(),
+            about: "play.example.org".into(),
+            enabled: true,
+            badges: vec!["hidden".into()],
+            details: vec![("Address", "play.example.org".into())],
+            ..Default::default()
+        };
+        app.on_reply(Reply::Content(n, Ok(vec![row; rows])));
+        all.push((name, app));
+    }
+    let mut background_picker = settings();
+    press(&mut background_picker, KeyCode::End);
+    press(&mut background_picker, KeyCode::Enter);
+    all.push(("background picker", background_picker));
+
     for (name, keys) in [
         ("create", "n"),
         ("confirm", "d"),
@@ -217,6 +287,21 @@ fn states() -> Vec<(&'static str, App)> {
     ] {
         let mut app = app();
         typed(&mut app, keys);
+        all.push((name, app));
+    }
+    // The list beside the icon of a form, and the note without one
+    for (name, icons) in [
+        ("form icons", &["grass", "unknown"][..]),
+        ("form, no icons", &[]),
+    ] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('n'));
+        let Overlay::Form(form) = &mut app.overlay else {
+            panic!("no form");
+        };
+        form.at = form.position("icon").unwrap();
+        assert!(form.ask(None, true).is_some());
+        form.suggested(icons.iter().map(|n| Candidate::new(*n, "")).collect());
         all.push((name, app));
     }
     let mut filters = with_hits("mod");
@@ -275,6 +360,8 @@ fn states() -> Vec<(&'static str, App)> {
         app.overlay = overlay;
         all.push((name, app));
     }
+    #[cfg(feature = "server")]
+    all.extend(super::hosting::states());
     all
 }
 
@@ -322,6 +409,36 @@ fn shows_the_state_at_80x24() {
     let mut help = app();
     typed(&mut help, "?");
     assert!(text(&mut help, 80, 40).contains("switch screen"));
+}
+
+#[cfg(feature = "quilt")]
+#[test]
+fn quilt_is_shown_with_its_loaders() {
+    let shown = text(&mut quilt_tab(), 80, 24);
+    assert!(
+        shown.contains("Quilt") && shown.contains("0.29.2"),
+        "{shown}"
+    );
+    let mut app = app();
+    let quilt = target(TargetKind::Instance, "fun", Some("quilt"));
+    list(&mut app, vec![quilt]);
+    assert!(text(&mut app, 80, 24).contains("quilt"));
+}
+
+#[test]
+fn the_current_tab_and_a_neighbour_fit_at_80x24() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    for (at, kind) in ContentKind::ALL.iter().enumerate() {
+        app.kind = *kind;
+        let text = text(&mut app, 80, 24);
+        let row = text.lines().find(|l| l.contains(kind.title())).unwrap();
+        let before = at.checked_sub(1).map(|i| ContentKind::ALL[i]);
+        let after = ContentKind::ALL.get(at + 1).copied();
+        let alone = ContentKind::ALL.len() == 1;
+        let mut near = before.into_iter().chain(after);
+        assert!(alone || near.any(|k| row.contains(k.title())), "{row}");
+    }
 }
 
 #[test]
@@ -422,4 +539,75 @@ fn the_library_is_divided_into_sections() {
     // Found rows are ordered by how well they fit
     app.library.filter("1.21");
     assert!(!text(&mut app, 120, 30).contains("── "));
+}
+
+#[test]
+fn new_backgrounds_animate_in_empty_cells() {
+    for (effect, glyph) in [
+        (BackgroundEffect::EnderRain, "╲"),
+        (BackgroundEffect::Fireflies, "✧"),
+        (BackgroundEffect::Snow, "❄"),
+    ] {
+        let mut app = app();
+        app.background_effect = BackgroundEffect::Off;
+        let plain = frame(&mut app, 80, 24, Colors::True);
+        let monochrome = frame(&mut app, 80, 24, Colors::None);
+
+        app.background_effect = effect;
+        let first = frame(&mut app, 80, 24, Colors::True);
+        app.animation += 65;
+        let later = frame(&mut app, 80, 24, Colors::True);
+        assert!(first.content().iter().any(|cell| cell.symbol() == glyph));
+        assert_ne!(first, later);
+        for (old, drawn) in plain.content().iter().zip(later.content()) {
+            if old.symbol() != " " {
+                assert_eq!(old, drawn);
+            }
+        }
+        assert_eq!(monochrome, frame(&mut app, 80, 24, Colors::None));
+    }
+}
+
+#[cfg(any(
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-servers"
+))]
+fn turn_to(app: &mut App, wanted: ContentKind) -> (ContentKind, u64) {
+    loop {
+        let effects = press(app, KeyCode::Right);
+        if let [Effect::LoadContent(n, _, kind)] = effects[..]
+            && kind == wanted
+        {
+            return (kind, n);
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_icons_of_a_form_are_listed_beside_the_preview() {
+    let (_, mut app) = states().into_iter().find(|s| s.0 == "form icons").unwrap();
+    let Overlay::Form(form) = &mut app.overlay else {
+        panic!("no form");
+    };
+    form.set("icon", "grass");
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut picker = ratatui_image::picker::Picker::halfblocks();
+    picker.set_protocol_type(ratatui_image::picker::ProtocolType::Halfblocks);
+    let images = Images::new(Some(picker), true, sender);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &app, Theme::new(Colors::True), &images))
+        .unwrap();
+    let shown: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(
+        shown.contains("grass") && shown.contains("unknown"),
+        "{shown}"
+    );
 }

@@ -1,11 +1,39 @@
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-plugins"
+))]
+pub mod add;
 #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 pub mod manage;
 #[cfg(feature = "resman-mods")]
 pub mod mods;
+#[cfg(feature = "resman-plugins")]
+pub mod plugins;
 #[cfg(feature = "resman-resourcepacks")]
 pub mod resourcepacks;
+#[cfg(feature = "resman-screenshots")]
+pub mod screenshots;
+#[cfg(feature = "resman-servers")]
+pub mod servers;
 #[cfg(feature = "resman-shaders")]
 pub mod shaders;
+#[cfg(all(
+    feature = "modrinth",
+    any(
+        all(
+            feature = "instances",
+            any(
+                feature = "resman-mods",
+                feature = "resman-resourcepacks",
+                feature = "resman-shaders"
+            )
+        ),
+        all(feature = "server", feature = "resman-plugins")
+    )
+))]
+pub mod upgrade;
 #[cfg(feature = "resman-worlds")]
 pub mod worlds;
 
@@ -22,6 +50,9 @@ pub enum ResmanCommands {
     #[cfg(feature = "resman-mods")]
     /// Manage installed mods
     Mods(mods::ModsArgs),
+    #[cfg(feature = "resman-plugins")]
+    /// Manage the plugins of a Paper, Folia or Purpur server
+    Plugins(plugins::PluginsArgs),
     #[cfg(feature = "resman-resourcepacks")]
     /// Manage resource pack ZIP files
     Resourcepacks(resourcepacks::ResourcepacksArgs),
@@ -31,6 +62,12 @@ pub enum ResmanCommands {
     #[cfg(feature = "resman-worlds")]
     /// List, back up and restore worlds
     Worlds(worlds::WorldsArgs),
+    #[cfg(feature = "resman-screenshots")]
+    /// List, open and delete screenshots
+    Screenshots(screenshots::ScreenshotsArgs),
+    #[cfg(feature = "resman-servers")]
+    /// The multiplayer list of the game: list, add and remove servers (your own are `rml server`)
+    Servers(servers::ServersArgs),
 }
 
 #[derive(clap::ValueEnum, Clone, Copy, Debug)]
@@ -66,6 +103,51 @@ impl From<OutputFormat> for rmlib::extra::resman::shaders::Format {
             OutputFormat::Json => Self::Json,
             OutputFormat::Table => Self::Table,
             OutputFormat::Plain => Self::Plain,
+        }
+    }
+}
+
+/// The `mods` or `plugins` directory of a server, as `wanted` says.
+#[cfg(all(
+    feature = "server",
+    any(feature = "resman-mods", feature = "resman-plugins")
+))]
+pub(crate) fn server_content(name: &str, wanted: &str) -> Result<std::path::PathBuf, String> {
+    use rmlib::extra::server::{ServerError, Servers};
+    let server = Servers::load()
+        .and_then(|servers| servers.get(name))
+        .map_err(|e| e.to_string())?;
+    let core = server.core().map_err(|e| e.to_string())?.core;
+    match core.content_dir() {
+        Some(dir) if dir == wanted => Ok(server.dir.join(dir)),
+        Some(dir) => Err(format!(
+            "server '{name}' runs {}, which loads {dir}, not {wanted}: use `rml resman {dir}`",
+            core.title()
+        )),
+        None => Err(ServerError::NoContent(server.name).to_string()),
+    }
+}
+
+/// Before the files of a server are changed; said after, as a running one does
+/// not see the change.
+#[cfg(all(
+    feature = "server",
+    any(feature = "resman-mods", feature = "resman-plugins")
+))]
+pub(crate) fn server_change(name: &str) -> impl FnOnce() + use<> {
+    use rmlib::extra::server::Servers;
+    let servers = Servers::load().unwrap_or_else(|e| crate::cli::fail(e));
+    servers
+        .recover_content(name)
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    let running = servers.status(name).is_ok_and(|s| s.state.is_active());
+    let name = name.to_string();
+    move || {
+        if running {
+            eprintln!(
+                "{}: restart the server to apply this: `rml server restart {name}`",
+                musutils::types::Status::Warn.for_stderr()
+            );
         }
     }
 }

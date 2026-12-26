@@ -1,15 +1,24 @@
 use crate::cli::fail;
 use clap::Args;
 use serde_json::json;
-use std::path::{Path, PathBuf};
+#[cfg(feature = "modrinth")]
+use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Args, Debug, Clone)]
 pub struct RemoveArgs {
-    /// Local file to move out of the active resource list
+    /// Local file to delete
     #[arg(long, help = "Local file to manage")]
     file: PathBuf,
     #[arg(short = 'j', long, help = "Print results as JSON")]
     json: bool,
+}
+
+impl RemoveArgs {
+    #[cfg(feature = "resman-mods")]
+    pub fn new(file: PathBuf, json: bool) -> Self {
+        Self { file, json }
+    }
 }
 
 fn local_file(file: PathBuf, extension: &str) -> PathBuf {
@@ -29,8 +38,9 @@ fn local_file(file: PathBuf, extension: &str) -> PathBuf {
     file
 }
 
-/// Keeps a copy as `<file>.removed`, or `<file>.removed.N` when earlier backups exist.
+/// Before an update: keeps a copy as `<file>.removed`, or `<file>.removed.N` when earlier backups exist.
 /// `hard_link` never overwrites, so no backup is ever lost.
+#[cfg(feature = "modrinth")]
 pub(crate) fn backup(path: &Path) -> std::io::Result<PathBuf> {
     let mut number = 0u32;
     loop {
@@ -50,12 +60,11 @@ pub(crate) fn backup(path: &Path) -> std::io::Result<PathBuf> {
 
 pub fn remove(args: RemoveArgs, ext: &str) {
     let path = local_file(args.file, ext);
-    let dst = backup(&path).unwrap_or_else(|e| fail(format!("cannot create backup: {e}")));
     std::fs::remove_file(&path).unwrap_or_else(|e| fail(e));
     if args.json {
-        println!("{}", json!({"removed":path,"backup":dst}))
+        println!("{}", json!({"removed":path}))
     } else {
-        println!("Moved to {}", dst.display())
+        println!("Removed {}", path.display())
     }
 }
 
@@ -81,7 +90,9 @@ pub struct UpdateArgs {
 
 #[cfg(feature = "modrinth")]
 pub async fn update(args: UpdateArgs, ext: &str) {
-    use rmlib::extra::modrinth::{VersionFilters, VersionType, hash, version};
+    use rmlib::extra::modrinth::{
+        VersionFilters, VersionType, compatible_loaders, hash, prefer_loader, version,
+    };
     let path = local_file(args.file, ext);
     let digest = hash::sha1_file(&path).unwrap_or_else(|e| fail(e));
     let old = version::get_version_by_hash(&digest)
@@ -95,17 +106,21 @@ pub async fn update(args: UpdateArgs, ext: &str) {
     }
     let filters = VersionFilters {
         game_versions: Some(vec![args.game_version]),
-        loaders: loader.map(|l| vec![l]),
+        loaders: loader.as_deref().map(compatible_loaders),
         version_type: Some(VersionType::Release),
     };
     let releases = version::get_project_versions(&old.project_id, &filters)
         .await
         .unwrap_or_else(|e| fail(e));
-    let latest = version::filter_versions(&releases, &filters)
-        .into_iter()
-        .filter(|v| v.project_id == old.project_id)
+    let mut releases = version::filter_versions(&releases, &filters);
+    releases.retain(|v| v.project_id == old.project_id);
+    let mut latest = releases
+        .iter()
         .max_by(|a, b| a.date_published.cmp(&b.date_published))
         .unwrap_or_else(|| fail("no compatible release found"));
+    if let Some(loader) = &loader {
+        latest = prefer_loader(&releases, latest, loader);
+    }
     let available = latest.id != old.id && latest.date_published > old.date_published;
     let applied = available && !args.check;
     if applied {
