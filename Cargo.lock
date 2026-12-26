@@ -4250,6 +4250,7 @@ dependencies = [
  "ratatui-image",
  "reqwest",
  "rfd",
+ "rml-raster",
  "rmlib",
  "rpassword",
  "serde",
@@ -4260,6 +4261,10 @@ dependencies = [
  "vt100",
  "zip",
 ]
+
+[[package]]
+name = "rml-raster"
+version = "0.1.0"
 
 [[package]]
 name = "rmlib"

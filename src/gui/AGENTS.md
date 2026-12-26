@@ -49,3 +49,5 @@ A language: its file, with its own name in `language.name`, a line in `DEFAULTS`
 - No colour, size of text or space of your own if `Ui` has one. No texts outside of the language files, no emoji.
 - Text that can be long is a `clamp`, a list of tiles is `tiles`, a menu is a `popup` with a `menu`.
 - Tests use `Bench`, which has a directory of its own; nothing of the user is read, and no window is opened.
+
+The loops over every pixel of the player model are in `crates/raster`, which is optimised in debug builds too. Pictures that take longer than a few milliseconds are drawn in the background, never in `view`.

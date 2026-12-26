@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::widget::image::{FilterMethod, Handle};
-use iced::widget::{Id, column, container, mouse_area, row, space};
+use iced::widget::{Id, column, container, mouse_area, row};
 use iced::{Center, ContentFit, Fill, Point, Task, mouse};
 use rmlib::extra::ely::skins::{
     ElySkins, MAX_SKIN_SIZE, SiteAccounts, SkinEdit, SkinFilter, SkinFormat, SkinInfo, SkinKind,
@@ -1201,9 +1201,10 @@ impl Skins {
         let cards = self.rows.iter().map(|row_| {
             let mark =
                 (worn == Some(row_.id)).then(|| badge(ui, Some(ui.c.success), None, words::worn()));
-            let line =
-                row![ui.small(format!("#{}", row_.id)), space().width(Fill), mark].align_y(Center);
-            let content = column![self.figure(env, row_, 200.0), line].spacing(8);
+            // Over the picture: beside the number there is no room for longer words
+            let picture = iced::widget::stack![self.figure(env, row_, 200.0), mark];
+            let line = ui.small(format!("#{}", row_.id));
+            let content = column![picture, line].spacing(8);
             let ground = if chosen == Some(row_.id) {
                 ui.c.hover
             } else {
@@ -1250,8 +1251,10 @@ impl Skins {
         let ui = &env.ui;
         let outer = check(ui, words::outer(), !self.inner, Message::Outer);
         // There is no room for it beside the switch in a narrow window
-        let foot =
-            (self.side_width(env) > 330.0).then(|| ui.small(words::drag()).color(ui.c.text_quiet));
+        let foot = (self.side_width(env) > 330.0).then(|| {
+            let hint = ui.small(words::drag()).color(ui.c.text_quiet);
+            hint.width(Fill).align_x(iced::alignment::Horizontal::Right)
+        });
         let about = (env.ui.window.height * 0.22).clamp(120.0, 280.0);
         let about = container(scroll(
             ui,
@@ -1260,7 +1263,7 @@ impl Skins {
         .max_height(about);
         let content = column![
             self.stage(env),
-            row![outer, space().width(Fill), foot].align_y(Center),
+            row![outer, foot].spacing(20).align_y(Center),
             about
         ]
         .spacing(10);
