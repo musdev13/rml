@@ -22,8 +22,8 @@
 - [x] rmlib: обновление модов и плагинов сервера с откатом при сбое
 - [x] rmlib: сервер из `.mrpack`
 - [x] rml: `--server` в `modrinth install`, `resman mods`, `resman plugins`; `server install`
-- [ ] TUI: вкладка «Mods» или «Plugins» у сервера
-- [ ] TUI: сервер как цель на экране Modrinth
+- [x] TUI: вкладка «Mods» или «Plugins» у сервера
+- [x] TUI: сервер как цель на экране Modrinth
 - [x] Живая проверка: один сервер с модом и один с плагином
 - [x] Документация, ревью, `make check`
 - [x] PR rmlib и rml вмёржены в `dev`, ветки удалены

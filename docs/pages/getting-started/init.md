@@ -66,4 +66,4 @@ rml java list
 
 If no config warning is printed, the config is valid.
 
-**After updating `rml`, check the config once.** New releases may add config fields (for example, `auth_path` appeared in `rmlib` 0.10); an older `paths.json` will then produce a warning. Run `rml init --force` to rewrite it with the current defaults — this discards any custom paths you set.
+**After updating `rml`, check the config once.** New releases may add config fields (for example, `auth_path` appeared in `rmlib` 0.10); an older `paths.json` will then produce a warning. Run `rml init --force` to rewrite it with the current defaults. This discards any custom paths you set, and your changes in the standard icons, themes and languages. Without `--force`, `rml init` only adds the files that are missing, such as the languages for `rml gui`.
