@@ -2,10 +2,9 @@
 
 ## In a window
 
-With `rml-gui` or `rml-all` from the [releases](installation.md#releases):
+With `rml-gui` or `rml-all` from the [releases](installation.md#releases), open the file with a double click, or run:
 
 ```sh
-rml init
 rml gui
 ```
 

@@ -24,6 +24,14 @@ async fn run() {
     clap_complete::CompleteEnv::with_factory(cli::Cli::command)
         .shells(cli::powershell::SHELLS)
         .complete();
+    #[cfg(feature = "gui")]
+    if gui::launch::clicked() {
+        // The window needs the main thread, which this is
+        if let Err(e) = tokio::task::block_in_place(gui::launch::open) {
+            cli::fail(e);
+        }
+        return;
+    }
     if !cli::handle_cli().await {
         // Fails only if the output is gone
         let _ = cli::Cli::command().print_help();

@@ -4237,7 +4237,7 @@ dependencies = [
 
 [[package]]
 name = "rml"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "clap",
  "clap_complete",
@@ -4259,6 +4259,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "vt100",
+ "windows-sys 0.101.0",
  "zip",
 ]
 

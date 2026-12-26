@@ -1,6 +1,6 @@
 [package]
 name = "rml"
-version = "0.18.0"
+version = "0.18.1"
 authors = ["Mus <cuteemus@gmail.com>"]
 description = "Install and launch Minecraft Java Edition, manage profiles, mods and resource packs"
 edition = "2024"
@@ -26,7 +26,7 @@ resman-servers = ["resman", "rmlib/resman-servers"]
 resman-plugins = ["resman", "rmlib/resman-plugins"]
 server = ["instances", "rmlib/server"]
 tui = ["instances", "modrinth", "resman-mods", "dep:ratatui", "dep:ratatui-image", "dep:image", "dep:reqwest", "dep:vt100"]
-gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:rml-raster", "dep:sys-locale", "dep:image", "dep:reqwest", "dep:rfd"]
+gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:rml-raster", "dep:sys-locale", "dep:image", "dep:reqwest", "dep:rfd", "dep:windows-sys"]
 
 [dependencies]
 musutils = { path = "../musutils", features = ["vec", "types", "color"] }
@@ -62,6 +62,9 @@ required-features = ["server"]
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_System_Console"], optional = true }
 
 # Drawing in software: twenty times faster, also in the tests
 # Without it pictures, hashes and archives take many times longer
