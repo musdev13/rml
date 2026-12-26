@@ -164,16 +164,16 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
         .then(|| {
             let path = musutils::fs::expand(form.text(Field::Pack));
             let fits = path.is_absolute() && path.extension().is_some_and(|e| e == "mrpack");
-            fits.then_some(path).ok_or(words::BAD_PACK)
+            fits.then_some(path).ok_or(words::bad_pack())
         })
         .transpose()?;
     let name = form.text(Field::Name).to_string();
     let version = form.text(Field::Version);
     if pack.is_none() && name.is_empty() {
-        return Err(words::BAD_NAME);
+        return Err(words::bad_name());
     }
     if pack.is_none() && version.is_empty() {
-        return Err(words::BAD_VERSION);
+        return Err(words::bad_version());
     }
     let address = match form.who {
         Who::Local => Some(Address::Localhost),
@@ -181,7 +181,7 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
         Who::One => Some(
             form.text(Field::Address)
                 .parse::<Address>()
-                .map_err(|_| words::BAD_ADDRESS)?,
+                .map_err(|_| words::bad_address())?,
         ),
     };
     let number = |field, wrong| {
@@ -194,14 +194,14 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
             p.parse::<u16>()
                 .ok()
                 .filter(|p| *p > 0)
-                .ok_or(words::BAD_PORT)
+                .ok_or(words::bad_port())
         })
         .transpose()?;
     let mut set = Vec::new();
     for line in other.lines().filter(|l| !l.trim().is_empty()) {
-        let (key, value) = line.split_once('=').ok_or(words::BAD_LINE)?;
+        let (key, value) = line.split_once('=').ok_or(words::bad_line())?;
         if key.trim().is_empty() {
-            return Err(words::BAD_LINE);
+            return Err(words::bad_line());
         }
         set.push((key.trim().to_string(), value.to_string()));
     }
@@ -212,10 +212,10 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
         java: text(Field::Java).map(PathBuf::from),
         jvm_args: text(Field::Jvm),
         auto_restart: Some(form.auto_restart),
-        backup_before_start: number(Field::Keep, words::BAD_KEEP)?,
+        backup_before_start: number(Field::Keep, words::bad_keep())?,
         online_mode: form.offline.then_some(false),
         white_list: form.white_list.then_some(true),
-        max_players: number(Field::MaxPlayers, words::BAD_KEEP)?,
+        max_players: number(Field::MaxPlayers, words::bad_keep())?,
         gamemode: form.mode.map(|m| m.0),
         difficulty: form.difficulty.map(|d| d.0),
         motd: text(Field::Motd),
@@ -225,7 +225,8 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
     let core = match form.want {
         Want::Plain | Want::Pack => CoreChoice::default(),
         _ => {
-            let build = Some(form.build.as_str()).filter(|b| !b.is_empty() && *b != words::NEWEST);
+            let build =
+                Some(form.build.as_str()).filter(|b| !b.is_empty() && *b != words::newest());
             CoreChoice::new(form.core, build)
         }
     };
@@ -400,9 +401,9 @@ impl Page for ServerNew {
             Message::Browse(field) => {
                 let ask = match field {
                     Field::Pack => {
-                        Ask::file(words::PACK_FILE).filter((paths::ARCHIVES, &["mrpack"]))
+                        Ask::file(words::pack_file()).filter((paths::archives(), &["mrpack"]))
                     }
-                    _ => Ask::file(words::JAVA),
+                    _ => Ask::file(words::java()),
                 };
                 let typed = self.form.text.get(&field).map_or("", String::as_str);
                 return pick::ask(env, ask.from(typed), move |picked| {
@@ -451,7 +452,7 @@ impl Page for ServerNew {
             }
             Message::Create => {
                 if !self.form.eula {
-                    self.wrong = Some(words::EULA_NEEDED);
+                    self.wrong = Some(words::eula_needed());
                     return Effect::none();
                 }
                 let order = match order(&self.form, &self.other.text()) {
@@ -489,7 +490,7 @@ impl Page for ServerNew {
                 Section::Servers.title().to_string(),
                 Route::Section(Section::Servers),
             )],
-            ..Header::new(words::NEW)
+            ..Header::new(words::new())
         }
     }
 
@@ -507,10 +508,10 @@ impl Page for ServerNew {
         let want = segments(
             ui,
             [
-                (Want::Plain, Segment::Word(words::PLAIN)),
-                (Want::Mods, Segment::Word(words::MODS)),
-                (Want::Plugins, Segment::Word(words::PLUGINS)),
-                (Want::Pack, Segment::Word(words::FROM_PACK)),
+                (Want::Plain, Segment::Word(words::plain())),
+                (Want::Mods, Segment::Word(words::mods())),
+                (Want::Plugins, Segment::Word(words::plugins())),
+                (Want::Pack, Segment::Word(words::from_pack())),
             ],
             form.want,
             Message::Want,
@@ -520,9 +521,9 @@ impl Page for ServerNew {
             let path = field(Field::Pack, "pack", "~/Downloads/pack.mrpack");
             what = what.push(labelled(
                 ui,
-                words::PACK_FILE,
+                words::pack_file(),
                 path::with_browse(ui, path, Message::Browse(Field::Pack)),
-                Some(words::PACK_HELP),
+                Some(words::pack_help()),
                 None,
             ));
         } else {
@@ -539,9 +540,9 @@ impl Page for ServerNew {
             let failed = matches!(self.versions, Some(Err(_)));
             let version = labelled(
                 ui,
-                words::VERSION,
+                words::version(),
                 version,
-                failed.then_some(words::VERSIONS_FAILED),
+                failed.then_some(words::versions_failed()),
                 None,
             );
             let cores = cores(form.want);
@@ -549,46 +550,46 @@ impl Page for ServerNew {
                 what = what.push(version);
             } else {
                 let core = select(ui, cores, Some(CoreName(form.core)), |c| Message::Core(c.0));
-                let core = labelled(ui, words::CORE, core, None, None);
+                let core = labelled(ui, words::core(), core, None, None);
                 let build: Element<_> = match &self.builds {
                     Some(Ok(all)) if !all.is_empty() => {
-                        let mut ids = vec![words::NEWEST.to_string()];
+                        let mut ids = vec![words::newest().to_string()];
                         ids.extend(all.iter().map(|b| b.id.clone()));
                         let chosen = Some(form.build.clone()).filter(|b| !b.is_empty());
-                        let chosen = chosen.unwrap_or_else(|| words::NEWEST.into());
+                        let chosen = chosen.unwrap_or_else(|| words::newest().into());
                         select(ui, ids, Some(chosen), Message::Build)
                     }
-                    Some(Ok(_)) => ui.muted(words::NO_BUILD).color(ui.c.warning.text).into(),
+                    Some(Ok(_)) => ui.muted(words::no_build()).color(ui.c.warning.text).into(),
                     Some(Err(e)) => ui.muted(e.as_str()).color(ui.c.error.text).into(),
-                    None => ui.muted(words::NEWEST).into(),
+                    None => ui.muted(words::newest()).into(),
                 };
-                let build = labelled(ui, words::BUILD, build, None, None);
+                let build = labelled(ui, words::build(), build, None, None);
                 what = what.push(core).push(pair(version, build));
             }
         }
 
-        let name_help = (form.want == Want::Pack).then_some(words::PACK_NAME_HELP);
+        let name_help = (form.want == Want::Pack).then_some(words::pack_name_help());
         let name = field(Field::Name, "name", "");
         let chosen = Some(form.icon.as_str()).filter(|name| !name.is_empty());
         let icon = icon_grid(ui, &env.images, &self.icons, chosen, Message::Icon);
         let named = pair(
-            labelled(ui, words::NAME, name, name_help, None),
-            labelled(ui, words::ICON, icon, None, None),
+            labelled(ui, words::name(), name, name_help, None),
+            labelled(ui, words::icon(), icon, None, None),
         );
 
         let who = segments(
             ui,
             [
-                (Who::Local, Segment::Word(words::LOCAL)),
-                (Who::Every, Segment::Word(words::EVERY)),
-                (Who::One, Segment::Word(words::ONE)),
+                (Who::Local, Segment::Word(words::local())),
+                (Who::Every, Segment::Word(words::every())),
+                (Who::One, Segment::Word(words::one())),
             ],
             form.who,
             Message::Who,
         );
         let one = (form.who == Who::One).then(|| {
             let address = field(Field::Address, "address", "192.0.2.10");
-            labelled(ui, words::ONE, address, Some(words::ONE_HELP), None)
+            labelled(ui, words::one(), address, Some(words::one_help()), None)
         });
         let connect = column![
             who,
@@ -596,16 +597,16 @@ impl Page for ServerNew {
             pair(
                 labelled(
                     ui,
-                    words::PORT,
+                    words::port(),
                     field(Field::Port, "port", "25565"),
                     None,
                     None
                 ),
                 labelled(
                     ui,
-                    words::RAM,
+                    words::ram(),
                     field(Field::Ram, "ram", "4G"),
-                    Some(words::RAM_HELP),
+                    Some(words::ram_help()),
                     None
                 ),
             )
@@ -638,23 +639,29 @@ impl Page for ServerNew {
         );
         let rules = column![
             pair(
-                labelled(ui, words::GAMEMODE, mode, None, None),
-                labelled(ui, words::DIFFICULTY, level, None, None),
+                labelled(ui, words::gamemode(), mode, None, None),
+                labelled(ui, words::difficulty(), level, None, None),
             ),
             pair(
                 labelled(
                     ui,
-                    words::MAX_PLAYERS,
+                    words::max_players(),
                     field(Field::MaxPlayers, "max", "20"),
                     None,
                     None
                 ),
-                labelled(ui, words::SEED, field(Field::Seed, "seed", ""), None, None),
+                labelled(
+                    ui,
+                    words::seed(),
+                    field(Field::Seed, "seed", ""),
+                    None,
+                    None
+                ),
             )
         ]
         .spacing(12);
 
-        let toggle = text_button(ui, words::ADVANCED)
+        let toggle = text_button(ui, words::advanced())
             .icon(if self.advanced {
                 Icon::ChevronDown
             } else {
@@ -669,35 +676,41 @@ impl Page for ServerNew {
                 .size(ui.sm())
                 .height(96);
             column![
-                labelled(ui, words::MOTD, field(Field::Motd, "motd", ""), None, None),
-                switch(ui, words::WHITE_LIST, form.white_list, Message::WhiteList),
-                switch(ui, words::ACCOUNTS, !form.offline, Message::Accounts),
+                labelled(
+                    ui,
+                    words::motd(),
+                    field(Field::Motd, "motd", ""),
+                    None,
+                    None
+                ),
+                switch(ui, words::white_list(), form.white_list, Message::WhiteList),
+                switch(ui, words::accounts(), !form.offline, Message::Accounts),
                 switch(
                     ui,
-                    words::AUTO_RESTART,
+                    words::auto_restart(),
                     form.auto_restart,
                     Message::AutoRestart
                 ),
                 labelled(
                     ui,
-                    words::KEEP,
+                    words::keep(),
                     field(Field::Keep, "keep", ""),
-                    Some(words::KEEP_HELP),
+                    Some(words::keep_help()),
                     None
                 ),
                 labelled(
                     ui,
-                    words::JAVA,
+                    words::java(),
                     path::with_browse(
                         ui,
                         field(Field::Java, "java", ""),
                         Message::Browse(Field::Java),
                     ),
-                    Some(words::JAVA_HELP),
+                    Some(words::java_help()),
                     None
                 ),
-                labelled(ui, words::JVM, field(Field::Jvm, "jvm", ""), None, None),
-                labelled(ui, words::OTHER, other, None, None),
+                labelled(ui, words::jvm(), field(Field::Jvm, "jvm", ""), None, None),
+                labelled(ui, words::other(), other, None, None),
             ]
             .spacing(12)
         });
@@ -706,24 +719,29 @@ impl Page for ServerNew {
         let open = form.who != Who::Local;
         let version = form.text(Field::Version);
         let warnings = column![
-            open.then(|| note(ui, Icon::Info, ui.c.text_muted, words::FORWARD.to_string())),
-            (open && form.offline).then(|| warn(words::OPEN_WARNING)),
-            (form.want != Want::Pack && log4shell(version)).then(|| warn(words::LOG4SHELL)),
+            open.then(|| note(
+                ui,
+                Icon::Info,
+                ui.c.text_muted,
+                words::forward().to_string()
+            )),
+            (open && form.offline).then(|| warn(words::open_warning())),
+            (form.want != Want::Pack && log4shell(version)).then(|| warn(words::log4shell())),
             (form.core == ServerCore::Folia && form.want == Want::Plugins)
-                .then(|| warn(words::FOLIA)),
+                .then(|| warn(words::folia())),
         ]
         .spacing(8);
         let eula = column![
-            check(ui, words::EULA, form.eula, Message::Eula),
-            ui.small(words::EULA_WHY).color(ui.c.text_muted),
-            text_button(ui, words::EULA_LINK)
+            check(ui, words::eula(), form.eula, Message::Eula),
+            ui.small(words::eula_why()).color(ui.c.text_muted),
+            text_button(ui, words::eula_link())
                 .icon(Icon::Copy)
                 .small()
                 .ghost()
                 .on_press(Message::CopyEula),
         ]
         .spacing(4);
-        let create = text_button(ui, words::CREATE)
+        let create = text_button(ui, words::create())
             .icon(Icon::Plus)
             .primary()
             .on_press(Message::Create);
@@ -731,10 +749,10 @@ impl Page for ServerNew {
         let side = column![warnings, eula, wrong, create].spacing(16);
 
         let main = column![
-            section(ui, words::WANT, None, None, what),
-            section(ui, words::NAME_AND_ICON, None, None, named),
-            section(ui, words::CONNECT, None, None, connect),
-            section(ui, words::RULES, None, None, rules),
+            section(ui, words::want(), None, None, what),
+            section(ui, words::name_and_icon(), None, None, named),
+            section(ui, words::connect(), None, None, connect),
+            section(ui, words::rules(), None, None, rules),
             column![toggle, advanced].spacing(12),
         ]
         .spacing(24);

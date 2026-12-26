@@ -41,7 +41,7 @@ impl<'a, M: Clone + 'a> Dialog<'a, M> {
         let title = container(ui.heading(self.title, XL)).width(Fill);
         let head = row![
             title,
-            icon_button(ui, Icon::Close, strings::CLOSE, false, self.close)
+            icon_button(ui, Icon::Close, strings::close(), false, self.close)
         ]
         .spacing(12)
         .align_y(Center);
@@ -203,7 +203,9 @@ impl<M> Confirm<M> {
                 .spacing(ui.size.gap)
                 .into(),
             buttons: vec![
-                text_button(ui, strings::CANCEL).on_press(no.clone()).into(),
+                text_button(ui, strings::cancel())
+                    .on_press(no.clone())
+                    .into(),
                 if self.danger {
                     button.danger().into()
                 } else {
@@ -234,7 +236,7 @@ pub fn form<'a, M: Clone + 'a>(
         title: title.into(),
         body: labelled(ui, label, input, Some(help), wrong),
         buttons: vec![
-            text_button(ui, strings::CANCEL)
+            text_button(ui, strings::cancel())
                 .on_press(close.clone())
                 .into(),
             text_button(ui, button).primary().on_press(submit).into(),

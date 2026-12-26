@@ -94,8 +94,8 @@ fn run(
         .player_action(name, action, who, why)
         .map_err(error)?;
     Ok(match done {
-        PlayerDone::Sent(_) => words::SENT.into(),
-        PlayerDone::Removed => words::REMOVED.into(),
+        PlayerDone::Sent(_) => words::sent().into(),
+        PlayerDone::Removed => words::removed().into(),
     })
 }
 
@@ -130,8 +130,8 @@ impl ServerPage {
                 PlayerAction::Op => {
                     return Do::Confirm(Confirm {
                         title: words::op_what(&sanitize(&who)),
-                        text: words::OP_TEXT.into(),
-                        button: words::MAKE_OP,
+                        text: words::op_text().into(),
+                        button: words::make_op(),
                         danger: false,
                         word: None,
                         yes: Page::Players(Message::Do(action, Some(who), None)),
@@ -207,11 +207,11 @@ impl ServerPage {
             })
             .on_input_maybe(running.then_some(move |t| page(Message::Type(field, t))))
             .on_submit_maybe(running.then(|| page(Message::Add(field))));
-            let add = text_button(ui, words::ADD)
+            let add = text_button(ui, words::add())
                 .on_press_maybe(running.then(|| page(Message::Add(field))));
             Element::from(row![input, add].spacing(8).align_y(Center))
         };
-        let empty = || Element::from(ui.muted(words::EMPTY_LIST));
+        let empty = || Element::from(ui.muted(words::empty_list()));
         let rows = |all: Vec<Element<'a, Page>>| {
             if all.is_empty() {
                 empty()
@@ -227,17 +227,17 @@ impl ServerPage {
                 .map(|p| {
                     let op = lists.entries[1].iter().any(|e| &e.0 == p);
                     let (toggle, label) = if op {
-                        (PlayerAction::Deop, words::DEOP)
+                        (PlayerAction::Deop, words::deop())
                     } else {
-                        (PlayerAction::Op, words::MAKE_OP)
+                        (PlayerAction::Op, words::make_op())
                     };
                     person(
                         p,
                         "",
                         vec![
-                            small(words::KICK, PlayerAction::Kick, p).into(),
+                            small(words::kick(), PlayerAction::Kick, p).into(),
                             small(label, toggle, p).into(),
-                            small(words::BAN, PlayerAction::Ban, p).into(),
+                            small(words::ban(), PlayerAction::Ban, p).into(),
                         ],
                     )
                 })
@@ -247,17 +247,17 @@ impl ServerPage {
         };
         let online = section(
             ui,
-            words::ONLINE,
+            words::online_word(),
             running.then_some(server.players.len()),
             None,
             if running {
                 rows(online)
             } else {
-                ui.muted(words::WHILE_RUNNING).into()
+                ui.muted(words::while_running()).into()
             },
         );
 
-        let white = switch(ui, words::ON, lists.whitelisted_only, move |on| {
+        let white = switch(ui, words::on(), lists.whitelisted_only, move |on| {
             let action = if on {
                 PlayerAction::WhitelistOn
             } else {
@@ -273,7 +273,7 @@ impl ServerPage {
         };
         let whitelist = section(
             ui,
-            words::WHITELIST,
+            words::whitelist(),
             Some(lists.entries[0].len()),
             running.then_some(white),
             column![
@@ -281,37 +281,42 @@ impl ServerPage {
                     Field::Whitelist,
                     &self.players.whitelist,
                     "add-white",
-                    words::PLAYER_NAME
+                    words::player_name()
                 ),
-                rows(entries(0, PlayerAction::WhitelistRemove, words::REMOVE))
+                rows(entries(0, PlayerAction::WhitelistRemove, words::remove()))
             ]
             .spacing(8),
         );
         let ops = section(
             ui,
-            words::OPERATORS,
+            words::operators(),
             Some(lists.entries[1].len()),
             None,
             column![
-                adder(Field::Op, &self.players.op, "add-op", words::PLAYER_NAME),
-                rows(entries(1, PlayerAction::Deop, words::DEOP))
+                adder(Field::Op, &self.players.op, "add-op", words::player_name()),
+                rows(entries(1, PlayerAction::Deop, words::deop()))
             ]
             .spacing(8),
         );
-        let mut banned = entries(2, PlayerAction::Pardon, words::PARDON);
-        banned.extend(entries(3, PlayerAction::PardonIp, words::PARDON));
+        let mut banned = entries(2, PlayerAction::Pardon, words::pardon());
+        banned.extend(entries(3, PlayerAction::PardonIp, words::pardon()));
         let bans = section(
             ui,
-            words::BANS,
+            words::bans(),
             Some(banned.len()),
             None,
             column![
-                adder(Field::Ban, &self.players.ban, "add-ban", words::NAME_OR_IP),
+                adder(
+                    Field::Ban,
+                    &self.players.ban,
+                    "add-ban",
+                    words::name_or_ip()
+                ),
                 rows(banned)
             ]
             .spacing(8),
         );
-        let note = (!running).then(|| ui.muted(words::LISTS_STOPPED));
+        let note = (!running).then(|| ui.muted(words::lists_stopped()));
         let all = tiles(
             ui,
             columns(ui, 360.0).min(2),
@@ -335,8 +340,8 @@ pub(super) fn dialog<'a>(env: &'a Env, ask: &'a Ask) -> Dialog<'a, Page> {
     let ui = &env.ui;
     let who = sanitize(&ask.who);
     let (title, text, label) = match ask.action {
-        PlayerAction::Kick => (format!("{} {who}?", words::KICK), None, words::KICK),
-        _ => (words::ban_what(&who), Some(words::BAN_TEXT), words::BAN),
+        PlayerAction::Kick => (format!("{} {who}?", words::kick()), None, words::kick()),
+        _ => (words::ban_what(&who), Some(words::ban_text()), words::ban()),
     };
     let reason = input::field(ui, "reason", "", &ask.reason, false, |t| {
         Page::Players(Message::Reason(t))
@@ -344,7 +349,7 @@ pub(super) fn dialog<'a>(env: &'a Env, ask: &'a Ask) -> Dialog<'a, Page> {
     .on_submit(Page::Players(Message::Confirmed));
     let body = column![
         text.map(|t| ui.muted(t)),
-        input::labelled(ui, words::REASON, reason, None, None)
+        input::labelled(ui, words::reason(), reason, None, None)
     ]
     .spacing(12);
     let button = text_button(ui, label)

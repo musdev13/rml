@@ -295,7 +295,7 @@ pub fn preparation(
         title,
         Changed::Library,
         move |progress| async move {
-            progress.stage(strings::STAGE_ACCOUNT);
+            progress.stage(strings::stage_account());
             let instances = tokio::task::spawn_blocking(instances)
                 .await
                 .map_err(error)??;
@@ -310,7 +310,7 @@ pub fn preparation(
 
 fn report(progress: &Progress, event: PlayEvent) {
     match event {
-        PlayEvent::ResolvingLoader(_) => progress.stage(strings::STAGE_LOADER_FIND),
+        PlayEvent::ResolvingLoader(_) => progress.stage(strings::stage_loader_find()),
         PlayEvent::InstallingMinecraft { version } => {
             progress.stage(strings::minecraft(&clean(&version)));
         }

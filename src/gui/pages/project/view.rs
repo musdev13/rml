@@ -102,40 +102,45 @@ impl ProjectPage {
         let idle = !busy(env, &project.id);
         // What is offered first depends on what the target already has
         let install: Element<'a, Message> = match (self.here(), self.update_to()) {
-            (None, _) => text_button(ui, words::INSTALL)
+            (None, _) => text_button(ui, words::install())
                 .icon(Icon::Download)
                 .primary()
                 .on_press_maybe(idle.then(|| Message::Install(self.version.clone())))
                 .into(),
             (Some(_), Some(newer)) => text_button(
                 ui,
-                format!("{} {}", words::UPDATE_TO, sanitize(&newer.version_number)),
+                format!("{} {}", words::update_to(), sanitize(&newer.version_number)),
             )
             .icon(Icon::ArrowUp)
             .primary()
             .on_press_maybe(idle.then(|| Message::Install(Some(newer.id.clone()))))
             .into(),
-            (Some(_), None) => text_button(ui, words::OTHER_VERSIONS)
+            (Some(_), None) => text_button(ui, words::other_versions())
                 .ghost()
                 .on_press(Message::Tab(Tab::Versions))
                 .into(),
         };
         let actions = vec![
             install,
-            copy(Icon::Link, words::COPY_LINK, link),
-            copy(Icon::Copy, words::COPY_ID, project.id.clone()),
-            copy(Icon::Terminal, words::COPY_JSON, json),
+            copy(Icon::Link, words::copy_link(), link),
+            copy(Icon::Copy, words::copy_id(), project.id.clone()),
+            copy(Icon::Terminal, words::copy_json(), json),
         ];
         let target = self.target().map_or_else(
-            || words::NO_TARGET.to_string(),
-            |t| format!("{}: {} ({})", words::INTO, sanitize(&t.name), t.about()),
+            || words::no_target().to_string(),
+            |t| format!("{}: {} ({})", words::into(), sanitize(&t.name), t.about()),
         );
         let target = text_button(ui, target)
             .icon(Icon::Folder)
             .on_press(Message::Choose);
         let have: Option<Element<'a, Message>> = self.here().map(|have| {
             row![
-                badge(ui, Some(ui.c.success), Some(Icon::Check), words::INSTALLED),
+                badge(
+                    ui,
+                    Some(ui.c.success),
+                    Some(Icon::Check),
+                    words::installed()
+                ),
                 ui.text(sanitize(&have.number))
             ]
             .spacing(6)
@@ -145,17 +150,17 @@ impl ProjectPage {
         let fits: Option<Element<'a, Message>> =
             (data.kind() != "modpack" && have.is_none()).then(|| match self.suggested() {
                 Some(v) => ui
-                    .muted(format!("{} {}", words::FITS, sanitize(&v.version_number)))
+                    .muted(format!("{} {}", words::fits(), sanitize(&v.version_number)))
                     .into(),
-                None => ui.text(words::NO_FILE).color(ui.c.warning.text).into(),
+                None => ui.text(words::no_file()).color(ui.c.warning.text).into(),
             });
         let deps = self.deps.as_ref().and_then(|d| d.as_ref().ok());
         let tabs = [
-            (Tab::About, words::ABOUT, None),
-            (Tab::Versions, words::VERSIONS, Some(data.versions.len())),
+            (Tab::About, words::about(), None),
+            (Tab::Versions, words::versions(), Some(data.versions.len())),
             (
                 Tab::Dependencies,
-                words::DEPENDENCIES,
+                words::dependencies(),
                 deps.map(|d| d.len()),
             ),
         ];
@@ -186,18 +191,25 @@ impl ProjectPage {
         let ui = &env.ui;
         let entry = env.tasks.about(project)?;
         let (ink, detail) = match &entry.state {
-            State::Failed(e) => (ui.c.error.text, format!("{}. {e}", strings::TASK_FAILED)),
+            State::Failed(e) => (
+                ui.c.error.text,
+                format!("{}. {e}", strings::task_failed_word()),
+            ),
             State::Done(_) => (ui.c.success.text, entry.detail()),
             _ => (ui.c.text_muted, entry.detail()),
         };
         let button = if entry.can_stop() {
             let stop = Message::StopJob(entry.id);
-            Some(text_button(ui, strings::STOP).small().on_press(stop))
+            Some(text_button(ui, strings::stop()).small().on_press(stop))
         } else if entry.active() {
             None
         } else {
             let dismiss = Message::DismissJob(entry.id);
-            Some(text_button(ui, strings::DISMISS).small().on_press(dismiss))
+            Some(
+                text_button(ui, strings::dismiss())
+                    .small()
+                    .on_press(dismiss),
+            )
         };
         let bar = (entry.state == State::Running).then(|| progress(ui, entry.share(), 6.0));
         let words_of = column![
@@ -232,7 +244,7 @@ impl ProjectPage {
             let source = Source::Url(shot.url.clone());
             let content: Element<'a, Message> = match env.images.get(&source) {
                 Some(found) => image(found.handle.clone()).height(108).into(),
-                None => container(ui.muted(words::LOADING))
+                None => container(ui.muted(words::loading()))
                     .center_x(180)
                     .center_y(108)
                     .into(),
@@ -255,50 +267,50 @@ impl ProjectPage {
         .spacing(16);
 
         let numbers = [
-            (words::DOWNLOADS, project.downloads.to_string()),
-            (words::FOLLOWERS, project.followers.to_string()),
-            (words::CLIENT_SIDE, clean(&project.client_side)),
-            (words::SERVER_SIDE, clean(&project.server_side)),
-            (words::LOADER, clean(&project.loaders.join(", "))),
+            (words::downloads_word(), project.downloads.to_string()),
+            (words::followers(), project.followers.to_string()),
+            (words::client_side(), clean(&project.client_side)),
+            (words::server_side(), clean(&project.server_side)),
+            (words::loader(), clean(&project.loaders.join(", "))),
             (
-                words::GAME_VERSION,
+                words::game_version(),
                 match (project.game_versions.first(), project.game_versions.last()) {
                     (Some(old), Some(new)) => clean(&format!("{old} – {new}")),
                     _ => String::new(),
                 },
             ),
             (
-                words::LICENSE,
+                words::license(),
                 project
                     .license
                     .as_ref()
                     .map_or_else(String::new, |l| clean(&l.id)),
             ),
             (
-                words::UPDATED,
+                words::updated(),
                 project.updated.as_deref().map_or_else(String::new, date),
             ),
         ];
         let facts = numbers.into_iter().filter(|(_, v)| !v.is_empty());
         let facts = facts.map(|(name, value)| {
             row![
-                container(ui.text(name).color(ui.c.text_quiet)).width(112),
+                container(ui.text(name).color(ui.c.text_quiet)).width(144),
                 ui.text(value).width(Fill)
             ]
             .spacing(8)
             .into()
         });
         let links = [
-            (words::SOURCE, &project.source_url),
-            (words::ISSUES, &project.issues_url),
-            (words::WIKI, &project.wiki_url),
-            (words::DISCORD, &project.discord_url),
+            (words::source(), &project.source_url),
+            (words::issues(), &project.issues_url),
+            (words::wiki(), &project.wiki_url),
+            (words::discord(), &project.discord_url),
         ];
         let page = format!(
             "https://modrinth.com/{}/{}",
             project.project_type, project.slug
         );
-        let links = std::iter::once((words::PAGE, Some(page)))
+        let links = std::iter::once((words::page(), Some(page)))
             .chain(links.map(|(word, url)| (word, url.clone())));
         let links = links.filter_map(|(word, url)| {
             let url = super::text::web(url.as_deref()?)?;
@@ -323,9 +335,9 @@ impl ProjectPage {
         });
         let side = column![
             column(facts).spacing(7),
-            ui.heading(words::LINKS, LG),
+            ui.heading(words::links(), LG),
             row(links).spacing(6).wrap(),
-            (!data.team.is_empty()).then(|| ui.heading(words::TEAM, LG)),
+            (!data.team.is_empty()).then(|| ui.heading(words::team(), LG)),
             column(team).spacing(4)
         ]
         .spacing(12);
@@ -392,27 +404,27 @@ impl ProjectPage {
         let bar = row![
             filter(
                 env,
-                words::ALL_VERSIONS,
+                words::all_versions(),
                 games,
                 &filters.game,
                 Message::Game
             ),
             filter(
                 env,
-                words::ALL_LOADERS,
+                words::all_loaders(),
                 loaders,
                 &filters.loader,
                 Message::Loader
             ),
             filter(
                 env,
-                words::ALL_CHANNELS,
+                words::all_channels(),
                 channels,
                 &filters.channel,
                 Message::Channel
             ),
             space().width(Fill),
-            switch(ui, words::ONLY_FITS, filters.fits, Message::Fits),
+            switch(ui, words::only_fits(), filters.fits, Message::Fits),
         ]
         .spacing(8)
         .align_y(Center);
@@ -433,8 +445,8 @@ impl ProjectPage {
         });
         let shown: Vec<&Version> = shown.collect();
         if shown.is_empty() {
-            let none = ui.muted(words::NO_VERSIONS_TEXT);
-            return column![bar, ui.heading(words::NO_VERSIONS, LG), none]
+            let none = ui.muted(words::no_versions_text());
+            return column![bar, ui.heading(words::no_versions(), LG), none]
                 .spacing(12)
                 .into();
         }
@@ -443,9 +455,9 @@ impl ProjectPage {
         let rows = shown.iter().take(count).map(|v| {
             let chosen = suggested.as_ref() == Some(&v.id);
             let tone = if plan::fits(v, &fit) {
-                badge(ui, Some(ui.c.success), None, words::FITS)
+                badge(ui, Some(ui.c.success), None, words::fits())
             } else {
-                badge(ui, None, None, words::NO_FIT)
+                badge(ui, None, None, words::no_fit())
             };
             let name = column![
                 clamp(ui, sanitize(&v.version_number), 1).font(if chosen {
@@ -464,9 +476,14 @@ impl ProjectPage {
                 ui.small(date(&v.date_published)).color(ui.c.text_quiet),
                 tone,
                 if self.here().is_some_and(|have| have.version == v.id) {
-                    badge(ui, Some(ui.c.success), Some(Icon::Check), words::INSTALLED)
+                    badge(
+                        ui,
+                        Some(ui.c.success),
+                        Some(Icon::Check),
+                        words::installed(),
+                    )
                 } else {
-                    text_button(ui, words::INSTALL)
+                    text_button(ui, words::install())
                         .small()
                         .on_press_maybe(idle.then(|| Message::Install(Some(v.id.clone()))))
                         .into()
@@ -480,7 +497,7 @@ impl ProjectPage {
                 .into()
         });
         let more = (shown.len() > count).then(|| {
-            text_button(ui, strings::catalog::NEXT)
+            text_button(ui, strings::catalog::next())
                 .small()
                 .on_press(Message::More)
         });
@@ -490,9 +507,9 @@ impl ProjectPage {
     fn dependencies<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         let deps = match &self.deps {
-            None => return ui.muted(words::LOADING).into(),
+            None => return ui.muted(words::loading()).into(),
             Some(Err(e)) => return ui.text(e.as_str()).color(ui.c.error.text).into(),
-            Some(Ok(deps)) if deps.is_empty() => return ui.muted(words::NO_DEPENDENCIES).into(),
+            Some(Ok(deps)) if deps.is_empty() => return ui.muted(words::no_dependencies()).into(),
             Some(Ok(deps)) => deps,
         };
         let rows = deps.iter().map(|d| {
@@ -519,9 +536,14 @@ impl ProjectPage {
                 "incompatible" => Some(ui.c.error),
                 _ => None,
             };
-            let installed = d
-                .installed
-                .then(|| badge(ui, Some(ui.c.success), Some(Icon::Check), words::INSTALLED));
+            let installed = d.installed.then(|| {
+                badge(
+                    ui,
+                    Some(ui.c.success),
+                    Some(Icon::Check),
+                    words::installed(),
+                )
+            });
             let content = row![
                 tick,
                 slot(ui, 36.0, picture(mark, 36.0)),
@@ -544,10 +566,10 @@ impl ProjectPage {
                 .into()
         });
         let buttons = row![
-            text_button(ui, words::ALL_OPTIONAL)
+            text_button(ui, words::all_optional())
                 .small()
                 .on_press(Message::PickAll),
-            text_button(ui, words::INSTALL_TOGETHER)
+            text_button(ui, words::install_together())
                 .small()
                 .primary()
                 .on_press_maybe((!self.picked.is_empty()).then_some(Message::Install(None))),
@@ -562,7 +584,7 @@ impl ProjectPage {
             title,
             body,
             buttons: vec![
-                text_button(ui, strings::CLOSE)
+                text_button(ui, strings::close())
                     .on_press(Message::Close)
                     .into(),
             ],
@@ -581,25 +603,25 @@ impl ProjectPage {
             Open::Picture(source) => {
                 let body: Element<'a, Message> = match env.images.get(source) {
                     Some(found) => image(found.handle.clone()).width(Fill).into(),
-                    None => ui.muted(words::LOADING).into(),
+                    None => ui.muted(words::loading()).into(),
                 };
-                close(words::PICTURE.into(), body, false)
+                close(words::picture().into(), body, false)
             }
             Open::Version(id) => {
                 let v = self.data()?.versions.iter().find(|v| v.id == *id)?;
                 let files = v.files.iter().map(|f| sanitize(&f.filename));
                 let files: Vec<String> = files.collect();
                 let rows = [
-                    (words::VERSIONS, sanitize(&v.version_number)),
-                    (words::GAME_VERSION, made_for(v)),
-                    (words::UPDATED, date(&v.date_published)),
-                    (words::DOWNLOADS, v.downloads.to_string()),
+                    (words::versions(), sanitize(&v.version_number)),
+                    (words::game_version(), made_for(v)),
+                    (words::updated(), date(&v.date_published)),
+                    (words::downloads_word(), v.downloads.to_string()),
                     ("ID", sanitize(&v.id)),
-                    ("Files", files.join(", ")),
+                    (words::files_row(), files.join(", ")),
                 ];
                 let rows = rows.map(|(name, value)| {
                     row![
-                        container(ui.text(name).color(ui.c.text_quiet)).width(112),
+                        container(ui.text(name).color(ui.c.text_quiet)).width(144),
                         ui.text(value).width(Fill)
                     ]
                     .spacing(8)
@@ -609,7 +631,7 @@ impl ProjectPage {
                 let changes = ui.text(clean_lines(changes).join("\n"));
                 let body = column![
                     column(rows).spacing(7),
-                    text_button(ui, words::COPY_ID)
+                    text_button(ui, words::copy_id())
                         .small()
                         .on_press(Message::Copy(v.id.clone())),
                     changes
@@ -618,7 +640,7 @@ impl ProjectPage {
                 let mut dialog = close(sanitize(&v.name), body.into(), true);
                 let install = Message::Install(Some(v.id.clone()));
                 dialog.buttons.push(
-                    text_button(ui, words::INSTALL)
+                    text_button(ui, words::install())
                         .primary()
                         .on_press(install)
                         .into(),
@@ -643,7 +665,7 @@ impl ProjectPage {
         let into = self.target().filter(|_| !pack).map(|t| {
             ui.muted(format!(
                 "{}: {} ({})",
-                words::INTO,
+                words::into(),
                 sanitize(&t.name),
                 t.about()
             ))
@@ -656,7 +678,7 @@ impl ProjectPage {
             let chosen = planned.world.clone();
             Some(
                 column![
-                    ui.text(words::WORLD),
+                    ui.text(words::world()),
                     select(ui, planned.worlds.clone(), chosen, Message::World)
                 ]
                 .spacing(4)
@@ -675,9 +697,9 @@ impl ProjectPage {
             let field = path::with_browse(ui, field, Message::BrowseFolder);
             Some(input::labelled(
                 ui,
-                words::DOWNLOAD_TO,
+                words::download_to(),
                 field,
-                Some(words::WORLD_NOTE),
+                Some(words::world_note()),
                 None,
             ))
         } else {
@@ -685,11 +707,11 @@ impl ProjectPage {
         };
         let mut lines: Vec<Element<'a, Message>> = Vec::new();
         match &planned.plan {
-            None => lines.push(ui.muted(words::PLANNING).into()),
+            None => lines.push(ui.muted(words::planning()).into()),
             Some(Err(e)) => lines.push(ui.text(e.as_str()).color(ui.c.error.text).into()),
             Some(Ok(Plan::Pack { name, .. })) => {
                 lines.push(line("new", Some(ui.c.success), name.clone()));
-                lines.push(ui.muted(words::NEW_INSTANCE_PACK).into());
+                lines.push(ui.muted(words::new_instance_pack()).into());
             }
             Some(Ok(Plan::Mods { plan, server })) => {
                 for m in &plan.upgrades {
@@ -698,27 +720,43 @@ impl ProjectPage {
                 }
                 for m in &plan.added {
                     let text = format!("{} ({})", m.file, m.version);
-                    lines.push(line("add", Some(ui.c.success), clean(&text)));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("add"),
+                        Some(ui.c.success),
+                        clean(&text),
+                    ));
                 }
                 for problem in &plan.problems {
                     let text = clean(&problem.to_string());
-                    lines.push(line("problem", Some(ui.c.error), text));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("problem"),
+                        Some(ui.c.error),
+                        text,
+                    ));
                 }
                 for m in &plan.skipped {
                     let text = format!("{}: {}", m.file, m.reason);
-                    lines.push(line("kept", None, clean(&text)));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("kept"),
+                        None,
+                        clean(&text),
+                    ));
                 }
                 for m in &plan.other_loaders {
-                    lines.push(line("left out", None, clean(&m.to_string())));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("left out"),
+                        None,
+                        clean(&m.to_string()),
+                    ));
                 }
                 if plan.is_empty() {
-                    lines.push(ui.muted(words::NOTHING_TO_DO).into());
+                    lines.push(ui.muted(words::nothing_to_do()).into());
                 } else if server.is_none() {
-                    lines.push(ui.muted(words::SNAPSHOT_NOTE).into());
+                    lines.push(ui.muted(words::snapshot_note()).into());
                 }
                 if !plan.problems.is_empty() {
                     let on = planned.allow;
-                    lines.push(check(ui, words::ALLOW_PROBLEMS, on, Message::Allow));
+                    lines.push(check(ui, words::allow_problems(), on, Message::Allow));
                 }
             }
             Some(Ok(Plan::Files {
@@ -731,38 +769,46 @@ impl ProjectPage {
                 lines.push(ui.muted(clean(&dir.display().to_string())).into());
                 if let Some(old) = old {
                     let name = crate::shared::file_name(old);
-                    let text = format!("{} {}", words::REPLACES, sanitize(&name));
+                    let text = format!("{} {}", words::replaces(), sanitize(&name));
                     lines.push(ui.muted(text).into());
                 }
                 for file in files {
                     lines.push(if file.exists {
-                        line(words::EXISTS, Some(ui.c.warning), file.name.clone())
+                        line(words::exists(), Some(ui.c.warning), file.name.clone())
                     } else {
-                        line("add", Some(ui.c.success), file.name.clone())
+                        line(
+                            crate::gui::strings::shared::mark("add"),
+                            Some(ui.c.success),
+                            file.name.clone(),
+                        )
                     });
                 }
                 for project in skipped {
                     let text = format!("{project}: no_compatible_version");
-                    lines.push(line("left out", None, text));
+                    lines.push(line(
+                        crate::gui::strings::shared::mark("left out"),
+                        None,
+                        text,
+                    ));
                 }
                 if files.iter().any(|f| f.exists) {
                     let on = planned.replace;
-                    lines.push(check(ui, words::REPLACE, on, Message::Replace));
+                    lines.push(check(ui, words::replace(), on, Message::Replace));
                 }
             }
         }
         let install = self.ready().map(|_| Message::Apply);
         let title = data.map_or_else(String::new, |d| sanitize(&d.project.title));
         Dialog {
-            title: format!("{} {title}", words::INSTALL),
+            title: format!("{} {title}", words::install()),
             body: column![into, world, column(lines).spacing(6)]
                 .spacing(12)
                 .into(),
             buttons: vec![
-                text_button(ui, strings::CANCEL)
+                text_button(ui, strings::cancel())
                     .on_press(Message::Close)
                     .into(),
-                text_button(ui, words::INSTALL)
+                text_button(ui, words::install())
                     .primary()
                     .on_press_maybe(install)
                     .into(),

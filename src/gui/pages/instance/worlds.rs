@@ -17,6 +17,7 @@ use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
 use crate::gui::route::InstanceTab;
+use crate::gui::strings::size;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, link, text_button};
@@ -31,7 +32,7 @@ use crate::gui::widgets::{Element, icon, picture, slot};
 use crate::shared::content::{self, ServerRow};
 use crate::shared::images::Source;
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{date_of, error, size, versions};
+use crate::shared::{date_of, error, versions};
 
 const KEEP: &str = "instance-backup-keep";
 const SERVER_NAME: &str = "instance-server-name";
@@ -182,7 +183,7 @@ impl InstancePage {
             }
             Message::Backup => return self.back_up(env),
             Message::AskRestore(world, backup, bytes) => {
-                let name = format!("{world} restored");
+                let name = words::world_restored(&world);
                 let gone = self.data.as_ref().is_some_and(|data| {
                     let mut worlds = data.worlds.iter().flatten();
                     worlds.any(|w| w.name == world && w.path.is_none())
@@ -238,8 +239,8 @@ impl InstancePage {
                 }
                 return Do::Confirm(Confirm {
                     title: words::remove_what(&sanitize(&server.name)),
-                    text: words::REMOVE_SERVER_TEXT.into(),
-                    button: words::REMOVE,
+                    text: words::remove_server_text().into(),
+                    button: words::remove(),
                     danger: true,
                     word: None,
                     yes: Page::Worlds(Message::RemoveServer(server)),
@@ -250,7 +251,7 @@ impl InstancePage {
                 let Some(dir) = self.data.as_ref().map(|d| d.instance.dir.clone()) else {
                     return Effect::none();
                 };
-                let title = format!("{} {}", words::REMOVE, sanitize(&server.name));
+                let title = format!("{} {}", words::remove(), sanitize(&server.name));
                 return self.job(env, title, move |_| content::remove_server(&dir, &server));
             }
             Message::MoreServers => {
@@ -260,9 +261,9 @@ impl InstancePage {
             Message::OpenShot(path) => return Do::Open(path).into(),
             Message::AskDeleteShot(name) => {
                 return Do::Confirm(Confirm {
-                    title: words::DELETE_SHOT_TITLE.into(),
+                    title: words::delete_shot_title().into(),
                     text: clean(&name),
-                    button: words::DELETE_WORD,
+                    button: words::delete_word(),
                     danger: true,
                     word: None,
                     yes: Page::Worlds(Message::DeleteShot(name)),
@@ -274,7 +275,7 @@ impl InstancePage {
                     return Effect::none();
                 };
                 let work = move || content::delete(&dir, &name);
-                let job = Job::files(words::DELETE_SHOT, Changed::Library, work);
+                let job = Job::files(words::delete_shot(), Changed::Library, work);
                 return Do::Start(job).into();
             }
             Message::MoreShots => {
@@ -304,7 +305,7 @@ impl InstancePage {
             text => match text.parse::<u32>() {
                 Ok(n) if n > 0 => Some(n),
                 _ => {
-                    *wrong = Some(words::KEEP_WRONG);
+                    *wrong = Some(words::keep_wrong());
                     return Effect::none();
                 }
             },
@@ -323,8 +324,8 @@ impl InstancePage {
             }
         };
         let title = match &names[..] {
-            [one] => format!("{} {}", words::BACK_UP, sanitize(one)),
-            _ => words::BACK_UP_ALL.into(),
+            [one] => format!("{} {}", words::back_up(), sanitize(one)),
+            _ => words::back_up_all().into(),
         };
         self.open = None;
         let work = move || {
@@ -338,8 +339,8 @@ impl InstancePage {
                 }
             }
             Ok(match &names[..] {
-                [one] => format!("backed up {}", sanitize(one)),
-                all => format!("backed up {} worlds", all.len()),
+                [one] => words::backed_up_one(&sanitize(one)),
+                all => words::backed_up_many(all.len()),
             })
         };
         Do::Start(Job::files(title, Changed::Library, work).holds(self.game_key())).into()
@@ -372,7 +373,7 @@ impl InstancePage {
                 .filter(|w| w.path.is_some())
                 .any(|w| w.name.eq_ignore_ascii_case(name));
             if name.is_empty() || taken {
-                *wrong = Some(words::NAME_TAKEN);
+                *wrong = Some(words::name_taken());
                 return Effect::none();
             }
             options.as_name = Some(name.to_string());
@@ -384,14 +385,12 @@ impl InstancePage {
         if running && !force {
             return self.refused(env).unwrap_or_else(Effect::none);
         }
-        let title = format!("{} {}", words::RESTORE_GO, sanitize(&world));
+        let title = format!("{} {}", words::restore_go(), sanitize(&world));
         self.open = None;
         let work = move || {
             let done = Worlds::at(&dir).restore(&world, &options).map_err(error)?;
-            Ok(clean(&format!(
-                "restored {} from {}",
-                done.world, done.from.id
-            )))
+            let text = words::restored_world(&done.world, &done.from.id);
+            Ok(clean(&text))
         };
         Do::Start(Job::files(title, Changed::Library, work).holds(self.game_key())).into()
     }
@@ -407,9 +406,9 @@ impl InstancePage {
         };
         let (name, address) = (name.trim().to_string(), address.trim().to_string());
         *wrong = if name.is_empty() {
-            Some(words::NAME_NONE)
+            Some(words::name_none())
         } else if !address_fits(&address) {
-            Some(words::ADDRESS_WRONG)
+            Some(words::address_wrong())
         } else {
             None
         };
@@ -419,10 +418,10 @@ impl InstancePage {
         let Some(dir) = self.data.as_ref().map(|d| d.instance.dir.clone()) else {
             return Effect::none();
         };
-        let title = format!("{} {}", words::ADD_SERVER, sanitize(&name));
+        let title = format!("{} {}", words::add_server(), sanitize(&name));
         self.job(env, title, move |_| {
             Servers::at(&dir).add(&name, &address).map_err(error)?;
-            Ok(format!("added {}", clean(&name)))
+            Ok(words::added(&clean(&name)))
         })
     }
 
@@ -435,15 +434,15 @@ impl InstancePage {
             Err(e) => return unreadable(env, e, data.instance.dir.join("saves")),
         };
         if worlds.is_empty() {
-            let play = text_button(ui, words::PLAY_GO)
+            let play = text_button(ui, words::play_go())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Page::Play(false));
             return feedback::empty(
                 ui,
                 block("grass"),
-                words::NO_WORLDS,
-                words::NO_WORLDS_TEXT,
+                words::no_worlds(),
+                words::no_worlds_text(),
                 vec![
                     play.into(),
                     path::folder(ui, &data.instance.dir.join("saves"), Page::Path),
@@ -452,16 +451,16 @@ impl InstancePage {
         }
         let kept = data
             .keep
-            .map_or_else(|| words::NOT_BACKED.to_string(), words::kept);
+            .map_or_else(|| words::not_backed().to_string(), words::kept);
         let change = link(
             ui,
-            words::CHANGE,
+            words::change(),
             ui.md(),
             ui.c.accent_text,
             Page::Tab(InstanceTab::Settings),
         );
         let left = row![ui.muted(kept), change].spacing(8).align_y(Center);
-        let all = text_button(ui, words::BACK_UP_ALL)
+        let all = text_button(ui, words::back_up_all())
             .icon(Icon::Save)
             .on_press(Page::Worlds(Message::AskBackup(None)));
         let version = data.instance.config.version_id.as_deref();
@@ -486,7 +485,7 @@ impl InstancePage {
         let count = words::backup_count(world.backups.len());
         let about = match world.path {
             Some(_) => format!("{} · {count}", size(world.size)),
-            None => format!("{} · {count}", words::DELETED_WORLD),
+            None => format!("{} · {count}", words::deleted_world()),
         };
         let name = column![
             clamp(ui, sanitize(&world.name), 1).font(ui.fonts.medium),
@@ -500,9 +499,9 @@ impl InstancePage {
         let shown = self.worlds.open.contains(&world.name);
         let backups = (!world.backups.is_empty()).then(|| {
             let word = if shown {
-                words::HIDE_BACKUPS
+                words::hide_backups()
             } else {
-                words::BACKUPS
+                words::backups()
             };
             let shape = if shown {
                 Icon::ChevronUp
@@ -516,11 +515,11 @@ impl InstancePage {
         let there = world.path.is_some();
         let back_up = there.then(|| {
             let ask = Page::Worlds(Message::AskBackup(Some(world.name.clone())));
-            small(words::BACK_UP, Icon::Save, ask)
+            small(words::back_up(), Icon::Save, ask)
         });
         let play = (there && modern && !self.running(env)).then(|| {
             let message = Page::PlayWorld(world.name.clone());
-            small(words::PLAY_GO, Icon::Play, message)
+            small(words::play_go(), Icon::Play, message)
         });
         let place = world.path.clone();
         let place = place.map(|dir| path::small(ui, Act::Open(dir), Page::Path));
@@ -544,7 +543,7 @@ impl InstancePage {
             Err(e) => return unreadable(env, e, data.instance.dir.clone()),
         };
         let add = |primary: bool| {
-            let button = text_button(ui, words::ADD_SERVER)
+            let button = text_button(ui, words::add_server())
                 .icon(Icon::Plus)
                 .on_press(Page::Worlds(Message::AskServer));
             Element::from(if primary { button.primary() } else { button })
@@ -553,15 +552,15 @@ impl InstancePage {
             return feedback::empty(
                 ui,
                 block("server"),
-                words::NO_SERVERS,
-                words::NO_SERVERS_TEXT,
+                words::no_servers(),
+                words::no_servers_text(),
                 vec![add(true)],
             );
         }
         let count = PART + self.worlds.servers;
         let rows = servers.iter().take(count).map(|row| self.server(env, row));
         column![
-            bar(env, ui.muted(words::SERVERS_TEXT), vec![add(false)]),
+            bar(env, ui.muted(words::servers_text()), vec![add(false)]),
             list(ui, rows),
             more(
                 env,
@@ -579,21 +578,21 @@ impl InstancePage {
         let mark = own.unwrap_or_else(|| block("unknown"));
         let words_of = column![
             clamp(ui, row.name.as_str(), 1).font(ui.fonts.medium),
-            clamp(ui, row.about.as_str(), 1)
+            clamp(ui, crate::gui::strings::shared::about(&row.about), 1)
                 .size(ui.sm())
                 .font(ui.fonts.mono)
                 .color(ui.c.text_muted)
         ]
         .width(Fill);
         let join = row.server.as_ref().map(|server| {
-            text_button(ui, words::JOIN)
+            text_button(ui, words::join())
                 .small()
                 .icon(Icon::Play)
                 .on_press_maybe((!self.running(env)).then(|| Page::Join(server.address.clone())))
         });
         let remove = row.server.as_ref().map(|server| {
             let ask = Page::Worlds(Message::AskRemoveServer(server.clone()));
-            icon_button(ui, Icon::Trash, words::REMOVE, true, ask)
+            icon_button(ui, Icon::Trash, words::remove(), true, ask)
         });
         let slot = slot(ui, 36.0, picture(mark, 36.0));
         row![slot, words_of, join, remove]
@@ -613,8 +612,8 @@ impl InstancePage {
             return feedback::empty(
                 ui,
                 block("chest"),
-                words::NO_SHOTS,
-                words::NO_SHOTS_TEXT,
+                words::no_shots(),
+                words::no_shots_text(),
                 vec![path::folder(
                     ui,
                     &data.instance.dir.join("screenshots"),
@@ -622,7 +621,7 @@ impl InstancePage {
                 )],
             );
         };
-        let open = text_button(ui, words::OPEN_NEWEST)
+        let open = text_button(ui, words::open_newest())
             .icon(Icon::External)
             .on_press(Page::Worlds(Message::OpenShot(newest.path.clone())));
         let count = SHOTS + self.worlds.shots;
@@ -683,16 +682,26 @@ pub(super) fn view_shot<'a>(env: &'a Env, row: &'a Row, width: f32) -> Element<'
 
 fn shot<'a>(env: &'a Env, row: &'a Row, width: f32) -> Element<'a, Page> {
     let ui = &env.ui;
-    let size = row.badges.first().map_or("", String::as_str);
-    let caption = clamp(ui, format!("{} · {size}", row.about), 1)
-        .size(ui.sm())
-        .color(ui.c.text_muted);
+    let size = row
+        .badges
+        .first()
+        .map_or_else(String::new, |s| crate::gui::strings::size_text(s));
+    let caption = clamp(
+        ui,
+        format!(
+            "{} · {size}",
+            crate::gui::strings::shared::about(&row.about)
+        ),
+        1,
+    )
+    .size(ui.sm())
+    .color(ui.c.text_muted);
     let open = Page::Worlds(Message::OpenShot(row.path.clone()));
     let delete = Page::Worlds(Message::AskDeleteShot(row.file.clone()));
     let under = row![
         container(caption).width(Fill),
-        icon_button(ui, Icon::External, words::OPEN_VIEWER, true, open),
-        icon_button(ui, Icon::Trash, words::DELETE_SHOT, true, delete),
+        icon_button(ui, Icon::External, words::open_viewer(), true, open),
+        icon_button(ui, Icon::Trash, words::delete_shot(), true, delete),
         path::small(ui, Act::Show(row.path.clone()), Page::Path),
     ]
     .spacing(4)
@@ -702,19 +711,19 @@ fn shot<'a>(env: &'a Env, row: &'a Row, width: f32) -> Element<'a, Page> {
 
 fn backup<'a>(env: &'a Env, world: &'a World, b: &'a BackupInfo) -> Element<'a, Page> {
     let ui = &env.ui;
-    let reason = match b.reason {
-        BackupReason::Launch => "before a launch",
-        BackupReason::Restore => "before a restore",
-        BackupReason::Update => "before a version change",
-        _ => "by hand",
+    let made = match b.reason {
+        BackupReason::Launch => words::made_launch,
+        BackupReason::Restore => words::made_restore,
+        BackupReason::Update => words::made_update,
+        _ => words::made_hand,
     };
     let words_of = column![
         ui.text(format!("{} UTC", date_of(b.created))),
-        ui.small(format!("Made {reason} · {}", size(b.size)))
+        ui.small(made(&size(b.size)))
     ]
     .width(Fill);
     let ask = Message::AskRestore(world.name.clone(), b.id.clone(), b.size);
-    let restore = text_button(ui, words::RESTORE)
+    let restore = text_button(ui, words::restore())
         .small()
         .on_press(Page::Worlds(ask));
     row![words_of, restore]
@@ -733,23 +742,23 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             force,
             wrong,
         } => {
-            let field = input::field(ui, KEEP, strings::ALL, keep, wrong.is_some(), |t| {
+            let field = input::field(ui, KEEP, strings::all(), keep, wrong.is_some(), |t| {
                 Page::Worlds(Message::Keep(t))
             })
             .on_submit(Page::Worlds(Message::Backup));
             let body = column![
-                labelled(ui, words::KEEP, field, Some(words::KEEP_HELP), *wrong),
-                check(ui, words::FORCE_BACKUP, *force, |on| {
+                labelled(ui, words::keep(), field, Some(words::keep_help()), *wrong),
+                check(ui, words::force_backup(), *force, |on| {
                     Page::Worlds(Message::Force(on))
                 }),
                 space(),
             ]
             .spacing(12);
             let title = world.as_ref().map_or_else(
-                || words::BACK_UP_ALL.to_string(),
-                |w| format!("{} {}", words::BACK_UP, sanitize(w)),
+                || words::back_up_all().to_string(),
+                |w| format!("{} {}", words::back_up(), sanitize(w)),
             );
-            let go = (words::BACK_UP, false, Page::Worlds(Message::Backup));
+            let go = (words::back_up(), false, Page::Worlds(Message::Backup));
             form(env, title, body, Some(go))
         }
         Dialogs::Restore {
@@ -762,28 +771,28 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             wrong,
         } => {
             let choices = [
-                (false, Segment::Word(words::REPLACE)),
-                (true, Segment::Word(words::AS_COPY)),
+                (false, Segment::Word(words::replace())),
+                (true, Segment::Word(words::as_copy())),
             ];
             let choose = segments(ui, choices, *copy, |on| Page::Worlds(Message::AsCopy(on)));
             let field = copy.then(|| {
                 let field = input::field(ui, SERVER_NAME, "", name, wrong.is_some(), |t| {
                     Page::Worlds(Message::NewName(t))
                 });
-                labelled(ui, words::WORLD_NAME, field, None, *wrong)
+                labelled(ui, words::world_name(), field, None, *wrong)
             });
             let body = column![
-                ui.muted(format!("Backup {} · {}", sanitize(backup), size(*bytes))),
+                ui.muted(words::backup_of(&sanitize(backup), &size(*bytes))),
                 choose,
                 field,
-                check(ui, words::FORCE_RESTORE, *force, |on| {
+                check(ui, words::force_restore(), *force, |on| {
                     Page::Worlds(Message::Force(on))
                 }),
-                ui.muted(words::RESTORE_NOTE),
+                ui.muted(words::restore_note()),
             ]
             .spacing(12);
-            let title = format!("{} {}", words::RESTORE_GO, sanitize(world));
-            let go = (words::RESTORE_GO, false, Page::Worlds(Message::Restore));
+            let title = format!("{} {}", words::restore_go(), sanitize(world));
+            let go = (words::restore_go(), false, Page::Worlds(Message::Restore));
             form(env, title, body, Some(go))
         }
         Dialogs::AddServer {
@@ -791,9 +800,14 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             address,
             wrong,
         } => {
-            let name = input::field(ui, SERVER_NAME, "Friends", name, false, |t| {
-                Page::Worlds(Message::ServerName(t))
-            })
+            let name = input::field(
+                ui,
+                SERVER_NAME,
+                crate::gui::strings::friends(),
+                name,
+                false,
+                |t| Page::Worlds(Message::ServerName(t)),
+            )
             .on_submit(Page::Worlds(Message::AddServer));
             let address = input::field(
                 ui,
@@ -806,18 +820,18 @@ pub(super) fn dialog<'a>(env: &'a Env, data: &'a Data, open: &'a Dialogs) -> Dia
             .font(ui.fonts.mono)
             .on_submit(Page::Worlds(Message::AddServer));
             let body = column![
-                labelled(ui, words::NAME, name, None, None),
+                labelled(ui, words::name(), name, None, None),
                 labelled(
                     ui,
-                    words::ADDRESS,
+                    words::address(),
                     address,
-                    Some(words::ADDRESS_HELP),
+                    Some(words::address_help()),
                     *wrong
                 ),
             ]
             .spacing(12);
-            let add = (words::ADD_SERVER, false, Page::Worlds(Message::AddServer));
-            form(env, words::ADD_SERVER_TITLE, body, Some(add))
+            let add = (words::add_server(), false, Page::Worlds(Message::AddServer));
+            form(env, words::add_server_title(), body, Some(add))
         }
     }
 }

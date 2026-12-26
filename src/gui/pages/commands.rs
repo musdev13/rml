@@ -153,7 +153,7 @@ impl Commands {
     fn start(&mut self, invocation: Invocation) -> Effect<Message> {
         if invocation.terminal {
             return match terminal::open(&invocation) {
-                Ok(()) => Effect::toast(Tone::Info, words::IN_TERMINAL),
+                Ok(()) => Effect::toast(Tone::Info, words::in_terminal()),
                 Err(e) => Effect::toast(Tone::Error, e),
             };
         }
@@ -191,7 +191,7 @@ impl Commands {
     /// loses something.
     fn submit(&mut self, env: &Env) -> Effect<Message> {
         if self.running() {
-            return Effect::toast(Tone::Warning, words::BUSY);
+            return Effect::toast(Tone::Warning, words::busy());
         }
         let Some(form) = &mut self.form else {
             return Effect::none();
@@ -212,12 +212,12 @@ impl Commands {
         // The game is started without questions
         invocation.terminal &= wanted.spec.path.first().is_none_or(|p| p != "run");
         let refused = if wanted.exposes() {
-            Some(words::EXPOSES)
+            Some(words::exposes())
         } else if invocation.terminal && !terminal::takes(&invocation) {
-            Some(words::NEEDS_TERMINAL)
+            Some(words::needs_terminal())
         } else if env.offline && wanted.spec.title() == "server status" && wanted.flag("public_ip")
         {
-            Some(words::OFFLINE_IP)
+            Some(words::offline_ip())
         } else {
             None
         };
@@ -235,7 +235,7 @@ impl Commands {
         Do::Confirm(Confirm {
             title: words::confirm_title(&wanted.spec.title()),
             text: lines.join("\n"),
-            button: words::RUN_IT,
+            button: words::run_it(),
             danger: true,
             word: None,
             yes: Message::Confirmed,
@@ -286,9 +286,9 @@ impl Commands {
             );
         }
         if rows.is_empty() {
-            rows.push(ui.small(words::NONE_MATCHES).into());
+            rows.push(ui.small(words::none_matches()).into());
         }
-        let field = search(ui, FIND, words::FIND, &self.find, 232.0, Message::Find);
+        let field = search(ui, FIND, words::find(), &self.find, 232.0, Message::Find);
         column![
             field,
             dialog::scroll(ui, column(rows).padding(iced::Padding::ZERO.right(8))).height(Fill)
@@ -306,7 +306,7 @@ impl Commands {
             return form
                 .suggest
                 .waiting
-                .then(|| ui.small(strings::LOADING).into());
+                .then(|| ui.small(strings::loading()).into());
         }
         let more = found.len().saturating_sub(SUGGESTED);
         let chips = found.into_iter().take(SUGGESTED).enumerate();
@@ -334,7 +334,7 @@ impl Commands {
         let field = &form.spec.fields[at];
         let required = field
             .required
-            .then(|| ui.small(words::REQUIRED).color(ui.c.warning.text));
+            .then(|| ui.small(words::required()).color(ui.c.warning.text));
         let head = row![
             ui.text(field.label.as_str()).font(ui.fonts.medium),
             required
@@ -377,18 +377,18 @@ impl Commands {
             icon_button(
                 ui,
                 Icon::ChevronDown,
-                words::SUGGEST,
+                words::suggest(),
                 false,
                 Message::Suggest(at),
             )
         });
         let control: Element<'a, Message> = match (&form.values[at], &field.kind) {
             (Value::Flag(on), _) => {
-                let word = if *on { strings::ON } else { strings::OFF };
+                let word = if *on { strings::on() } else { strings::off() };
                 switch(ui, word, *on, move |on| Message::Flag(at, on))
             }
             (Value::Choice(chosen), Kind::Choice(values)) => {
-                let mut options = vec![words::NOT_SET.to_string()];
+                let mut options = vec![words::not_set().to_string()];
                 options.extend(values.iter().map(|v| v.0.clone()));
                 let now = options[chosen.map_or(0, |i| i + 1)].clone();
                 let all = options.clone();
@@ -431,7 +431,7 @@ impl Commands {
         let none = form
             .values
             .is_empty()
-            .then(|| ui.muted(words::NO_ARGUMENTS));
+            .then(|| ui.muted(words::no_arguments()));
         let body = column![head, none, column(fields).spacing(16)]
             .spacing(16)
             .padding(iced::Padding::ZERO.right(16).bottom(8));
@@ -440,10 +440,10 @@ impl Commands {
         let wrong = form
             .error
             .as_ref()
-            .map(|e| feedback::banner(ui, Tone::Error, words::CANNOT_RUN, e, None));
+            .map(|e| feedback::banner(ui, Tone::Error, words::cannot_run(), e, None));
         let exposed = form
             .exposes()
-            .then(|| ui.small(words::EXPOSES).color(ui.c.warning.text));
+            .then(|| ui.small(words::exposes()).color(ui.c.warning.text));
         let preview = row![
             container(
                 ui.sized(line.clone(), ui.sm())
@@ -454,7 +454,7 @@ impl Commands {
             icon_button(
                 ui,
                 Icon::Copy,
-                strings::COPY_COMMAND,
+                strings::copy_command(),
                 true,
                 Message::Copy(line)
             )
@@ -462,11 +462,11 @@ impl Commands {
         .spacing(8)
         .align_y(Center);
         let buttons = row![
-            text_button(ui, words::CLEAR)
+            text_button(ui, words::clear())
                 .ghost()
                 .on_press(Message::Clear),
             space().width(Fill),
-            text_button(ui, words::RUN)
+            text_button(ui, words::run())
                 .icon(Icon::Play)
                 .primary()
                 .on_press_maybe((!self.running()).then_some(Message::Run)),
@@ -487,14 +487,14 @@ impl Commands {
     fn output<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         let (status, color) = match &self.outcome {
-            _ if self.ran.is_empty() => (words::NOTHING_RAN.into(), ui.c.text_quiet),
+            _ if self.ran.is_empty() => (words::nothing_ran().into(), ui.c.text_quiet),
             _ if self.running() => (words::running(&self.ran), ui.c.text),
             Some(Ok(())) => (words::done(&self.ran), ui.c.success.text),
             Some(Err(e)) => (words::failed(&self.ran, e), ui.c.error.text),
             None => (self.ran.clone(), ui.c.text_quiet),
         };
         let stop = self.running().then(|| {
-            text_button(ui, strings::STOP)
+            text_button(ui, strings::stop())
                 .icon(Icon::Stop)
                 .on_press(Message::Stop)
         });
@@ -630,7 +630,7 @@ impl Page for Commands {
             Message::Printed(..) | Message::Ended(..) => {}
             Message::Scrolled(position) => self.position.moved(position),
             Message::Copy(text) => {
-                return Effect::toast(Tone::Success, strings::COPIED)
+                return Effect::toast(Tone::Success, strings::copied())
                     .and(Do::Run(iced::clipboard::write(text)));
             }
         }
@@ -647,23 +647,23 @@ impl Page for Commands {
     fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
         let ui = &env.ui;
         let output = if self.running() {
-            words::OUTPUT_RUNNING
+            words::output_running()
         } else {
-            words::OUTPUT
+            words::output()
         };
         Header {
-            subtitle: words::SUBTITLE.into(),
+            subtitle: words::subtitle().into(),
             tabs: Some(tabs(
                 ui,
                 [
-                    (Tab::Form, words::ARGUMENTS, None),
+                    (Tab::Form, words::arguments(), None),
                     (Tab::Output, output, None),
                 ],
                 self.tab,
                 Message::Tab,
             )),
             fill: true,
-            ..Header::new(strings::NAV_COMMANDS)
+            ..Header::new(strings::nav_commands())
         }
     }
 
@@ -675,8 +675,8 @@ impl Page for Commands {
             (Tab::Form, None) => feedback::notice(
                 ui,
                 crate::gui::widgets::icon(Icon::Terminal, 40.0, ui.c.text_quiet).into(),
-                words::CHOOSE.into(),
-                words::CHOOSE_TEXT.into(),
+                words::choose().into(),
+                words::choose_text().into(),
                 Vec::new(),
             ),
         };

@@ -52,7 +52,7 @@ async fn background<T: Send + 'static>(
 ) -> Outcome<T> {
     tokio::task::spawn_blocking(work)
         .await
-        .unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()))
+        .unwrap_or_else(|_| Err(strings::internal_error().into()))
         .map_err(|e| clean(&e))
 }
 
@@ -111,13 +111,13 @@ impl Row {
 
     fn word(&self) -> &'static str {
         match self.state {
-            ServerState::Stopped => words::STOPPED,
-            ServerState::Starting => words::STARTING,
-            ServerState::Running => words::RUNNING,
-            ServerState::Stopping => words::STOPPING,
-            ServerState::Crashed => words::CRASHED,
-            ServerState::Orphaned => words::ORPHANED,
-            _ => words::UNKNOWN,
+            ServerState::Stopped => words::stopped(),
+            ServerState::Starting => words::starting(),
+            ServerState::Running => words::running(),
+            ServerState::Stopping => words::stopping(),
+            ServerState::Crashed => words::crashed(),
+            ServerState::Orphaned => words::orphaned(),
+            _ => words::unknown(),
         }
     }
 
@@ -234,7 +234,7 @@ impl Pending {
                 let busy = self.of(&name);
                 if busy.is_some_and(|doing| action != HostAction::Kill || doing == HostAction::Kill)
                 {
-                    return Effect::toast(Kind::Info, words::WAIT);
+                    return Effect::toast(Kind::Info, words::wait());
                 }
                 self.0.push((name.clone(), action));
                 return Do::Run(Task::future(async move {
@@ -275,30 +275,30 @@ fn ask(row: &Row, action: HostAction) -> Effect<Control> {
     let players = row.players.join(", ");
     match action {
         HostAction::Start { .. } if !row.eula => confirm(
-            words::EULA_TITLE.into(),
-            words::EULA_TEXT.into(),
-            words::EULA_BUTTON,
+            words::eula_title().into(),
+            words::eula_text().into(),
+            words::eula_button(),
             false,
             HostAction::Start { accept_eula: true },
         ),
         HostAction::Stop if !row.players.is_empty() => confirm(
             words::stop_what(&row.name),
             words::gone(&players),
-            words::STOP_BUTTON,
+            words::stop_button(),
             false,
             action,
         ),
         HostAction::Restart if !row.players.is_empty() => confirm(
             words::restart_what(&row.name),
             words::gone(&players),
-            words::RESTART,
+            words::restart(),
             false,
             action,
         ),
         HostAction::Kill => confirm(
             words::kill_what(&row.name),
-            words::KILL_TEXT.into(),
-            words::KILL_BUTTON,
+            words::kill_text().into(),
+            words::kill_button(),
             true,
             action,
         ),
@@ -324,25 +324,25 @@ fn controls<'a, M: Clone + 'a>(
             icon_button(
                 ui,
                 Icon::Refresh,
-                words::RESTART,
+                words::restart(),
                 false,
                 ask(HostAction::Restart),
             ),
-            button(strings::STOP, Icon::Stop, HostAction::Stop).into(),
+            button(strings::stop(), Icon::Stop, HostAction::Stop).into(),
         ],
-        ServerState::Starting => vec![button(strings::STOP, Icon::Stop, HostAction::Stop).into()],
-        ServerState::Stopping => vec![button(words::KILL, Icon::Stop, HostAction::Kill).into()],
+        ServerState::Starting => vec![button(strings::stop(), Icon::Stop, HostAction::Stop).into()],
+        ServerState::Stopping => vec![button(words::kill(), Icon::Stop, HostAction::Kill).into()],
         ServerState::Orphaned => vec![
-            button(words::KILL, Icon::Stop, HostAction::Kill)
+            button(words::kill(), Icon::Stop, HostAction::Kill)
                 .danger()
                 .into(),
         ],
         ServerState::Crashed => vec![
-            button(words::START_AGAIN, Icon::Play, start)
+            button(words::start_again(), Icon::Play, start)
                 .primary()
                 .into(),
         ],
-        _ => vec![button(words::START, Icon::Play, start).primary().into()],
+        _ => vec![button(words::start(), Icon::Play, start).primary().into()],
     }
 }
 
@@ -350,8 +350,8 @@ fn controls<'a, M: Clone + 'a>(
 fn delete<M>(name: &str, yes: M) -> Effect<M> {
     Do::Confirm(Confirm {
         title: words::delete_what(name),
-        text: words::DELETE_TEXT.into(),
-        button: words::DELETE_BUTTON,
+        text: words::delete_text().into(),
+        button: words::delete_button(),
         danger: true,
         word: Some(name.to_string()),
         yes,
@@ -371,11 +371,11 @@ fn delete_job(env: &Env, name: String) -> Job {
 /// What an installation of a server reports.
 fn report(progress: &Progress, event: ServerEvent) {
     match event {
-        ServerEvent::DownloadingServer { .. } => progress.stage(words::DOWNLOADING),
-        ServerEvent::InstallingJava { .. } => progress.stage(strings::STAGE_JAVA),
+        ServerEvent::DownloadingServer { .. } => progress.stage(words::downloading()),
+        ServerEvent::InstallingJava { .. } => progress.stage(strings::stage_java()),
         ServerEvent::Install(event) => progress.install(event),
-        ServerEvent::DownloadingLibraries { .. } => progress.stage(words::LIBRARIES),
-        ServerEvent::RunningInstaller { .. } => progress.stage(words::INSTALLER),
+        ServerEvent::DownloadingLibraries { .. } => progress.stage(words::libraries()),
+        ServerEvent::RunningInstaller { .. } => progress.stage(words::installer()),
         _ => {}
     }
 }

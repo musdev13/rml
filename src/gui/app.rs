@@ -41,6 +41,7 @@ pub struct Services {
 impl Services {
     pub fn of_user() -> Self {
         let dir = musutils::fs::config::config_dir("rml");
+        super::lang::load(&crate::langs::dir());
         Self {
             store: Store::at(dir.join("gui.json")),
             themes: Themes::load(&dir.join("themes")),
@@ -152,6 +153,7 @@ impl App {
             instances,
         } = services;
         let (prefs, problem) = store.load();
+        super::lang::set(&prefs.language);
         let ui = Ui::new(&prefs, themes.named(&prefs.theme), true, SIZE);
         let mut app = Self {
             pages: Pages::default(),
@@ -195,7 +197,9 @@ impl App {
             .iter()
             .map(|path| strings::theme_broken(path))
             .collect();
-        for problem in problem.into_iter().chain(broken) {
+        let languages = super::lang::problems().iter();
+        let languages = languages.map(|path| strings::lang_broken(path));
+        for problem in problem.into_iter().chain(broken).chain(languages) {
             app.toast(Toast::new(Kind::Warning, problem));
         }
         let page = app.open();
@@ -212,7 +216,7 @@ impl App {
     }
 
     pub fn title(&self) -> String {
-        strings::APP.into()
+        strings::app().into()
     }
 
     pub fn theme(&self) -> iced::Theme {
@@ -391,6 +395,7 @@ impl App {
         let chosen = self.env.themes.named(&prefs.theme);
         let theme = self.preview.as_ref().unwrap_or(chosen);
         self.env.ui = Ui::new(prefs, theme, dark, self.env.ui.window);
+        super::lang::set(&prefs.language);
     }
 
     fn open(&mut self) -> Task<Message> {
@@ -570,7 +575,7 @@ impl App {
         Task::future(async move {
             let file = path.clone();
             let read = tokio::task::spawn_blocking(move || picture(&file)).await;
-            let read = read.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+            let read = read.unwrap_or_else(|_| Err(strings::internal_error().into()));
             Message::Picture(path, read)
         })
     }
@@ -585,7 +590,7 @@ impl App {
             return Task::none();
         }
         if self.env.tasks.holds(&key) {
-            self.toast(Toast::new(Kind::Warning, strings::PLAY_HELD));
+            self.toast(Toast::new(Kind::Warning, strings::play_held()));
             return Task::none();
         }
         if !self.env.games.is_active(&key) {
@@ -708,8 +713,8 @@ impl App {
             GameState::Preparing(job) => self.stop_task(job),
             GameState::Running => self.ask(Confirm {
                 title: strings::stop_what(&game.spec.title),
-                text: strings::STOP_GAME.into(),
-                button: strings::STOP,
+                text: strings::stop_game().into(),
+                button: strings::stop(),
                 danger: true,
                 word: None,
                 yes: Answer::StopGame(key),
@@ -746,9 +751,9 @@ impl App {
             return self.leave();
         }
         self.ask(Confirm {
-            title: strings::QUIT.into(),
+            title: strings::quit().into(),
             text: strings::quit_text(&names),
-            button: strings::QUIT_BUTTON,
+            button: strings::quit_button(),
             danger: true,
             word: None,
             yes: Answer::Quit,
@@ -841,7 +846,7 @@ fn background(work: impl FnOnce() -> Outcome<()> + Send + 'static) -> Task<Messa
         match tokio::task::spawn_blocking(work).await {
             Ok(Ok(())) => Message::Nothing,
             Ok(Err(e)) => Message::Failed(clean(&e)),
-            Err(_) => Message::Failed(strings::INTERNAL_ERROR.into()),
+            Err(_) => Message::Failed(strings::internal_error().into()),
         }
     })
 }

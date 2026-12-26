@@ -13,6 +13,7 @@ use crate::gui::pages::Env;
 use crate::gui::pick::{self, Ask};
 use crate::gui::strings::hosting as words;
 use crate::gui::strings::path as paths;
+use crate::gui::strings::size;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::text_button;
@@ -24,7 +25,7 @@ use crate::gui::widgets::input::{self, switch};
 use crate::gui::widgets::path;
 use crate::gui::widgets::tiles::tiles;
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{Outcome, date_of, error, size};
+use crate::shared::{Outcome, date_of, error};
 
 #[derive(Debug)]
 pub struct Backup {
@@ -136,14 +137,14 @@ impl ServerPage {
                 let keep = match keep.parse::<u32>() {
                     _ if keep.is_empty() => None,
                     Ok(n) if n > 0 => Some(n),
-                    _ => return Effect::toast(Kind::Warning, words::BAD_KEEP),
+                    _ => return Effect::toast(Kind::Warning, words::bad_keep()),
                 };
                 return match keep {
                     None => self.world_update(Message::Backup(None), env),
                     Some(n) => Do::Confirm(Confirm {
-                        title: words::PRUNE_TITLE.into(),
+                        title: words::prune_title().into(),
                         text: words::prune_text(n),
-                        button: words::PRUNE_BUTTON,
+                        button: words::prune_button(),
                         danger: true,
                         word: None,
                         yes: page(Message::Backup(Some(n))),
@@ -168,8 +169,8 @@ impl ServerPage {
                 }
                 return Do::Confirm(Confirm {
                     title: words::restore_what(&id),
-                    text: words::RESTORE_TEXT.into(),
-                    button: words::RESTORE_BUTTON,
+                    text: words::restore_text().into(),
+                    button: words::restore_button(),
                     danger: true,
                     word: None,
                     yes: page(Message::Restore(id)),
@@ -184,13 +185,13 @@ impl ServerPage {
                 let title = words::restoring(&name);
                 let job = Job::files(title, Changed::Servers, move || {
                     servers()?.restore(&name, Some(&id)).map_err(error)?;
-                    Ok(words::RESTORED.into())
+                    Ok(words::restored().into())
                 });
                 return Do::Start(job).into();
             }
             Message::PackPath(text) => self.world.pack = text,
             Message::BrowsePack => {
-                let ask = Ask::file(words::PACK_PATH).filter((paths::ZIPS, &["zip"]));
+                let ask = Ask::file(words::pack_path()).filter((paths::zips(), &["zip"]));
                 return pick::ask(env, ask.from(&self.world.pack), |picked| {
                     Page::World(Message::PickedPack(picked))
                 });
@@ -228,8 +229,8 @@ impl ServerPage {
             Message::AskRemovePack(pack) => {
                 return Do::Confirm(Confirm {
                     title: words::delete_file(&pack),
-                    text: words::FILE_TEXT.into(),
-                    button: words::DELETE_FILE_BUTTON,
+                    text: words::file_text().into(),
+                    button: words::delete_file_button(),
                     danger: true,
                     word: None,
                     yes: page(Message::RemovePack(pack)),
@@ -242,7 +243,7 @@ impl ServerPage {
                 let job = Job::files(title, Changed::Servers, move || {
                     let server = servers()?.get(&name).map_err(error)?;
                     server.remove_datapack(&pack).map_err(error)?;
-                    Ok(words::REMOVED.into())
+                    Ok(words::removed().into())
                 });
                 return Do::Start(job).into();
             }
@@ -257,7 +258,7 @@ impl ServerPage {
                 }))
                 .into();
             }
-            Message::Reloaded(Ok(())) => return Effect::toast(Kind::Success, words::SENT),
+            Message::Reloaded(Ok(())) => return Effect::toast(Kind::Success, words::sent()),
             Message::Reloaded(Err(e)) => return Effect::toast(Kind::Error, e),
         }
         Effect::none()
@@ -285,7 +286,7 @@ impl ServerPage {
         };
         let backups: Element<_> = match &world.backups {
             Err(e) => failed(e),
-            Ok(all) if all.is_empty() => ui.muted(words::NO_BACKUPS).into(),
+            Ok(all) if all.is_empty() => ui.muted(words::no_backups()).into(),
             Ok(all) => list(
                 ui,
                 all.iter().map(|b| {
@@ -293,7 +294,7 @@ impl ServerPage {
                         clamp(ui, b.id.as_str(), 1),
                         ui.small(b.note.as_str()).color(ui.c.text_muted)
                     ];
-                    let restore = text_button(ui, words::RESTORE).small().on_press_maybe(
+                    let restore = text_button(ui, words::restore()).small().on_press_maybe(
                         server
                             .off()
                             .then(|| page(Message::AskRestore(b.id.clone()))),
@@ -305,17 +306,17 @@ impl ServerPage {
         let keep = input::field(
             ui,
             "keep",
-            words::KEEP_NEWEST,
+            words::keep_newest(),
             &self.world.keep,
             false,
             move |t| page(Message::Keep(t)),
         );
-        let back = text_button(ui, words::BACK_UP)
+        let back = text_button(ui, words::back_up())
             .icon(Icon::Archive)
             .primary()
             .on_press(page(Message::AskBackup));
         let count = world.backups.as_ref().ok().map(Vec::len);
-        let stopped = (!server.off()).then(|| ui.small(words::NEEDS_STOP).color(ui.c.text_quiet));
+        let stopped = (!server.off()).then(|| ui.small(words::needs_stop()).color(ui.c.text_quiet));
         let backups = column![
             row![keep, back].spacing(8).align_y(Center),
             stopped,
@@ -325,39 +326,39 @@ impl ServerPage {
         // The world itself is above its data packs
         let open = world.datapacks.as_deref().and_then(std::path::Path::parent);
         let open = open.map(|dir| path::folder(ui, dir, Page::Path));
-        let backups = section(ui, words::BACKUPS, count, open, backups);
+        let backups = section(ui, words::backups(), count, open, backups);
 
         let packs: Element<_> = match &world.packs {
-            None => ui.muted(words::NO_DATAPACKS_HERE).into(),
+            None => ui.muted(words::no_datapacks_here()).into(),
             Some(Err(e)) => failed(e),
             Some(Ok(all)) => {
                 let field = input::field(
                     ui,
                     "pack",
-                    words::PACK_PATH,
+                    words::pack_path(),
                     &self.world.pack,
                     false,
                     move |t| page(Message::PackPath(t)),
                 )
                 .on_submit(page(Message::AddPack));
                 let field = path::with_browse(ui, field, page(Message::BrowsePack));
-                let add = text_button(ui, words::ADD)
+                let add = text_button(ui, words::add())
                     .icon(Icon::Plus)
                     .on_press(page(Message::AddPack));
                 let rows: Element<_> = if all.is_empty() {
-                    ui.muted(words::NO_PACKS).into()
+                    ui.muted(words::no_packs()).into()
                 } else {
                     list(
                         ui,
                         all.iter().map(|(pack, on)| {
                             let name = pack.clone();
-                            let toggle = switch(ui, words::ON, *on, move |on| {
+                            let toggle = switch(ui, words::on(), *on, move |on| {
                                 page(Message::SetPack(name.clone(), on))
                             });
                             let remove = crate::gui::widgets::button::icon_button(
                                 ui,
                                 Icon::Trash,
-                                words::DELETE_FILE_BUTTON,
+                                words::delete_file_button(),
                                 true,
                                 page(Message::AskRemovePack(pack.clone())),
                             );
@@ -366,14 +367,14 @@ impl ServerPage {
                     )
                 };
                 let reload = (!server.off()).then(|| {
-                    text_button(ui, words::RELOAD)
+                    text_button(ui, words::reload())
                         .icon(Icon::Refresh)
                         .small()
                         .on_press(page(Message::Reload))
                 });
                 column![
                     row![field, add].spacing(8).align_y(Center),
-                    ui.small(words::PACK_PATH_HELP).color(ui.c.text_quiet),
+                    ui.small(words::pack_path_help()).color(ui.c.text_quiet),
                     rows,
                     reload
                 ]
@@ -383,7 +384,7 @@ impl ServerPage {
         };
         let open = world.datapacks.as_deref();
         let open = open.map(|dir| path::folder(ui, dir, Page::Path));
-        let packs = section(ui, words::DATAPACKS, None, open, packs);
+        let packs = section(ui, words::datapacks(), None, open, packs);
         tiles(
             ui,
             columns(ui, 380.0).min(2),

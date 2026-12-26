@@ -111,12 +111,12 @@ pub struct Account {
 impl std::fmt::Display for Account {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.name.is_empty() {
-            return f.write_str(strings::NO_ACCOUNT);
+            return f.write_str(strings::no_account());
         }
         let kind = if self.ely {
-            strings::ELY
+            strings::ely()
         } else {
-            strings::MICROSOFT
+            strings::microsoft()
         };
         write!(f, "{} · {kind}", sanitize(&self.name))
     }
@@ -129,7 +129,7 @@ struct Build(String);
 impl std::fmt::Display for Build {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.0.is_empty() {
-            f.write_str(strings::LATEST_BUILD)
+            f.write_str(strings::latest_build())
         } else {
             f.write_str(&sanitize(&self.0))
         }
@@ -266,7 +266,7 @@ impl Form {
         wrong.game_args = rules::args_error(&self.game_args);
         let keep = self.backups.as_ref();
         if keep.is_some_and(|k| !k.trim().parse::<u32>().is_ok_and(|k| k > 0)) {
-            wrong.backups = Some(strings::BACKUPS_WRONG.into());
+            wrong.backups = Some(strings::backups_wrong().into());
         }
         wrong
     }
@@ -344,7 +344,7 @@ impl Form {
 
 /// Makes the instance with all that goes with it, or nothing of it.
 fn create(instances: &Instances, name: &str, form: &Form) -> Outcome<String> {
-    let settings = form.settings().map_err(|_| strings::INTERNAL_ERROR)?;
+    let settings = form.settings().map_err(|_| strings::internal_error())?;
     let instance = instances.create(name, &form.config()).map_err(error)?;
     let rest = || {
         if settings != LaunchSettings::default() {
@@ -380,7 +380,7 @@ fn kind_word(kind: &str) -> &str {
 /// Versions, instances, accounts and icons; in tests only what is given.
 async fn start(instances: Outcome<Instances>, tested: bool) -> Outcome<Arc<Start>> {
     let remote = if tested {
-        Err(strings::OFFLINE_HERE.to_string())
+        Err(strings::offline_here().to_string())
     } else {
         rmlib::core::version::fetch_list().await.map_err(error)
     };
@@ -433,7 +433,7 @@ async fn start(instances: Outcome<Instances>, tested: bool) -> Outcome<Arc<Start
         Ok(Arc::new(found))
     };
     let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()))
+    done.unwrap_or_else(|_| Err(strings::internal_error().into()))
         .map_err(|e| clean(&e))
 }
 
@@ -589,8 +589,8 @@ impl Page for InstanceNew {
             Message::Betafix(on) => self.form.betafix = on,
             Message::Browse(folder) => {
                 let ask = match folder {
-                    None => Ask::file(strings::JAVA_FIELD),
-                    Some(_) => Ask::folder(paths::FOLDER),
+                    None => Ask::file(strings::java_field()),
+                    Some(_) => Ask::folder(paths::folder()),
                 };
                 return pick::ask(env, ask, move |picked| Message::Picked(folder, picked));
             }
@@ -658,7 +658,7 @@ impl Page for InstanceNew {
             Message::Copy => {
                 let line = rules::command_line(&self.form.args(&self.form.name(&self.taken)));
                 return Effect::from(Do::Run(iced::clipboard::write(line))).and(Do::Toast(
-                    crate::gui::widgets::feedback::Toast::new(Kind::Success, strings::COPIED),
+                    crate::gui::widgets::feedback::Toast::new(Kind::Success, strings::copied()),
                 ));
             }
             Message::Go(route) => return Do::Go(route).into(),
@@ -675,13 +675,13 @@ impl Page for InstanceNew {
         Header {
             crumbs: vec![library],
             actions: vec![
-                text_button(ui, strings::IMPORT_INSTEAD)
+                text_button(ui, strings::import_instead())
                     .icon(Icon::Import)
                     .ghost()
                     .on_press(Message::Go(Route::InstanceImport))
                     .into(),
             ],
-            ..Header::new(strings::NEW_INSTANCE)
+            ..Header::new(strings::new_instance())
         }
     }
 
@@ -690,10 +690,10 @@ impl Page for InstanceNew {
         match &self.loaded {
             None => return feedback::loading_tiles(ui, 1, 4),
             Some(Err(e)) => {
-                let again = text_button(ui, strings::TRY_AGAIN)
+                let again = text_button(ui, strings::try_again())
                     .icon(Icon::Refresh)
                     .on_press(Message::Reload);
-                return feedback::failed(ui, strings::VERSIONS_FAILED, e, vec![again.into()]);
+                return feedback::failed(ui, strings::versions_failed(), e, vec![again.into()]);
             }
             Some(Ok(())) => {}
         }
@@ -707,16 +707,16 @@ impl Page for InstanceNew {
             Step::Name => self.name_step(env, wrong.name),
             Step::Options => self.options_step(env, wrong),
         };
-        let back = text_button(ui, strings::BACK)
+        let back = text_button(ui, strings::back())
             .on_press_maybe((self.step != Step::Version).then_some(Message::Back));
         let next: Element<'a, Message> = if self.step == Step::Options {
-            text_button(ui, strings::CREATE_INSTANCE)
+            text_button(ui, strings::create_instance())
                 .icon(Icon::Plus)
                 .primary()
                 .on_press(Message::Create)
                 .into()
         } else {
-            text_button(ui, strings::NEXT)
+            text_button(ui, strings::next())
                 .primary()
                 .on_press(Message::Next)
                 .into()
@@ -730,9 +730,9 @@ impl Page for InstanceNew {
 fn steps<'a>(env: &'a Env, now: Step) -> Element<'a, Message> {
     let ui = &env.ui;
     let names = [
-        (Step::Version, "1", strings::STEP_VERSION),
-        (Step::Name, "2", strings::STEP_NAME),
-        (Step::Options, "3", strings::STEP_OPTIONS),
+        (Step::Version, "1", strings::step_version()),
+        (Step::Name, "2", strings::step_name()),
+        (Step::Options, "3", strings::step_options()),
     ];
     let mut content: Vec<Element<'a, Message>> = Vec::new();
     for (step, number, name) in names {
@@ -766,7 +766,7 @@ impl InstanceNew {
         let find = input::field(
             ui,
             FIND,
-            strings::VERSION_FIND,
+            strings::version_find(),
             &self.find,
             false,
             Message::Find,
@@ -775,11 +775,11 @@ impl InstanceNew {
             find,
             forms::check(
                 ui,
-                strings::SNAPSHOT_VERSIONS,
+                strings::snapshot_versions(),
                 self.snapshots,
                 Message::Snapshots
             ),
-            forms::check(ui, strings::OLD_VERSIONS, self.old, Message::Old),
+            forms::check(ui, strings::old_versions(), self.old, Message::Old),
         ]
         .spacing(12)
         .align_y(Center);
@@ -789,7 +789,7 @@ impl InstanceNew {
             let kind = (!kind.is_empty()).then(|| badge(ui, Some(ui.c.warning), None, kind));
             let installed = version
                 .installed
-                .then(|| badge(ui, Some(ui.c.success), None, strings::INSTALLED_WORD));
+                .then(|| badge(ui, Some(ui.c.success), None, strings::installed_word()));
             let line = row![
                 ui.text(sanitize(&version.id)).font(ui.fonts.medium),
                 kind,
@@ -804,7 +804,7 @@ impl InstanceNew {
             rows.push(forms::choice_row(ui, line, chosen, press));
         }
         let list: Element<'a, Message> = if rows.is_empty() {
-            container(ui.muted(strings::NO_VERSION_MATCHES))
+            container(ui.muted(strings::no_version_matches()))
                 .padding(12)
                 .into()
         } else {
@@ -827,7 +827,7 @@ impl InstanceNew {
             .chain(Loader::ALL.into_iter().filter(|l| available(*l)).map(Some))
             .map(|l| {
                 let word = match l {
-                    None => strings::NO_LOADER,
+                    None => strings::no_loader(),
                     Some(l) => strings::loader_name(Some(l.id())),
                 };
                 (l, Segment::Word(word))
@@ -839,12 +839,13 @@ impl InstanceNew {
             .map(|l| strings::loader_name(Some(l.id())))
             .collect();
         let help = if missing.is_empty() {
-            strings::LOADER_HELP.to_string()
+            strings::loader_help().to_string()
         } else {
             strings::not_available(&self.form.version, &missing)
         };
         let loader = column![
-            ui.sized(strings::MOD_LOADER, ui.sm()).font(ui.fonts.medium),
+            ui.sized(strings::mod_loader(), ui.sm())
+                .font(ui.fonts.medium),
             loaders,
             ui.small(help).color(ui.c.text_quiet)
         ]
@@ -859,7 +860,7 @@ impl InstanceNew {
             let chosen = Some(Build(self.form.build.clone()));
             let pick = select(ui, options, chosen, |b: Build| Message::Build(b.0));
             column![
-                ui.sized(strings::LOADER_VERSION, ui.sm())
+                ui.sized(strings::loader_version(), ui.sm())
                     .font(ui.fonts.medium),
                 pick
             ]
@@ -867,7 +868,7 @@ impl InstanceNew {
         });
         let offline = self
             .offline
-            .then(|| ui.small(strings::ONLY_INSTALLED).color(ui.c.warning.text));
+            .then(|| ui.small(strings::only_installed()).color(ui.c.warning.text));
         column![filters, offline, list, loader, build]
             .spacing(16)
             .into()
@@ -890,17 +891,17 @@ impl InstanceNew {
         let field = input::field(
             ui,
             NAME,
-            strings::NAME,
+            strings::name(),
             &name,
             wrong.is_some(),
             Message::Name,
         );
         let below = match wrong {
             Some(wrong) => ui.small(wrong).color(ui.c.error.text),
-            None => ui.small(strings::NAME_HELP).color(ui.c.text_quiet),
+            None => ui.small(strings::name_help()).color(ui.c.text_quiet),
         };
         let name = column![
-            ui.sized(strings::NAME, ui.sm()).font(ui.fonts.medium),
+            ui.sized(strings::name(), ui.sm()).font(ui.fonts.medium),
             field,
             below
         ]
@@ -912,8 +913,11 @@ impl InstanceNew {
             self.form.icon.as_deref(),
             Message::Icon,
         );
-        let icons =
-            column![ui.sized(strings::ICON, ui.sm()).font(ui.fonts.medium), grid].spacing(6);
+        let icons = column![
+            ui.sized(strings::icon(), ui.sm()).font(ui.fonts.medium),
+            grid
+        ]
+        .spacing(6);
         column![name, icons].spacing(16).into()
     }
 
@@ -935,7 +939,7 @@ impl InstanceNew {
             container(field).width(96)
         });
         let backups = row![
-            crate::gui::widgets::input::switch(ui, strings::ON, form.backups.is_some(), |on| {
+            crate::gui::widgets::input::switch(ui, strings::on(), form.backups.is_some(), |on| {
                 Message::Backups(on.then(|| "5".into()))
             }),
             keep
@@ -945,15 +949,15 @@ impl InstanceNew {
         let mut rows = vec![
             forms::setting(
                 ui,
-                strings::MEMORY,
-                strings::MEMORY_DEFAULT,
+                strings::memory(),
+                strings::memory_default(),
                 forms::range(ui, 1, 16, ram, strings::gigabytes(ram), Message::Ram),
                 None,
             ),
             forms::setting(
                 ui,
-                strings::ACCOUNT,
-                strings::WHO_PLAYS,
+                strings::account(),
+                strings::who_plays(),
                 select(ui, accounts, Some(account), Message::Account),
                 None,
             ),
@@ -961,8 +965,8 @@ impl InstanceNew {
         if form.account.is_none() {
             rows.push(forms::setting(
                 ui,
-                strings::NICKNAME,
-                strings::NICKNAME_DEFAULT,
+                strings::nickname(),
+                strings::nickname_default(),
                 input::field(
                     ui,
                     "new-nick",
@@ -976,21 +980,21 @@ impl InstanceNew {
         }
         rows.push(forms::setting(
             ui,
-            strings::ELY,
-            strings::ELY_ABOUT,
-            crate::gui::widgets::input::switch(ui, strings::ON, form.ely, Message::Ely),
+            strings::ely(),
+            strings::ely_about(),
+            crate::gui::widgets::input::switch(ui, strings::on(), form.ely, Message::Ely),
             None,
         ));
         if cfg!(feature = "resman-worlds") {
             rows.push(forms::setting(
                 ui,
-                strings::BACKUPS,
-                strings::BACKUPS_ABOUT,
+                strings::backups(),
+                strings::backups_about(),
                 backups,
                 wrong.backups.clone(),
             ));
         }
-        let advanced = text_button(ui, strings::ADVANCED_NEW)
+        let advanced = text_button(ui, strings::advanced_new())
             .icon(if self.advanced {
                 Icon::ChevronDown
             } else {
@@ -1022,7 +1026,7 @@ impl InstanceNew {
             };
             let env_wrong = wrong.env.map(|w| ui.small(w).color(ui.c.error.text));
             let variables = column![
-                ui.sized(strings::ENVIRONMENT, ui.sm())
+                ui.sized(strings::environment(), ui.sm())
                     .font(ui.fonts.medium),
                 forms::lines(ui, "KEY=VALUE", &self.env_text, Message::Env),
                 env_wrong
@@ -1030,13 +1034,14 @@ impl InstanceNew {
             .spacing(6);
             column![
                 column![
-                    ui.sized(strings::JAVA_FIELD, ui.sm()).font(ui.fonts.medium),
+                    ui.sized(strings::java_field(), ui.sm())
+                        .font(ui.fonts.medium),
                     path::with_browse(
                         ui,
                         input::field(
                             ui,
                             "new-java",
-                            strings::JAVA_HINT,
+                            strings::java_hint(),
                             &form.java,
                             false,
                             Message::Java
@@ -1046,7 +1051,7 @@ impl InstanceNew {
                 ]
                 .spacing(6),
                 text(
-                    strings::WINDOW_SIZE,
+                    strings::window_size(),
                     "new-window",
                     "1280x720",
                     &form.window,
@@ -1054,7 +1059,7 @@ impl InstanceNew {
                     Message::Window
                 ),
                 text(
-                    strings::JVM_ARGS,
+                    strings::jvm_args(),
                     "new-jvm",
                     "-XX:+UseZGC",
                     &form.jvm_args,
@@ -1062,7 +1067,7 @@ impl InstanceNew {
                     Message::JvmArgs
                 ),
                 text(
-                    strings::GAME_ARGS,
+                    strings::game_args(),
                     "new-game",
                     "--demo",
                     &form.game_args,
@@ -1070,7 +1075,7 @@ impl InstanceNew {
                     Message::GameArgs
                 ),
                 text(
-                    strings::WRAPPER,
+                    strings::wrapper(),
                     "new-wrapper",
                     "gamemoderun",
                     &form.wrapper,
@@ -1080,40 +1085,40 @@ impl InstanceNew {
                 variables,
                 crate::gui::widgets::input::switch(
                     ui,
-                    strings::BETAFIX,
+                    strings::betafix(),
                     form.betafix,
                     Message::Betafix
                 ),
                 folder(
-                    strings::START_FOLDER,
+                    strings::start_folder(),
                     "new-spawn",
-                    strings::START_HINT,
+                    strings::start_hint(),
                     &form.spawn_path,
                     Folder::Spawn
                 ),
                 folder(
-                    strings::VERSIONS_FOLDER,
+                    strings::versions_folder(),
                     "new-versions",
                     "~/rml/versions",
                     &form.versions,
                     Folder::Versions
                 ),
                 folder(
-                    strings::ASSETS_FOLDER,
+                    strings::assets_folder(),
                     "new-assets",
                     "~/rml/assets",
                     &form.assets,
                     Folder::Assets
                 ),
                 folder(
-                    strings::LIBS_FOLDER,
+                    strings::libs_folder(),
                     "new-libs",
                     "~/rml/libs",
                     &form.libs,
                     Folder::Libs
                 ),
                 folder(
-                    strings::ACCOUNTS_FOLDER,
+                    strings::accounts_folder(),
                     "new-auth",
                     "~/rml/auth",
                     &form.auth_path,
@@ -1144,9 +1149,9 @@ impl InstanceNew {
             .iter()
             .any(|v| v.id == form.version && v.installed);
         let note = if installed {
-            strings::NOTE_INSTALLED
+            strings::note_installed()
         } else {
-            strings::NOTE_DOWNLOADS
+            strings::note_downloads()
         };
         let head = row![
             slot(ui, 72.0, picture(icon, 72.0)),

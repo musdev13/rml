@@ -104,10 +104,10 @@ pub fn list<'a, M: 'a>(ui: &Ui, rows: impl IntoIterator<Item = Element<'a, M>>) 
 /// Names and values below each other.
 pub fn properties<'a, M: 'a>(
     ui: &Ui,
-    rows: impl IntoIterator<Item = (&'a str, &'a str)>,
+    rows: impl IntoIterator<Item = (&'a str, impl iced::widget::text::IntoFragment<'a>)>,
 ) -> Element<'a, M> {
     let rows = rows.into_iter().map(|(name, value)| {
-        let name = container(ui.text(name).color(ui.c.text_quiet)).width(112);
+        let name = container(ui.text(name).color(ui.c.text_quiet)).width(144);
         let value = ui
             .text(value)
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph);

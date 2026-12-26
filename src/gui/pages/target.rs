@@ -42,9 +42,9 @@ pub struct Fit {
 impl Target {
     pub fn about(&self) -> String {
         let kind = match self.to {
-            Destination::Instance(_) => words::INSTANCE,
-            Destination::Server(_) => words::SERVER,
-            Destination::Folder(_) => words::FOLDER,
+            Destination::Instance(_) => words::instance(),
+            Destination::Server(_) => words::server(),
+            Destination::Folder(_) => words::folder(),
         };
         let mut text = vec![kind.to_string()];
         text.extend(self.game.as_deref().map(sanitize));
@@ -172,7 +172,7 @@ pub fn dialog<'a, M: Clone + 'a>(
     let field = input::field(
         ui,
         "catalog-target",
-        words::FIND_TARGET,
+        words::find_target(),
         find,
         false,
         on_find,
@@ -193,15 +193,15 @@ pub fn dialog<'a, M: Clone + 'a>(
             .into()
     });
     let body: Element<'a, M> = if targets.is_empty() {
-        ui.muted(words::NO_TARGET).into()
+        ui.muted(words::no_target()).into()
     } else {
         column![field, list(ui, rows)].spacing(8).into()
     };
     Dialog {
-        title: words::INTO.into(),
+        title: words::into().into(),
         body,
         buttons: vec![
-            crate::gui::widgets::button::text_button(ui, strings::CLOSE)
+            crate::gui::widgets::button::text_button(ui, strings::close())
                 .on_press(close.clone())
                 .into(),
         ],

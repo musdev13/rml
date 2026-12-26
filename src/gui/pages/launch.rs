@@ -121,9 +121,9 @@ impl Switch {
 impl std::fmt::Display for Switch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::AsSet => strings::AS_SET,
-            Self::On => strings::ON,
-            Self::Off => strings::OFF,
+            Self::AsSet => strings::as_set(),
+            Self::On => strings::on(),
+            Self::Off => strings::off(),
         })
     }
 }
@@ -139,8 +139,8 @@ pub enum Account {
 impl std::fmt::Display for Account {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::AsSet => f.write_str(strings::AS_SET),
-            Self::None => f.write_str(strings::NO_ACCOUNT),
+            Self::AsSet => f.write_str(strings::as_set()),
+            Self::None => f.write_str(strings::no_account()),
             Self::Profile(name) => f.write_str(&sanitize(name)),
         }
     }
@@ -153,7 +153,7 @@ pub struct Other(Option<Loader>);
 impl std::fmt::Display for Other {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self.0 {
-            None => strings::AS_SET,
+            None => strings::as_set(),
             Some(loader) => strings::loader_name(Some(loader.id())),
         })
     }
@@ -237,7 +237,7 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
     if instance {
         for field in [Field::From, Field::GamePath] {
             if form.some(field).is_some() {
-                return wrong(field, strings::NOT_FOR_INSTANCES);
+                return wrong(field, strings::not_for_instances());
             }
         }
     }
@@ -277,13 +277,13 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
         Start::Menu => {}
         Start::World => match form.some(Field::World) {
             Some(world) => args.push(format!("--world={world}")),
-            None => return wrong(Field::World, strings::WORLD_NONE),
+            None => return wrong(Field::World, strings::world_none()),
         },
         Start::Server => match form.some(Field::Server) {
             Some(server) if server.parse::<ServerAddress>().is_ok() => {
                 args.push(format!("--server={server}"));
             }
-            _ => return wrong(Field::Server, strings::SERVER_WRONG),
+            _ => return wrong(Field::Server, strings::server_wrong()),
         },
     }
     match (form.some(Field::Width), form.some(Field::Height)) {
@@ -295,7 +295,7 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
                     args.push(format!("--width={width}"));
                     args.push(format!("--height={height}"));
                 }
-                _ => return wrong(Field::Width, strings::SIDES_WRONG),
+                _ => return wrong(Field::Width, strings::sides_wrong()),
             }
         }
     }
@@ -319,7 +319,7 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
     if let Some(loader) = form.loader {
         match form.some(Field::Build) {
             Some(build) => args.push(format!("--{}={build}", loader.id())),
-            None => return wrong(Field::Build, strings::BUILD_NONE),
+            None => return wrong(Field::Build, strings::build_none()),
         }
     }
     match form.betafix {
@@ -333,7 +333,7 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
         Switch::Off => args.push("--no-ely".into()),
     }
     if form.loader == Some(Loader::NeoForge) && form.some(Field::Jar).is_some() {
-        return wrong(Field::Jar, strings::JAR_NEOFORGE);
+        return wrong(Field::Jar, strings::jar_neoforge());
     }
     for (field, flag) in [
         (Field::Username, "username"),
@@ -368,7 +368,7 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
         TargetKind::Directory if !thing.saved && form.some(Field::From).is_none() => {
             match form.some(Field::Version) {
                 Some(version) => Some(version.to_string()),
-                None => return wrong(Field::Version, strings::VERSION_NONE),
+                None => return wrong(Field::Version, strings::version_none()),
             }
         }
         _ => None,
@@ -441,7 +441,7 @@ fn find(env: &Env, asked: u64) -> Task<Message> {
             Ok(Arc::new(found))
         };
         let done = tokio::task::spawn_blocking(work).await;
-        let done = done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+        let done = done.unwrap_or_else(|_| Err(strings::internal_error().into()));
         Message::Loaded(asked, done.map_err(|e| clean(&e)))
     })
 }
@@ -498,7 +498,7 @@ impl Launch {
         let mut effect = Effect::from(Do::Run(Task::future(async move {
             let work = move || read(&instances()?, &of);
             let done = tokio::task::spawn_blocking(work).await;
-            let done = done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+            let done = done.unwrap_or_else(|_| Err(strings::internal_error().into()));
             Message::Read(asked, done.map(Arc::new).map_err(|e| clean(&e)))
         })));
         effect.0.extend(icon);
@@ -563,9 +563,9 @@ impl Launch {
                         args.insert(at.unwrap_or(args.len()), "--just-command".into());
                     }
                     let title = if just {
-                        strings::JUST_TITLE
+                        strings::just_title()
                     } else {
-                        strings::SAVE_TITLE
+                        strings::save_title()
                     };
                     let title = format!("{title}: {}", sanitize(&thing.name));
                     let key = format!("command {}", key_of(&thing));
@@ -664,8 +664,8 @@ impl Page for Launch {
             Message::SavePath(path) => self.save = Some(path),
             Message::BrowseSave => {
                 let typed = self.save.clone().unwrap_or_default();
-                let ask = Ask::save(strings::SAVE_SETTINGS, "launch.json")
-                    .filter((paths::JSON, &["json"]))
+                let ask = Ask::save(strings::save_settings(), "launch.json")
+                    .filter((paths::json(), &["json"]))
                     .from(&typed);
                 return pick::ask(env, ask, Message::PickedSave);
             }
@@ -691,8 +691,8 @@ impl Page for Launch {
                 if musutils::fs::expand(&path).exists() {
                     return Do::Confirm(Confirm {
                         title: strings::replace_file(&sanitize(&path)),
-                        text: strings::REPLACE_TEXT.into(),
-                        button: strings::REPLACE,
+                        text: strings::replace_text().into(),
+                        button: strings::replace(),
                         danger: true,
                         word: None,
                         yes: Message::Overwrite(path),
@@ -708,7 +708,7 @@ impl Page for Launch {
                     return Effect::none();
                 };
                 return Effect::from(Do::Run(iced::clipboard::write(line)))
-                    .and(Do::Toast(Toast::new(Kind::Success, strings::COPIED)));
+                    .and(Do::Toast(Toast::new(Kind::Success, strings::copied())));
             }
             Message::Go(route) => return Do::Go(route).into(),
         }
@@ -724,7 +724,7 @@ impl Page for Launch {
         let Some(thing) = &self.chosen else {
             return Header {
                 crumbs,
-                ..Header::new(strings::LAUNCH)
+                ..Header::new(strings::launch())
             };
         };
         if thing.kind == TargetKind::Instance {
@@ -747,7 +747,7 @@ impl Page for Launch {
             subtitle,
             lead: Some(slot(ui, 72.0, picture(icon, 72.0))),
             ..Header::new(if thing.kind == TargetKind::Instance {
-                strings::LAUNCH.to_string()
+                strings::launch().to_string()
             } else {
                 sanitize(&thing.name)
             })
@@ -759,22 +759,22 @@ impl Page for Launch {
         match &self.loaded {
             None => return feedback::loading_tiles(ui, 1, 4),
             Some(Err(e)) => {
-                let again = text_button(ui, strings::TRY_AGAIN)
+                let again = text_button(ui, strings::try_again())
                     .icon(Icon::Refresh)
                     .on_press(Message::Reload);
-                return feedback::failed(ui, strings::LIBRARY_FAILED, e, vec![again.into()]);
+                return feedback::failed(ui, strings::library_failed(), e, vec![again.into()]);
             }
             Some(Ok(())) => {}
         }
         let Some(thing) = &self.chosen else {
-            let new = text_button(ui, strings::NEW_INSTANCE)
+            let new = text_button(ui, strings::new_instance())
                 .primary()
                 .on_press(Message::Go(Route::InstanceNew));
             return feedback::empty(
                 ui,
                 block("grass"),
-                strings::NOTHING_TO_PLAY,
-                strings::NOTHING_TO_PLAY_TEXT,
+                strings::nothing_to_play(),
+                strings::nothing_to_play_text(),
                 vec![new.into()],
             );
         };
@@ -791,18 +791,18 @@ impl Page for Launch {
         };
         let mut dialog = dialog::form(
             ui,
-            strings::SAVE_SETTINGS,
-            (strings::SETTINGS_FILE, field()),
-            strings::SAVE_HELP,
+            strings::save_settings(),
+            (strings::settings_file(), field()),
+            strings::save_help(),
             None,
-            (strings::SAVE, Message::Save),
+            (strings::save(), Message::Save),
             Message::CloseSave,
         );
         dialog.body = input::labelled(
             ui,
-            strings::SETTINGS_FILE,
+            strings::settings_file(),
             path::with_browse(ui, field(), Message::BrowseSave),
-            Some(strings::SAVE_HELP),
+            Some(strings::save_help()),
             None,
         );
         Some(dialog)
@@ -872,7 +872,7 @@ impl Launch {
         let form = &self.form;
         let config = &self.saved.config;
         let what = column![
-            ui.sized(strings::WHAT, ui.sm()).font(ui.fonts.medium),
+            ui.sized(strings::what(), ui.sm()).font(ui.fonts.medium),
             select(
                 ui,
                 self.things.clone(),
@@ -893,8 +893,8 @@ impl Launch {
             );
             rows.push(forms::setting(
                 ui,
-                strings::STEP_VERSION,
-                strings::FOLDER_VERSION,
+                strings::step_version(),
+                strings::folder_version(),
                 field,
                 wrong,
             ));
@@ -902,9 +902,14 @@ impl Launch {
         if thing.kind == TargetKind::Instance {
             rows.push(forms::setting(
                 ui,
-                strings::PLAY_OFFLINE,
-                strings::OFFLINE_ABOUT,
-                crate::gui::widgets::input::switch(ui, strings::ON, form.offline, Message::Offline),
+                strings::play_offline(),
+                strings::offline_about(),
+                crate::gui::widgets::input::switch(
+                    ui,
+                    strings::on(),
+                    form.offline,
+                    Message::Offline,
+                ),
                 None,
             ));
         }
@@ -914,11 +919,11 @@ impl Launch {
             .collect();
         let saved_account = match (&config.profile, &config.username) {
             (_, Some(name)) => strings::saved_as(&sanitize(name)),
-            _ => strings::ACCOUNT_REFRESHED.into(),
+            _ => strings::account_refreshed().into(),
         };
         rows.push(forms::setting(
             ui,
-            strings::ACCOUNT,
+            strings::account(),
             saved_account,
             select(ui, accounts, Some(form.account.clone()), Message::Account),
             None,
@@ -935,15 +940,15 @@ impl Launch {
         let gb = form.ram.or(saved_gb).unwrap_or(4);
         rows.push(forms::setting(
             ui,
-            strings::MEMORY,
-            strings::FOR_THIS_LAUNCH,
+            strings::memory(),
+            strings::for_this_launch(),
             forms::range(ui, 1, 16, gb, shown, Message::Ram),
             None,
         ));
         let starts = [
-            (Start::Menu, Segment::Word(strings::START_MENU)),
-            (Start::World, Segment::Word(strings::START_WORLD)),
-            (Start::Server, Segment::Word(strings::START_SERVER)),
+            (Start::Menu, Segment::Word(strings::start_menu())),
+            (Start::World, Segment::Word(strings::start_world())),
+            (Start::Server, Segment::Word(strings::start_server())),
         ];
         let start = segments(ui, starts, form.start, Message::Start);
         let start_field: Option<Element<'a, Message>> = match form.start {
@@ -959,7 +964,7 @@ impl Launch {
                     env,
                     Field::World,
                     "launch-world",
-                    strings::WORLD_HINT,
+                    strings::world_hint(),
                     false,
                 )
                 .into(),
@@ -969,7 +974,7 @@ impl Launch {
                     env,
                     Field::Server,
                     "launch-server",
-                    "host or host:port",
+                    strings::host_hint(),
                     false,
                 )
                 .into(),
@@ -980,14 +985,14 @@ impl Launch {
             .or_else(|| self.wrong(thing, Field::Server));
         rows.push(forms::setting(
             ui,
-            strings::START_IN,
-            strings::START_IN_ABOUT,
+            strings::start_in(),
+            strings::start_in_about(),
             column![start, start_field].spacing(8),
             wrong,
         ));
         let window = self.saved.settings.window;
-        let width = window.map_or_else(|| strings::WIDTH.into(), |w| w.width.to_string());
-        let height = window.map_or_else(|| strings::HEIGHT.into(), |w| w.height.to_string());
+        let width = window.map_or_else(|| strings::width().into(), |w| w.width.to_string());
+        let height = window.map_or_else(|| strings::height().into(), |w| w.height.to_string());
         let wrong = self.wrong(thing, Field::Width);
         let sides = row![
             self.input(env, Field::Width, "launch-width", &width, wrong.is_some()),
@@ -1004,12 +1009,12 @@ impl Launch {
         .align_y(Center);
         rows.push(forms::setting(
             ui,
-            strings::WINDOW_SIZE,
-            strings::WIDTH_AND_HEIGHT,
+            strings::window_size(),
+            strings::width_and_height(),
             sides,
             wrong,
         ));
-        let advanced = text_button(ui, strings::ADVANCED)
+        let advanced = text_button(ui, strings::advanced())
             .icon(if self.advanced {
                 Icon::ChevronDown
             } else {
@@ -1046,7 +1051,8 @@ impl Launch {
             .map(Other)
             .collect();
         let loader = column![
-            ui.sized(strings::MOD_LOADER, ui.sm()).font(ui.fonts.medium),
+            ui.sized(strings::mod_loader(), ui.sm())
+                .font(ui.fonts.medium),
             select(ui, loaders, Some(Other(self.form.loader)), |o: Other| {
                 Message::Loader(o.0)
             })
@@ -1054,107 +1060,112 @@ impl Launch {
         .spacing(6);
         let build = self.form.loader.map(|_| {
             field(
-                strings::LOADER_VERSION,
+                strings::loader_version(),
                 Field::Build,
                 "launch-build",
                 "0.16.9",
             )
         });
         let variables = column![
-            ui.sized(strings::ENVIRONMENT, ui.sm())
+            ui.sized(strings::environment(), ui.sm())
                 .font(ui.fonts.medium),
             forms::lines(ui, "KEY=VALUE", &self.env_text, Message::Env)
         ]
         .spacing(6);
         column![
-            heading(strings::JAVA_AND_ARGS),
+            heading(strings::java_and_args()),
             field(
-                strings::JAVA_FIELD,
+                strings::java_field(),
                 Field::Java,
                 "launch-java",
-                &text(&java, strings::JAVA_HINT)
+                &text(&java, strings::java_hint())
             ),
             field(
-                strings::JVM_ARGS,
+                strings::jvm_args(),
                 Field::JvmArgs,
                 "launch-jvm",
                 &text(&config.jvm_args, "")
             ),
             field(
-                strings::GAME_ARGS,
+                strings::game_args(),
                 Field::GameArgs,
                 "launch-game",
                 &text(&config.game_args, "")
             ),
             field(
-                strings::WRAPPER,
+                strings::wrapper(),
                 Field::Wrapper,
                 "launch-wrapper",
                 &text(&settings.wrapper, "")
             ),
             variables,
-            heading(strings::LOADER_AND_FIXES),
+            heading(strings::loader_and_fixes()),
             loader,
             build,
-            choice(strings::BETAFIX, self.form.betafix, Message::Betafix),
-            heading(strings::ACCOUNT_BY_HAND),
+            choice(strings::betafix(), self.form.betafix, Message::Betafix),
+            heading(strings::account_by_hand()),
             field(
-                strings::NICKNAME_WORD,
+                strings::nickname_word(),
                 Field::Username,
                 "launch-nick",
-                &text(&config.username, strings::FROM_ACCOUNT)
+                &text(&config.username, strings::from_account())
             ),
-            choice(strings::ELY, self.form.ely, Message::Ely),
+            choice(strings::ely(), self.form.ely, Message::Ely),
             field("UUID", Field::Uuid, "launch-uuid", ""),
-            field(strings::TOKEN, Field::Token, "launch-token", ""),
-            field(strings::XUID, Field::Xuid, "launch-xuid", ""),
+            field(strings::token(), Field::Token, "launch-token", ""),
+            field(strings::xuid(), Field::Xuid, "launch-xuid", ""),
             field(
-                strings::ACCOUNTS_FOLDER,
+                strings::accounts_folder(),
                 Field::Accounts,
                 "launch-auth",
                 "~/rml/auth"
             ),
-            heading(strings::FOLDERS_AND_FILES),
+            heading(strings::folders_and_files()),
             field(
-                strings::GAME_FOLDER,
+                strings::game_folder_word(),
                 Field::GamePath,
                 "launch-gamepath",
-                strings::GAME_FOLDER_HINT
+                strings::game_folder_hint()
             ),
             field(
-                strings::START_FOLDER,
+                strings::start_folder(),
                 Field::SpawnPath,
                 "launch-spawn",
-                strings::START_FOLDER_HINT
+                strings::start_folder_hint()
             ),
             field(
-                strings::VERSIONS_FOLDER,
+                strings::versions_folder(),
                 Field::Versions,
                 "launch-versions",
                 "~/rml/versions"
             ),
             field(
-                strings::ASSETS_FOLDER,
+                strings::assets_folder(),
                 Field::Assets,
                 "launch-assets",
                 "~/rml/assets"
             ),
             field(
-                strings::LIBS_FOLDER,
+                strings::libs_folder(),
                 Field::Libs,
                 "launch-libs",
                 "~/rml/libs"
             ),
-            field(strings::CLIENT_JAR, Field::Jar, "launch-jar", ""),
-            field(strings::VERSION_JSON, Field::VersionJson, "launch-json", ""),
+            field(strings::client_jar(), Field::Jar, "launch-jar", ""),
             field(
-                strings::LOG_FILE,
+                strings::version_json(),
+                Field::VersionJson,
+                "launch-json",
+                ""
+            ),
+            field(
+                strings::log_file(),
                 Field::LogFile,
                 "launch-log",
                 "logs/rml-latest.log"
             ),
             field(
-                strings::LOAD_FROM,
+                strings::load_from(),
                 Field::From,
                 "launch-from",
                 "~/games/pack/rml.json"
@@ -1174,25 +1185,25 @@ impl Launch {
                 strings::minecraft(&version.unwrap_or_default()),
                 strings::loader_name(thing.loader)
             ),
-            TargetKind::Version => strings::WITHOUT_INSTANCE.into(),
+            TargetKind::Version => strings::without_instance().into(),
             TargetKind::Directory => library::short(&thing.dir),
         };
         let running = env.games.is_active(&key_of(thing));
         let play = text_button(
             ui,
             if running {
-                strings::SHOW_GAME
+                strings::show_game()
             } else {
-                strings::PLAY
+                strings::play()
             },
         )
         .icon(Icon::Play)
         .primary()
         .on_press(Message::Play);
-        let save = text_button(ui, strings::SAVE_SETTINGS)
+        let save = text_button(ui, strings::save_settings())
             .small()
             .on_press(Message::AskSave);
-        let just = text_button(ui, strings::JUST_COMMAND)
+        let just = text_button(ui, strings::just_command())
             .small()
             .on_press(Message::Just);
         let card = forms::card(
@@ -1207,7 +1218,7 @@ impl Launch {
             ]
             .spacing(6),
         );
-        let line = self.line().unwrap_or_else(|| strings::LINE_WRONG.into());
+        let line = self.line().unwrap_or_else(|| strings::line_wrong().into());
         column![card, forms::command(ui, line, Message::Copy)]
             .spacing(12)
             .into()
@@ -1216,19 +1227,19 @@ impl Launch {
 
 /// The picker of the fields that hold a path.
 fn picker(field: Field) -> Option<Ask> {
-    let json = (paths::JSON, &["json"][..]);
+    let json = (paths::json(), &["json"][..]);
     Some(match field {
-        Field::Java => Ask::file(strings::JAVA_FIELD),
-        Field::Accounts => Ask::folder(strings::ACCOUNTS_FOLDER),
-        Field::GamePath => Ask::folder(strings::GAME_FOLDER),
-        Field::SpawnPath => Ask::folder(strings::START_FOLDER),
-        Field::Versions => Ask::folder(strings::VERSIONS_FOLDER),
-        Field::Assets => Ask::folder(strings::ASSETS_FOLDER),
-        Field::Libs => Ask::folder(strings::LIBS_FOLDER),
-        Field::Jar => Ask::file(strings::CLIENT_JAR),
-        Field::VersionJson => Ask::file(strings::VERSION_JSON).filter(json),
-        Field::LogFile => Ask::save(strings::LOG_FILE, "rml-latest.log"),
-        Field::From => Ask::file(strings::LOAD_FROM).filter(json),
+        Field::Java => Ask::file(strings::java_field()),
+        Field::Accounts => Ask::folder(strings::accounts_folder()),
+        Field::GamePath => Ask::folder(strings::game_folder_word()),
+        Field::SpawnPath => Ask::folder(strings::start_folder()),
+        Field::Versions => Ask::folder(strings::versions_folder()),
+        Field::Assets => Ask::folder(strings::assets_folder()),
+        Field::Libs => Ask::folder(strings::libs_folder()),
+        Field::Jar => Ask::file(strings::client_jar()),
+        Field::VersionJson => Ask::file(strings::version_json()).filter(json),
+        Field::LogFile => Ask::save(strings::log_file(), "rml-latest.log"),
+        Field::From => Ask::file(strings::load_from()).filter(json),
         _ => return None,
     })
 }

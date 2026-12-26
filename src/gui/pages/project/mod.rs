@@ -222,8 +222,10 @@ async fn dependencies(chosen: Version, dir: Option<std::path::PathBuf>) -> Deps 
                     .as_ref()
                     .is_some_and(|id| present.iter().any(|p| p.project == *id)),
                 kind: clean(&dependency.dependency_type),
-                about: known
-                    .map_or_else(|| words::NOT_ON_MODRINTH.into(), |p| clean(&p.description)),
+                about: known.map_or_else(
+                    || words::not_on_modrinth().into(),
+                    |p| clean(&p.description),
+                ),
                 icon: known
                     .and_then(|p| p.icon_url.clone())
                     .filter(|u| !u.is_empty())
@@ -394,7 +396,7 @@ impl ProjectPage {
         let target = self.target().filter(|_| !pack);
         let project = self.data().map(|d| d.project.id.clone());
         if target.is_some_and(|t| env.games.is_active(&t.key())) {
-            return Effect::toast(Kind::Warning, words::RUNNING);
+            return Effect::toast(Kind::Warning, words::running());
         }
         let title = self
             .data()
@@ -534,7 +536,7 @@ impl Page for ProjectPage {
             }
             Message::Copy(text) => {
                 return Effect::from(Do::Run(iced::clipboard::write(text)))
-                    .and_all(Effect::toast(Kind::Info, words::COPIED));
+                    .and_all(Effect::toast(Kind::Info, words::copied()));
             }
             Message::Choose => {
                 self.open = Some(Open::Targets(String::new()));
@@ -581,7 +583,7 @@ impl Page for ProjectPage {
                 return self.replan(env);
             }
             Message::BrowseFolder => {
-                return pick::ask(env, Ask::folder(paths::FOLDER), Message::PickedFolder);
+                return pick::ask(env, Ask::folder(paths::folder()), Message::PickedFolder);
             }
             Message::PickedFolder(picked) => {
                 return pick::then(picked, |path| self.update(Message::Folder(path), env));
@@ -616,11 +618,11 @@ impl Page for ProjectPage {
         match &self.data {
             None => crate::gui::widgets::feedback::loading_tiles(&env.ui, 1, 5),
             Some(Err(e)) => {
-                let again = crate::gui::widgets::button::text_button(&env.ui, strings::TRY_AGAIN)
+                let again = crate::gui::widgets::button::text_button(&env.ui, strings::try_again())
                     .on_press(Message::Reload);
                 crate::gui::widgets::feedback::failed(
                     &env.ui,
-                    words::NO_ANSWER,
+                    words::no_answer(),
                     e,
                     vec![again.into()],
                 )

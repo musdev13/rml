@@ -51,6 +51,20 @@ Installations, deletions and other changes run one after another. The button at 
 
 Closing the window while something runs asks first, then ends the game and the downloads.
 
+## Language
+
+English, Ukrainian and Russian. The window takes the language of the system; another one is chosen on **Appearance**, under *Text and shape*, and shows at once. Commands, their output and messages of the system stay in English.
+
+`rml init` puts the languages into `langs/` of the configuration directory, one JSON file each. The window offers those it finds there when it starts, so you can change a text or add a language: copy `en.json` to a name such as `de.json`, write what the language calls itself into `language` → `name`, and translate. Words in curly braces are filled in and stay as they are. Texts that are missing come from the program. Without any file the languages of the program are used.
+
+`rml init` adds only files that are missing. After an update, `rml init --force` renews those of the program, over your changes in them; other files stay.
+
+## Skins and accounts
+
+An account of the ely.by site, which keeps your skins, is not the same as an ely.by game account. Add one or more of them on **Accounts** and link each to its game account: a **Skins** button then shows there. Microsoft accounts and offline names cannot be linked.
+
+On **Skins**, drag the large player to turn it and use the wheel to come closer.
+
 ## Themes and preferences
 
 The window uses the [themes](tui.md#screens) in `themes/` of the configuration directory, each in a light and a dark form. Colours that could not be read are corrected. A theme may have an object `gui`, which only the window reads:

@@ -40,7 +40,7 @@ const MODEL: (u32, u32) = (400, 640);
 fn site(dir: Option<&Path>, account: Option<&str>) -> Outcome<ElySkins> {
     site_session(dir, account)
         .map(ElySkins::new)
-        .map_err(|_| words::NEEDS_LOGIN.to_string())
+        .map_err(|_| words::needs_login().to_string())
 }
 
 /// What the site says about one skin.
@@ -91,23 +91,23 @@ impl<T> std::fmt::Display for Choice<T> {
 }
 
 fn kinds() -> Vec<Choice<SkinKind>> {
-    let any = std::iter::once(Choice(None, words::ANY_KIND));
+    let any = std::iter::once(Choice(None, words::any_kind()));
     let all = (0..10).filter_map(SkinKind::from_id);
     any.chain(all.map(|k| Choice(Some(k), k.name()))).collect()
 }
 
 fn models() -> Vec<Choice<SkinType>> {
     vec![
-        Choice(None, words::ANY_MODEL),
-        Choice(Some(SkinType::New), words::CLASSIC),
-        Choice(Some(SkinType::Slim), words::SLIM),
-        Choice(Some(SkinType::Old), words::OLD),
+        Choice(None, words::any_model()),
+        Choice(Some(SkinType::New), words::classic()),
+        Choice(Some(SkinType::Slim), words::slim()),
+        Choice(Some(SkinType::Old), words::old()),
     ]
 }
 
 fn colors() -> Vec<Choice<&'static str>> {
-    let any = std::iter::once(Choice(None, words::ANY_COLOR));
-    any.chain(words::COLORS.map(|(name, hex)| Choice(Some(hex), name)))
+    let any = std::iter::once(Choice(None, words::any_color()));
+    any.chain(words::colors().map(|(name, hex)| Choice(Some(hex), name)))
         .collect()
 }
 
@@ -255,7 +255,7 @@ pub enum Message {
 fn read_png(path: &Path) -> Outcome<(Vec<u8>, u32, u32)> {
     let data = std::fs::metadata(path).map_err(error)?;
     if !data.is_file() || data.len() > MAX_SKIN_SIZE as u64 {
-        return Err(words::FILE_HELP.into());
+        return Err(words::file_help().into());
     }
     let png = std::fs::read(path).map_err(error)?;
     let (width, height) = png_dimensions(&png).map_err(error)?;
@@ -278,7 +278,7 @@ fn download(id: u64, path: PathBuf, convert: bool, overwrite: bool) -> Effect<Me
         let done = match ElySkins::anonymous().download(id, format).await {
             Ok(png) => tokio::task::spawn_blocking(move || write(&path, &png, overwrite))
                 .await
-                .unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into())),
+                .unwrap_or_else(|_| Err(strings::internal_error().into())),
             Err(e) => Err(error(e)),
         };
         Message::Saved(done)
@@ -454,7 +454,7 @@ impl Skins {
                 }
                 let path = musutils::fs::expand(path.trim());
                 let job = Job::online(
-                    words::UPLOADING,
+                    words::uploading(),
                     Changed::Library,
                     move |progress| async move {
                         let (png, ..) = read_png(&path)?;
@@ -464,7 +464,7 @@ impl Skins {
                         Ok(if done.mine {
                             words::uploaded(done.id)
                         } else {
-                            words::NOT_YOURS.into()
+                            words::not_yours().into()
                         })
                     },
                 );
@@ -474,9 +474,9 @@ impl Skins {
                 let path = musutils::fs::expand(path.trim());
                 if path.exists() {
                     return Do::Confirm(Confirm {
-                        title: words::OVERWRITE_TITLE.into(),
+                        title: words::overwrite_title().into(),
                         text: words::exists(&sanitize(&path.display().to_string())),
-                        button: words::REPLACE,
+                        button: words::replace(),
                         danger: true,
                         word: None,
                         yes: Message::Overwrite(id, path, convert),
@@ -502,13 +502,13 @@ impl Skins {
                     slim: (now.slim != was.slim).then_some(now.slim),
                 };
                 let job = Job::online(
-                    words::EDIT_TITLE,
+                    words::edit_title(),
                     Changed::Library,
                     move |progress| async move {
                         let site = site(dir.as_deref(), account.as_deref())?;
                         progress.whole(true);
                         site.edit(id, &change).await.map_err(error)?;
-                        Ok(words::EDITED.into())
+                        Ok(words::edited().into())
                     },
                 );
                 Do::Start(job).into()
@@ -680,8 +680,8 @@ impl Page for Skins {
             Message::AskWear(id) => {
                 return Do::Confirm(Confirm {
                     title: words::wear_title(id),
-                    text: words::WEAR_TEXT.into(),
-                    button: words::WEAR,
+                    text: words::wear_text().into(),
+                    button: words::wear(),
                     danger: false,
                     word: None,
                     yes: Message::Wear(id),
@@ -691,9 +691,9 @@ impl Page for Skins {
             Message::Wear(id) => return wear(env.auth(), self.account.clone(), Some(id)),
             Message::AskTakeOff => {
                 return Do::Confirm(Confirm {
-                    title: words::TAKE_OFF_TITLE.into(),
-                    text: words::TAKE_OFF_TEXT.into(),
-                    button: words::TAKE_OFF,
+                    title: words::take_off_title().into(),
+                    text: words::take_off_text().into(),
+                    button: words::take_off(),
                     danger: false,
                     word: None,
                     yes: Message::TakeOff,
@@ -704,8 +704,8 @@ impl Page for Skins {
             Message::AskDelete(id) => {
                 return Do::Confirm(Confirm {
                     title: words::delete_title(id),
-                    text: words::DELETE_TEXT.into(),
-                    button: words::DELETE_BUTTON,
+                    text: words::delete_text().into(),
+                    button: words::delete_button(),
                     danger: true,
                     word: Some(id.to_string()),
                     yes: Message::Delete(id),
@@ -808,18 +808,18 @@ impl Page for Skins {
 
     fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
         let ui = &env.ui;
-        let upload = text_button(ui, words::UPLOAD)
+        let upload = text_button(ui, words::upload())
             .icon(Icon::Upload)
             .primary()
             .on_press_maybe(self.signed.then_some(Message::Upload));
         let names = [
-            (SkinSource::Catalogue, words::CATALOGUE, None),
-            (SkinSource::Mine, words::MINE, None),
-            (SkinSource::Stored, words::WARDROBE, None),
-            (SkinSource::Worn, words::WORN, None),
+            (SkinSource::Catalogue, words::catalogue(), None),
+            (SkinSource::Mine, words::mine(), None),
+            (SkinSource::Stored, words::wardrobe(), None),
+            (SkinSource::Worn, words::worn(), None),
         ];
         Header {
-            subtitle: words::SUBTITLE.into(),
+            subtitle: words::subtitle().into(),
             actions: self
                 .chooser(env)
                 .into_iter()
@@ -835,22 +835,22 @@ impl Page for Skins {
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         let banner = (!self.signed).then(|| {
-            let go = text_button(ui, words::ACCOUNTS)
+            let go = text_button(ui, words::accounts())
                 .small()
                 .on_press(Message::Go(Route::Section(Section::Accounts)));
             feedback::banner(
                 ui,
                 Kind::Info,
-                words::SIGNED_OUT,
-                words::SIGNED_OUT_TEXT,
+                words::signed_out(),
+                words::signed_out_text(),
                 Some(go.into()),
             )
         });
         let body: Element<'a, Message> = if let Some(error) = &self.error {
-            let again = text_button(ui, strings::TRY_AGAIN)
+            let again = text_button(ui, strings::try_again())
                 .icon(Icon::Refresh)
                 .on_press(Message::Search);
-            feedback::failed(ui, words::FAILED, error, vec![again.into()])
+            feedback::failed(ui, words::failed(), error, vec![again.into()])
         } else if !self.loaded {
             feedback::loading_tiles(ui, 2, 6)
         } else {
@@ -870,7 +870,7 @@ impl Page for Skins {
 
     fn dialog<'a>(&'a self, env: &'a Env) -> Option<Dialog<'a, Message>> {
         let ui = &env.ui;
-        let cancel = text_button(ui, strings::CANCEL).on_press(Message::Close);
+        let cancel = text_button(ui, strings::cancel()).on_press(Message::Close);
         let submit = |word: &'static str, ready: bool| {
             text_button(ui, word)
                 .primary()
@@ -886,33 +886,33 @@ impl Page for Skins {
                         Err(e) => ui.text(e.as_str()).color(ui.c.error.text),
                     });
                     let body = column![
-                        labelled(ui, words::FILE, input, Some(words::FILE_HELP), None),
+                        labelled(ui, words::file(), input, Some(words::file_help()), None),
                         found
                     ]
                     .spacing(10);
                     let button: Element<'a, Message> = if matches!(checked, Some(Ok(_))) {
-                        submit(words::UPLOAD_BUTTON, true).into()
+                        submit(words::upload_button(), true).into()
                     } else {
-                        text_button(ui, words::CHECK)
+                        text_button(ui, words::check())
                             .primary()
                             .on_press(Message::Check)
                             .into()
                     };
-                    (words::UPLOAD, body.into(), button)
+                    (words::upload(), body.into(), button)
                 }
                 Window::Download { path, convert, .. } => {
                     let input =
                         field(ui, PATH, "", path, false, Message::Path).on_submit(Message::Submit);
                     let body = column![
-                        labelled(ui, words::SAVE_AS, input, None, None),
-                        check(ui, words::CONVERT, *convert, Message::Convert)
+                        labelled(ui, words::save_as(), input, None, None),
+                        check(ui, words::convert(), *convert, Message::Convert)
                     ]
                     .spacing(10);
                     let ready = !path.trim().is_empty();
                     (
-                        words::DOWNLOAD,
+                        words::download(),
                         body.into(),
-                        submit(words::SAVE, ready).into(),
+                        submit(words::save(), ready).into(),
                     )
                 }
                 Window::Edit { now, tags, .. } => {
@@ -929,17 +929,17 @@ impl Page for Skins {
                     let chosen = kinds().into_iter().find(|k| k.0 == now.kind);
                     let kind = select(ui, kinds(), chosen, |c| Message::EditKind(c.0));
                     let models = [
-                        (false, Segment::Word(words::CLASSIC)),
-                        (true, Segment::Word(words::SLIM)),
+                        (false, Segment::Word(words::classic())),
+                        (true, Segment::Word(words::slim())),
                     ];
                     let body = column![
-                        labelled(ui, words::NAME, name, None, None),
-                        labelled(ui, words::DESCRIPTION, about, None, None),
-                        labelled(ui, words::TAGS, tags, Some(words::TAGS_HELP), None),
-                        labelled(ui, words::KIND, kind, None, None),
+                        labelled(ui, words::name(), name, None, None),
+                        labelled(ui, words::description(), about, None, None),
+                        labelled(ui, words::tags(), tags, Some(words::tags_help()), None),
+                        labelled(ui, words::kind(), kind, None, None),
                         labelled(
                             ui,
-                            words::MODEL,
+                            words::model(),
                             segments(ui, models, now.slim, Message::Slim),
                             None,
                             None
@@ -948,9 +948,9 @@ impl Page for Skins {
                     .spacing(10);
                     let ready = !now.name.trim().is_empty();
                     (
-                        words::EDIT_TITLE,
+                        words::edit_title(),
                         body.into(),
-                        submit(words::SAVE, ready).into(),
+                        submit(words::save(), ready).into(),
                     )
                 }
             };
@@ -971,13 +971,20 @@ impl Skins {
     fn toolbar<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         let filter = &self.filter;
-        let tag = field(ui, "skin-tag", words::TAG, &filter.tag, false, Message::Tag)
-            .on_submit(Message::Search)
-            .width(150);
+        let tag = field(
+            ui,
+            "skin-tag",
+            words::tag(),
+            &filter.tag,
+            false,
+            Message::Tag,
+        )
+        .on_submit(Message::Search)
+        .width(150);
         let uploader = field(
             ui,
             "skin-uploader",
-            words::UPLOADER,
+            words::uploader(),
             &filter.uploader,
             false,
             Message::Uploader,
@@ -991,11 +998,11 @@ impl Skins {
         let color = colors().into_iter().find(|c| c.0 == filter.color);
         let color = select(ui, colors(), color, |c| Message::Color(c.0));
         let sorts = [
-            (false, Segment::Word(words::BEST)),
-            (true, Segment::Word(words::NEWEST)),
+            (false, Segment::Word(words::best())),
+            (true, Segment::Word(words::newest())),
         ];
         let sort = segments(ui, sorts, filter.newest, Message::Newest);
-        let sensitive = check(ui, words::SENSITIVE, filter.sensitive, Message::Sensitive);
+        let sensitive = check(ui, words::sensitive(), filter.sensitive, Message::Sensitive);
         let set = !filter.tag.is_empty()
             || !filter.uploader.is_empty()
             || filter.kind.is_some()
@@ -1004,7 +1011,7 @@ impl Skins {
             || filter.newest
             || filter.sensitive;
         let clear = set.then(|| {
-            text_button(ui, words::CLEAR)
+            text_button(ui, words::clear())
                 .ghost()
                 .small()
                 .on_press(Message::Clear)
@@ -1039,7 +1046,7 @@ impl Skins {
         let chosen = self.account.clone().or_else(|| self.sites.current.clone());
         Some(
             row![
-                env.ui.small(words::ACCOUNT),
+                env.ui.small(words::account()),
                 select(&env.ui, options, Some(SiteChoice(chosen)), |c| {
                     Message::Account(c.0)
                 })
@@ -1099,13 +1106,19 @@ impl Skins {
     fn grid<'a>(&'a self, env: &'a Env, columns: usize) -> Element<'a, Message> {
         let ui = &env.ui;
         if self.rows.is_empty() {
-            return feedback::empty(ui, block("chest"), words::NONE, words::NONE_TEXT, vec![]);
+            return feedback::empty(
+                ui,
+                block("chest"),
+                words::none(),
+                words::none_text(),
+                vec![],
+            );
         }
         let worn = self.me.as_ref().and_then(Me::worn_id);
         let chosen = self.chosen.as_ref().map(|c| c.id);
         let cards = self.rows.iter().map(|row_| {
             let mark =
-                (worn == Some(row_.id)).then(|| badge(ui, Some(ui.c.success), None, words::WORN));
+                (worn == Some(row_.id)).then(|| badge(ui, Some(ui.c.success), None, words::worn()));
             let line =
                 row![ui.small(format!("#{}", row_.id)), space().width(Fill), mark].align_y(Center);
             let content = column![self.figure(env, row_, 200.0), line].spacing(8);
@@ -1130,9 +1143,13 @@ impl Skins {
         };
         let pager = (self.pages > 1).then(|| {
             row![
-                turn(words::PREVIOUS, self.page.saturating_sub(1), self.page > 1),
+                turn(
+                    words::previous(),
+                    self.page.saturating_sub(1),
+                    self.page > 1
+                ),
                 ui.small(words::page(self.page, self.pages)),
-                turn(words::NEXT, self.page + 1, self.page < self.pages)
+                turn(words::next(), self.page + 1, self.page < self.pages)
             ]
             .spacing(12)
             .align_y(Center)
@@ -1140,7 +1157,7 @@ impl Skins {
         column![
             tiles(ui, columns, cards),
             pager,
-            ui.small(words::NO_NAME_SEARCH).color(ui.c.text_quiet)
+            ui.small(words::no_name_search()).color(ui.c.text_quiet)
         ]
         .spacing(12)
         .into()
@@ -1149,10 +1166,10 @@ impl Skins {
     /// The model and, under it, what is known about its skin.
     fn side<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
-        let outer = check(ui, words::OUTER, !self.inner, Message::Outer);
+        let outer = check(ui, words::outer(), !self.inner, Message::Outer);
         // There is no room for it beside the switch in a narrow window
         let foot =
-            (self.side_width(env) > 330.0).then(|| ui.small(words::DRAG).color(ui.c.text_quiet));
+            (self.side_width(env) > 330.0).then(|| ui.small(words::drag()).color(ui.c.text_quiet));
         let about = (env.ui.window.height * 0.22).clamp(120.0, 280.0);
         let about = container(scroll(
             ui,
@@ -1177,14 +1194,14 @@ impl Skins {
             let worn = self.worn_skin().map(|skin| {
                 column![
                     ui.heading(
-                        format!("{} · #{}", words::WORN_NOW, skin.id),
+                        format!("{} · #{}", words::worn_now(), skin.id),
                         crate::gui::theme::LG
                     ),
-                    text_button(ui, words::TAKE_OFF).on_press(Message::AskTakeOff)
+                    text_button(ui, words::take_off()).on_press(Message::AskTakeOff)
                 ]
                 .spacing(8)
             });
-            return column![worn, ui.muted(words::CHOOSE)].spacing(10).into();
+            return column![worn, ui.muted(words::choose())].spacing(10).into();
         };
         let id = skin.id;
         let detail = self.detail.as_ref().and_then(|d| d.as_ref().ok());
@@ -1194,30 +1211,30 @@ impl Skins {
             .filter(|n| !n.is_empty())
             .map_or_else(|| format!("#{id}"), str::to_string);
         let model = if skin.slim {
-            words::SLIM
+            words::slim()
         } else {
-            words::CLASSIC
+            words::classic()
         };
         let (wearers, views) = (skin.wearers.to_string(), skin.views.to_string());
         let tags = skin.tags.join(", ");
         let mut facts = vec![
-            (words::MODEL, model.to_string()),
-            (words::WORN_BY, wearers),
-            (words::VIEWS, views),
-            (words::TAGS, tags),
+            (words::model(), model.to_string()),
+            (words::worn_by(), wearers),
+            (words::views(), views),
+            (words::tags(), tags),
         ];
         if let Some(detail) = detail {
-            facts.push((words::BY, detail.uploader.clone()));
+            facts.push((words::by(), detail.uploader.clone()));
             if let Some(kind) = detail.kind {
-                facts.push((words::KIND, kind.name().into()));
+                facts.push((words::kind(), kind.name().into()));
             }
             if !detail.description.is_empty() {
-                facts.push((words::DESCRIPTION, detail.description.clone()));
+                facts.push((words::description(), detail.description.clone()));
             }
         }
         let facts = column(facts.into_iter().map(|(name, value)| {
             row![
-                container(ui.small(name).color(ui.c.text_quiet)).width(96),
+                container(ui.small(name).color(ui.c.text_quiet)).width(128),
                 ui.small(value).width(Fill)
             ]
             .spacing(8)
@@ -1232,11 +1249,11 @@ impl Skins {
                 .zip(detail)
                 .is_some_and(|(me, d)| me.nickname == d.uploader);
         let wear: Element<'a, Message> = if worn {
-            text_button(ui, words::TAKE_OFF)
+            text_button(ui, words::take_off())
                 .on_press(Message::AskTakeOff)
                 .into()
         } else {
-            text_button(ui, words::WEAR)
+            text_button(ui, words::wear())
                 .icon(Icon::Shirt)
                 .primary()
                 .on_press_maybe(self.signed.then_some(Message::AskWear(id)))
@@ -1244,20 +1261,20 @@ impl Skins {
         };
         let mut actions = vec![
             wear,
-            text_button(ui, words::DOWNLOAD)
+            text_button(ui, words::download())
                 .icon(Icon::Download)
                 .on_press(Message::Download(id))
                 .into(),
         ];
         if own && self.signed {
             actions.push(
-                text_button(ui, words::EDIT)
+                text_button(ui, words::edit())
                     .icon(Icon::Edit)
                     .on_press_maybe(detail.map(|_| Message::Edit(id)))
                     .into(),
             );
             actions.push(
-                text_button(ui, words::DELETE)
+                text_button(ui, words::delete())
                     .icon(Icon::Trash)
                     .ghost()
                     .on_press(Message::AskDelete(id))

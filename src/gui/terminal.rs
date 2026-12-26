@@ -77,7 +77,7 @@ pub fn open(invocation: &Invocation) -> Outcome<()> {
             Err(e) => return Err(error(e)),
         }
     }
-    Err(crate::gui::strings::commands::NO_TERMINAL.into())
+    Err(crate::gui::strings::commands::no_terminal().into())
 }
 
 #[cfg(windows)]
@@ -92,7 +92,7 @@ pub fn open(invocation: &Invocation) -> Outcome<()> {
 
 #[cfg(not(any(windows, all(unix, not(target_os = "macos")))))]
 pub fn open(_: &Invocation) -> Outcome<()> {
-    Err(crate::gui::strings::commands::NEEDS_TERMINAL.into())
+    Err(crate::gui::strings::commands::needs_terminal().into())
 }
 
 #[cfg(all(test, unix, not(target_os = "macos")))]

@@ -253,7 +253,7 @@ fn read(env: &Env, asked: u64) -> Task<Message> {
             })
         };
         let done = tokio::task::spawn_blocking(work).await;
-        let mut local: Local = done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()))?;
+        let mut local: Local = done.unwrap_or_else(|_| Err(strings::internal_error().into()))?;
         for (id, _) in &local.installed {
             if let Ok(major) = rmlib::core::java::java_major(&local.dirs.versions, id).await {
                 local.needs.push((id.clone(), major));
@@ -306,7 +306,7 @@ async fn loader_builds(loader: usize, core: ServerCore, game: String) -> Builds 
                 .await
                 .map_err(error)?,
         ),
-        Some(other) => return Err(format!("this build has no {other}")),
+        Some(other) => return Err(words::no_support(other)),
         None => core_builds(core, &game)
             .await
             .map_err(error)?
@@ -331,7 +331,7 @@ async fn install_loader(loader: &'static str, game: String, build: String) -> Ou
         "neoforge" => rmlib::extra::neoforge::install(game, build, None, None, None)
             .await
             .map_err(error),
-        _ => Err(format!("this build has no {loader} for {game} ({build})")),
+        _ => Err(words::no_support_for(loader, &game, &build)),
     }
 }
 
@@ -448,7 +448,7 @@ impl Versions {
         if let Some(id) = &form.id
             && self.runs(env, id)
         {
-            return Effect::toast(Kind::Warning, words::RUNNING);
+            return Effect::toast(Kind::Warning, words::running());
         }
         self.open = None;
         let [iclient, ilibs, iassets, ijava] = form.parts;
@@ -483,7 +483,7 @@ impl Versions {
             return Effect::none();
         };
         if env.games.active().next().is_some() {
-            return Effect::toast(Kind::Warning, words::JAVA_RUNNING);
+            return Effect::toast(Kind::Warning, words::java_running());
         }
         let (form, dirs) = (form.clone(), local.dirs.clone());
         if form.by_version && form.version.trim().is_empty() {
@@ -539,7 +539,7 @@ impl Versions {
                                 JavaProvider::Adoptium => Some(format!("adoptium-java-{major}")),
                                 JavaProvider::OpenJdk => Some(format!("openjdk-{major}")),
                             })
-                            .ok_or_else(|| format!("Mojang has no Java {major}"))?;
+                            .ok_or_else(|| words::no_mojang_java(major))?;
                         rmlib::core::java::install_java_runtime_with_provider(
                             &component,
                             major,
@@ -638,7 +638,7 @@ impl Page for Versions {
                 };
                 let text = json.unwrap_or_default();
                 return Effect::from(Do::Run(iced::clipboard::write(text)))
-                    .and_all(Effect::toast(Kind::Info, words::COPIED));
+                    .and_all(Effect::toast(Kind::Info, words::copied()));
             }
             Message::AskInstall(id) => {
                 self.open = Some(Open::Install(InstallForm {
@@ -651,7 +651,7 @@ impl Page for Versions {
             }
             Message::Path(act) => return act.effect(),
             Message::BrowseJson => {
-                let ask = Ask::file(words::JSON_PATH).filter((paths::JSON, &["json"]));
+                let ask = Ask::file(words::json_path()).filter((paths::json(), &["json"]));
                 return pick::ask(env, ask, Message::PickedJson);
             }
             Message::PickedJson(picked) => {
@@ -675,7 +675,7 @@ impl Page for Versions {
             Message::Install => return self.install(env),
             Message::Verify(id, repair) => {
                 if repair && self.runs(env, &id) {
-                    return Effect::toast(Kind::Warning, words::RUNNING);
+                    return Effect::toast(Kind::Warning, words::running());
                 }
                 let Some(dirs) = self.local().map(|l| l.dirs.clone()) else {
                     return Effect::none();
@@ -698,7 +698,7 @@ impl Page for Versions {
                         let found = progress.bytes.track(check).await;
                         let found = found.map_err(|e| clean(&e.to_string()))?;
                         if found.missing.is_empty() && found.corrupt.is_empty() {
-                            return Ok(format!("{name}: {}", words::FINE));
+                            return Ok(format!("{name}: {}", words::fine()));
                         }
                         let (missing, corrupt) = (found.missing.len(), found.corrupt.len());
                         Err(words::damaged(missing, corrupt, found.repaired))
@@ -708,18 +708,18 @@ impl Page for Versions {
             }
             Message::AskRemove(id) => {
                 if self.runs(env, &id) {
-                    return Effect::toast(Kind::Warning, words::RUNNING);
+                    return Effect::toast(Kind::Warning, words::running());
                 }
                 let users = self.local().map(|l| l.users(&id)).unwrap_or_default();
                 let users: Vec<String> = users.into_iter().map(sanitize).collect();
-                let mut text = words::REMOVE_TEXT.to_string();
+                let mut text = words::remove_text().to_string();
                 if !users.is_empty() {
                     text = format!("{} {text}", words::used_by(&users.join(", ")));
                 }
                 return Do::Confirm(Confirm {
                     title: words::remove_what(&sanitize(&id)),
                     text,
-                    button: words::REMOVE,
+                    button: words::remove(),
                     danger: true,
                     word: None,
                     yes: Message::Remove(id),
@@ -728,7 +728,7 @@ impl Page for Versions {
             }
             Message::Remove(id) => {
                 if self.runs(env, &id) {
-                    return Effect::toast(Kind::Warning, words::RUNNING);
+                    return Effect::toast(Kind::Warning, words::running());
                 }
                 let Some(dirs) = self.local().map(|l| l.dirs.clone()) else {
                     return Effect::none();
@@ -769,10 +769,10 @@ impl Page for Versions {
                     return Effect::none();
                 };
                 if self.runs(env, &game) {
-                    return Effect::toast(Kind::Warning, words::RUNNING);
+                    return Effect::toast(Kind::Warning, words::running());
                 }
                 let loader: &'static str = loader;
-                let name = sanitize(&format!("{loader} {build} for {game}"));
+                let name = sanitize(&words::loader_for(loader, &build, &game));
                 let title = words::installing(&name);
                 return Do::Start(Job::online(
                     title,
@@ -818,7 +818,7 @@ impl Page for Versions {
             Message::InstallJava => return self.install_java(env),
             Message::VerifyJava(name, repair) => {
                 if repair && env.games.active().next().is_some() {
-                    return Effect::toast(Kind::Warning, words::JAVA_RUNNING);
+                    return Effect::toast(Kind::Warning, words::java_running());
                 }
                 let Some(dirs) = self.local().map(|l| l.dirs.clone()) else {
                     return Effect::none();
@@ -840,7 +840,7 @@ impl Page for Versions {
                         let found = progress.bytes.track(check).await;
                         let found = found.map_err(|e| clean(&e.to_string()))?;
                         if found.missing.is_empty() && found.corrupt.is_empty() {
-                            return Ok(format!("{shown}: {}", words::FINE));
+                            return Ok(format!("{shown}: {}", words::fine()));
                         }
                         let (missing, corrupt) = (found.missing.len(), found.corrupt.len());
                         Err(words::damaged(missing, corrupt, found.repaired))
@@ -850,12 +850,12 @@ impl Page for Versions {
             }
             Message::AskRemoveJava(name) => {
                 if env.games.active().next().is_some() {
-                    return Effect::toast(Kind::Warning, words::JAVA_RUNNING);
+                    return Effect::toast(Kind::Warning, words::java_running());
                 }
                 return Do::Confirm(Confirm {
                     title: words::remove_what(&sanitize(&name)),
-                    text: words::REMOVE_JAVA_TEXT.into(),
-                    button: words::REMOVE,
+                    text: words::remove_java_text().into(),
+                    button: words::remove(),
                     danger: true,
                     word: None,
                     yes: Message::RemoveJava(name),
@@ -864,7 +864,7 @@ impl Page for Versions {
             }
             Message::RemoveJava(name) => {
                 if env.games.active().next().is_some() {
-                    return Effect::toast(Kind::Warning, words::JAVA_RUNNING);
+                    return Effect::toast(Kind::Warning, words::java_running());
                 }
                 let Some(dirs) = self.local().map(|l| l.dirs.clone()) else {
                     return Effect::none();
@@ -894,12 +894,12 @@ impl Page for Versions {
         let ui = &env.ui;
         let primary = match self.tab {
             Tab::Minecraft => Some(
-                text_button(ui, words::FROM_JSON)
+                text_button(ui, words::from_json())
                     .icon(Icon::File)
                     .on_press(Message::AskInstall(None)),
             ),
             Tab::Java => Some(
-                text_button(ui, words::INSTALL_JAVA)
+                text_button(ui, words::install_java())
                     .icon(Icon::Plus)
                     .primary()
                     .on_press(Message::AskJava),
@@ -909,17 +909,17 @@ impl Page for Versions {
         let mut actions: Vec<Element<'a, Message>> = primary.into_iter().map(Into::into).collect();
         let clean_page = Message::Go(Route::Section(Section::Clean));
         for (shape, word, message) in [
-            (Icon::Copy, words::COPY_JSON, Message::Copy),
-            (Icon::Refresh, words::RELOAD, Message::Reload),
-            (Icon::Broom, words::FREE_SPACE, clean_page),
+            (Icon::Copy, words::copy_json(), Message::Copy),
+            (Icon::Refresh, words::reload(), Message::Reload),
+            (Icon::Broom, words::free_space(), clean_page),
         ] {
             actions.push(icon_button(ui, shape, word, false, message));
         }
         let java = self.local().map(|l| l.java.len());
         let tabs = [
-            (Tab::Minecraft, words::TABS[0], None),
-            (Tab::Loaders, words::TABS[1], None),
-            (Tab::Java, words::TABS[2], java),
+            (Tab::Minecraft, words::tabs()[0], None),
+            (Tab::Loaders, words::tabs()[1], None),
+            (Tab::Java, words::tabs()[2], java),
         ];
         Header {
             actions,
@@ -933,8 +933,8 @@ impl Page for Versions {
         let local = match &self.local {
             None => return feedback::loading_tiles(ui, 1, 7),
             Some(Err(e)) => {
-                let again = text_button(ui, strings::TRY_AGAIN).on_press(Message::Reload);
-                return feedback::failed(ui, strings::LIBRARY_FAILED, e, vec![again.into()]);
+                let again = text_button(ui, strings::try_again()).on_press(Message::Reload);
+                return feedback::failed(ui, strings::library_failed(), e, vec![again.into()]);
             }
             Some(Ok(local)) => local,
         };
@@ -953,7 +953,7 @@ impl Page for Versions {
         let (title, body, action): (&str, Element<'a, Message>, _) = match self.open.as_ref()? {
             Open::Install(form) => {
                 let json: Option<Element<'a, Message>> = form.id.is_none().then(|| {
-                    let wrong = form.wrong.then_some(words::NOT_ABSOLUTE);
+                    let wrong = form.wrong.then_some(words::not_absolute());
                     let field = input::field(
                         ui,
                         "versions-json",
@@ -963,28 +963,33 @@ impl Page for Versions {
                         Message::Json,
                     )
                     .font(ui.fonts.mono);
-                    let help = Some(words::JSON_HELP);
+                    let help = Some(words::json_help());
                     let field = path::with_browse(ui, field, Message::BrowseJson);
-                    input::labelled(ui, words::JSON_PATH, field, help, wrong)
+                    input::labelled(ui, words::json_path(), field, help, wrong)
                 });
-                let parts = [words::CLIENT, words::LIBRARIES, words::ASSETS, words::JAVA];
+                let parts = [
+                    words::client(),
+                    words::libraries(),
+                    words::assets(),
+                    words::java_word(),
+                ];
                 let parts = parts.into_iter().enumerate().map(|(n, word)| {
                     check(ui, word, form.parts[n], move |on| Message::Part(n, on))
                 });
                 let body = column![
                     json,
                     row(parts).spacing(16).wrap(),
-                    check(ui, words::SOFT, form.soft, Message::Soft)
+                    check(ui, words::soft(), form.soft, Message::Soft)
                 ]
                 .spacing(12);
                 (
-                    words::INSTALL,
+                    words::install(),
                     body.into(),
-                    (words::INSTALL, Message::Install),
+                    (words::install(), Message::Install),
                 )
             }
             Open::Java(form) => {
-                let by = [(false, words::BY_NUMBER), (true, words::BY_VERSION)];
+                let by = [(false, words::by_number()), (true, words::by_version())];
                 let by = by.map(|(v, w)| (v, Segment::Word(w)));
                 let what: Element<'a, Message> = if form.by_version {
                     input::field(
@@ -999,11 +1004,16 @@ impl Page for Versions {
                 } else {
                     select(ui, MAJORS.to_vec(), Some(form.major), Message::Major)
                 };
-                let providers = words::PROVIDERS.to_vec();
-                let provider = select(ui, providers, Some(words::PROVIDERS[form.provider]), |p| {
-                    let at = words::PROVIDERS.iter().position(|w| *w == p);
-                    Message::Provider(at.unwrap_or(0))
-                });
+                let providers = words::providers().to_vec();
+                let provider = select(
+                    ui,
+                    providers,
+                    Some(words::providers()[form.provider]),
+                    |p| {
+                        let at = words::providers().iter().position(|w| *w == p);
+                        Message::Provider(at.unwrap_or(0))
+                    },
+                );
                 let component = (!form.by_version).then(|| {
                     let field = input::field(
                         ui,
@@ -1013,20 +1023,20 @@ impl Page for Versions {
                         false,
                         Message::Component,
                     );
-                    input::labelled(ui, words::COMPONENT, field, None, None)
+                    input::labelled(ui, words::component(), field, None, None)
                 });
                 let body = column![
                     segments(ui, by, form.by_version, Message::ByVersion),
                     what,
-                    ui.text(words::PROVIDER),
+                    ui.text(words::provider()),
                     provider,
                     component
                 ]
                 .spacing(8);
                 (
-                    words::INSTALL_JAVA,
+                    words::install_java(),
                     body.into(),
-                    (words::INSTALL, Message::InstallJava),
+                    (words::install(), Message::InstallJava),
                 )
             }
         };
@@ -1034,7 +1044,7 @@ impl Page for Versions {
             title: title.into(),
             body,
             buttons: vec![
-                text_button(ui, strings::CANCEL)
+                text_button(ui, strings::cancel())
                     .on_press(Message::Close)
                     .into(),
                 text_button(ui, action.0)
@@ -1051,10 +1061,10 @@ impl Page for Versions {
 impl Versions {
     fn minecraft<'a>(&'a self, env: &'a Env, local: &'a Local) -> Element<'a, Message> {
         let ui = &env.ui;
-        let kinds = words::KINDS.iter().enumerate();
+        let kinds = words::kinds().into_iter().enumerate();
         let kinds = kinds.map(|(n, w)| (n, Segment::Word(w)));
         let kinds = segments(ui, kinds, self.kind, Message::Kind);
-        let find = input::search(ui, FIND, words::FIND, &self.find, 240.0, Message::Find);
+        let find = input::search(ui, FIND, words::find(), &self.find, 240.0, Message::Find);
         let bar = row![kinds, space().width(Fill), find]
             .spacing(8)
             .align_y(Center);
@@ -1064,11 +1074,11 @@ impl Versions {
         };
         let note: Option<Element<'a, Message>> = match &self.remote {
             Some(Err(e)) => Some(
-                ui.text(format!("{} {e}", words::NO_LIST))
+                ui.text(format!("{} {e}", words::no_list()))
                     .color(ui.c.warning.text)
                     .into(),
             ),
-            None => Some(ui.muted(words::LOADING).into()),
+            None => Some(ui.muted(words::loading()).into()),
             Some(Ok(_)) => None,
         };
         let shown = self.shown();
@@ -1080,14 +1090,14 @@ impl Versions {
             let chosen = self.chosen.as_ref() == Some(&id);
             let state = local
                 .has(&id)
-                .then(|| badge(ui, Some(ui.c.success), None, words::INSTALLED));
+                .then(|| badge(ui, Some(ui.c.success), None, words::installed_word()));
             let content = row![
                 ui.text(sanitize(&id)).font(ui.fonts.medium).width(Fill),
                 ui.small(listed.map_or_else(String::new, |v| v.kind.clone()))
                     .color(ui.c.text_quiet)
                     .width(80),
                 ui.small(date.to_string()).color(ui.c.text_quiet).width(88),
-                container(row![state]).width(80)
+                container(row![state]).width(112)
             ]
             .spacing(12)
             .align_y(Center);
@@ -1097,10 +1107,10 @@ impl Versions {
                 .into()
         });
         let table: Element<'a, Message> = if total == 0 {
-            ui.muted(words::NOTHING).into()
+            ui.muted(words::nothing()).into()
         } else {
             let more = (total > count).then(|| {
-                text_button(ui, words::SHOW_MORE)
+                text_button(ui, words::show_more())
                     .small()
                     .on_press(Message::More)
             });
@@ -1125,35 +1135,35 @@ impl Versions {
     ) -> Element<'a, Message> {
         let ui = &env.ui;
         let Some(id) = &self.chosen else {
-            return ui.muted(words::CHOOSE).into();
+            return ui.muted(words::choose()).into();
         };
         let listed = remote.iter().find(|v| v.id == *id);
         let here = local.installed.iter().find(|(i, _)| i == id);
         let mut facts: Vec<(&str, String)> = vec![("ID", sanitize(id))];
         if let Some(v) = listed {
             facts.extend([
-                (words::TYPE, v.kind.clone()),
-                (words::RELEASED, v.released.clone()),
-                (words::CHANGED, v.changed.clone()),
-                (words::ADDRESS, v.url.clone()),
+                (words::type_word(), v.kind.clone()),
+                (words::released(), v.released.clone()),
+                (words::changed(), v.changed.clone()),
+                (words::address(), v.url.clone()),
             ]);
         }
         if let Some(major) = self.needed {
-            facts.push((words::JAVA, words::java(major)));
+            facts.push((words::java_word(), words::java(major)));
         }
         if let Some((_, loaders)) = here.filter(|(_, l)| !l.is_empty()) {
-            facts.push((words::LOADERS, loaders.join(", ")));
+            facts.push((words::loaders(), loaders.join(", ")));
         }
         let users: Vec<String> = local.users(id).into_iter().map(sanitize).collect();
         if !users.is_empty() {
-            facts.push((words::USED_BY, users.join(", ")));
+            facts.push((words::used_by_word(), users.join(", ")));
         }
         let facts = facts
             .into_iter()
             .filter(|(_, v)| !v.is_empty())
             .map(|(name, value)| {
                 row![
-                    container(ui.text(name).color(ui.c.text_quiet)).width(80),
+                    container(ui.text(name).color(ui.c.text_quiet)).width(112),
                     ui.text(value)
                         .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
                         .width(Fill)
@@ -1165,24 +1175,24 @@ impl Versions {
         let new = Message::Go(Route::InstanceOf(id.clone()));
         let mut buttons: Vec<Element<'a, Message>> = Vec::new();
         if here.is_some() {
-            let main = text_button(ui, words::NEW_INSTANCE)
+            let main = text_button(ui, words::new_instance())
                 .primary()
                 .icon(Icon::Plus)
                 .on_press(new);
             buttons.push(main.into());
         } else {
-            let install = text_button(ui, words::INSTALL)
+            let install = text_button(ui, words::install())
                 .primary()
                 .icon(Icon::Download)
                 .on_press(Message::AskInstall(Some(id.clone())));
             buttons.push(install.into());
-            buttons.push(button(words::NEW_INSTANCE, new));
+            buttons.push(button(words::new_instance(), new));
         }
         if here.is_some() {
-            buttons.push(button(words::VERIFY, Message::Verify(id.clone(), false)));
-            buttons.push(button(words::REPAIR, Message::Verify(id.clone(), true)));
+            buttons.push(button(words::verify(), Message::Verify(id.clone(), false)));
+            buttons.push(button(words::repair(), Message::Verify(id.clone(), true)));
             buttons.push(
-                text_button(ui, words::REMOVE)
+                text_button(ui, words::remove())
                     .small()
                     .danger()
                     .on_press(Message::AskRemove(id.clone()))
@@ -1201,7 +1211,7 @@ impl Versions {
 
     fn loaders<'a>(&'a self, env: &'a Env, local: &'a Local) -> Element<'a, Message> {
         let ui = &env.ui;
-        let kinds = ["Fabric", "Quilt", "NeoForge", words::CORE];
+        let kinds = ["Fabric", "Quilt", "NeoForge", words::core()];
         let kinds = kinds.into_iter().enumerate();
         let kinds = kinds.map(|(n, w)| (n, Segment::Word(w)));
         let core = (self.loader == LOADERS.len())
@@ -1210,7 +1220,7 @@ impl Versions {
             segments(ui, kinds, self.loader, Message::Loader),
             core,
             space().width(Fill),
-            switch(ui, words::STABLE, self.stable, Message::Stable)
+            switch(ui, words::stable(), self.stable, Message::Stable)
         ]
         .spacing(8)
         .align_y(Center);
@@ -1231,7 +1241,7 @@ impl Versions {
             _ => Vec::new(),
         };
         let builds: Element<'a, Message> = match &self.builds {
-            None => ui.muted(words::LOADING).into(),
+            None => ui.muted(words::loading()).into(),
             Some(Err(e)) => ui.text(e.as_str()).color(ui.c.error.text).into(),
             Some(Ok(all)) => {
                 let shown = all.iter().filter(|(_, stable)| *stable || !self.stable);
@@ -1239,11 +1249,11 @@ impl Versions {
                     .take(PART)
                     .map(|(build, _)| {
                         let action: Option<Element<'a, Message>> = if here.contains(build) {
-                            Some(badge(ui, Some(ui.c.success), None, words::INSTALLED))
+                            Some(badge(ui, Some(ui.c.success), None, words::installed_word()))
                         } else if self.loader < LOADERS.len() {
                             let install = Message::InstallLoader(build.clone());
                             Some(
-                                text_button(ui, words::INSTALL)
+                                text_button(ui, words::install())
                                     .small()
                                     .on_press(install)
                                     .into(),
@@ -1261,13 +1271,13 @@ impl Versions {
                     })
                     .collect();
                 if rows.is_empty() {
-                    ui.muted(words::NO_BUILDS).into()
+                    ui.muted(words::no_builds()).into()
                 } else {
                     list(ui, rows)
                 }
             }
         };
-        let note = (self.loader == LOADERS.len()).then(|| ui.muted(words::CORE_NOTE));
+        let note = (self.loader == LOADERS.len()).then(|| ui.muted(words::core_note()));
         column![
             bar,
             note,
@@ -1284,14 +1294,14 @@ impl Versions {
     fn java<'a>(&'a self, env: &'a Env, local: &'a Local) -> Element<'a, Message> {
         let ui = &env.ui;
         if local.java.is_empty() {
-            let install = text_button(ui, words::INSTALL_JAVA)
+            let install = text_button(ui, words::install_java())
                 .primary()
                 .on_press(Message::AskJava);
             return feedback::empty(
                 ui,
                 block("unknown"),
-                words::NO_JAVA,
-                words::NO_JAVA_TEXT,
+                words::no_java(),
+                words::no_java_text(),
                 vec![install.into()],
             );
         }
@@ -1305,25 +1315,25 @@ impl Versions {
             ]
             .width(Fill);
             let from = if managed {
-                words::MANAGED
+                words::managed()
             } else {
-                words::SYSTEM
+                words::system()
             };
             let action = |shape, word, message| icon_button(ui, shape, word, true, message);
             let buttons = row![
                 action(
                     Icon::Check,
-                    words::VERIFY,
+                    words::verify(),
                     Message::VerifyJava(java.name.clone(), false)
                 ),
                 managed.then(|| action(
                     Icon::Refresh,
-                    words::REPAIR,
+                    words::repair(),
                     Message::VerifyJava(java.name.clone(), true)
                 )),
                 managed.then(|| action(
                     Icon::Trash,
-                    words::REMOVE,
+                    words::remove(),
                     Message::AskRemoveJava(java.name.clone())
                 )),
                 path::small(ui, Act::Show(java.executable.clone()), Message::Path),
@@ -1352,9 +1362,9 @@ impl Versions {
             .into()
         });
         column![
-            ui.heading(words::RUNTIMES, LG),
+            ui.heading(words::runtimes(), LG),
             list(ui, rows),
-            ui.heading(words::NEEDS, LG),
+            ui.heading(words::needs(), LG),
             list(ui, needs)
         ]
         .spacing(12)

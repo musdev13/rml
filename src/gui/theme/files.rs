@@ -147,7 +147,7 @@ fn theme_at(path: &Path) -> Outcome<Value> {
 fn free_name(dir: &Path, name: &str, but: Option<&Path>) -> Outcome<String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(words::NO_NAME.into());
+        return Err(words::no_name().into());
     }
     let themes = Themes::load(dir);
     let taken = themes.entries().any(|(theme, _, path)| {

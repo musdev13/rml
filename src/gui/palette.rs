@@ -43,11 +43,11 @@ impl Group {
 
     fn title(self) -> &'static str {
         match self {
-            Self::Page => words::PAGES,
-            Self::Instance => words::INSTANCES,
-            Self::Server => words::SERVERS,
-            Self::Action => words::ACTIONS,
-            Self::Theme => words::THEMES,
+            Self::Page => words::pages(),
+            Self::Instance => words::instances(),
+            Self::Server => words::servers(),
+            Self::Action => words::actions(),
+            Self::Theme => words::themes(),
         }
     }
 }
@@ -180,22 +180,30 @@ impl Palette {
         all.extend([
             act(
                 Icon::Plus,
-                words::NEW_INSTANCE,
+                words::new_instance(),
                 Pick::Go(Route::InstanceNew),
             ),
-            act(Icon::Import, words::IMPORT, Pick::Go(Route::InstanceImport)),
-            act(Icon::Server, words::NEW_SERVER, Pick::Go(Route::ServerNew)),
+            act(
+                Icon::Import,
+                words::import(),
+                Pick::Go(Route::InstanceImport),
+            ),
+            act(
+                Icon::Server,
+                words::new_server(),
+                Pick::Go(Route::ServerNew),
+            ),
         ]);
         let (mode, to) = if env.ui.dark {
-            (words::LIGHT, Mode::Light)
+            (words::light(), Mode::Light)
         } else {
-            (words::DARK, Mode::Dark)
+            (words::dark(), Mode::Dark)
         };
         all.push(act(Icon::Palette, mode, Pick::Set(Change::Mode(to))));
         let (effect, to) = if env.prefs.effect == Backdrop::Off {
-            (words::EFFECTS_ON, Backdrop::Stars)
+            (words::effects_on(), Backdrop::Stars)
         } else {
-            (words::EFFECTS_OFF, Backdrop::Off)
+            (words::effects_off(), Backdrop::Off)
         };
         all.push(act(Icon::Snapshot, effect, Pick::Set(Change::Effect(to))));
         let query = self.query.to_lowercase();
@@ -240,7 +248,7 @@ impl Palette {
         let input = field(
             ui,
             FIELD,
-            words::PLACEHOLDER,
+            words::placeholder(),
             &self.query,
             false,
             Message::PaletteTyped,
@@ -257,7 +265,7 @@ impl Palette {
         let empty = entries.is_empty().then(|| {
             let text = column![
                 ui.strong(words::nothing(&sanitize(&self.query))),
-                ui.muted(words::NOTHING_TEXT)
+                ui.muted(words::nothing_text())
             ];
             container(text.spacing(6).align_x(Center))
                 .width(Fill)
@@ -296,9 +304,9 @@ impl Palette {
                 .align_y(Center)
         };
         let foot = row![
-            hint("↑↓", words::MOVE),
-            hint("Enter", words::OPEN_IT),
-            hint("Esc", words::CLOSE)
+            hint("↑↓", words::move_word()),
+            hint("Enter", words::open_it()),
+            hint("Esc", words::close())
         ]
         .spacing(16)
         .padding([8, 16]);

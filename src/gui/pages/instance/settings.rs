@@ -107,58 +107,94 @@ impl Key {
     fn words(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::Icon => (
-                "Icon",
-                "Shown in lists and on the menu entry.",
-                "icon.png of the instance, else a block",
+                words::set_icon(),
+                words::set_icon_help(),
+                words::set_icon_usual(),
             ),
-            Self::Version => (
-                "Minecraft version",
-                "A new version installs on the next launch.",
-                "",
+            Self::Version => (words::set_version(), words::set_version_help(), ""),
+            Self::Loader => (
+                words::set_loader(),
+                words::set_loader_help(),
+                words::set_loader_usual(),
             ),
-            Self::Loader => ("Mod loader", "One per instance.", "none"),
             Self::LoaderVersion => (
-                "Loader version",
-                "Empty takes the latest at the next launch.",
-                "latest",
+                words::set_loader_version(),
+                words::set_loader_version_help(),
+                words::set_loader_version_usual(),
             ),
-            Self::Ram => ("Memory", "For the game, such as 4G or 3500M.", "4G"),
-            Self::Profile => ("Account", "A saved profile.", "none, offline nickname"),
-            Self::Username => ("Offline nickname", "Used without an account.", "MusPlayer"),
-            Self::Ely => ("Ely.by", "Skins and sign-in through Ely.by.", "off"),
+            Self::Ram => (words::set_ram(), words::set_ram_help(), "4G"),
+            Self::Profile => (
+                words::set_profile(),
+                words::set_profile_help(),
+                words::set_profile_usual(),
+            ),
+            Self::Username => (
+                words::set_username(),
+                words::set_username_help(),
+                "MusPlayer",
+            ),
+            Self::Ely => ("Ely.by", words::set_ely_help(), words::set_ely_usual()),
             Self::Window => (
-                "Window size",
-                "Width x height, such as 1280x720.",
-                "chosen by the game",
+                words::set_window(),
+                words::set_window_help(),
+                words::set_window_usual(),
             ),
             Self::Backup => (
-                "Back up worlds before every launch",
-                "How many automatic backups to keep. Empty is off.",
-                "off",
+                words::set_backup(),
+                words::set_backup_help(),
+                words::set_backup_usual(),
             ),
-            Self::Java => (
-                "Java",
-                "Runtime name, path or command.",
-                "matching the version",
+            Self::Java => ("Java", words::set_java_help(), words::set_java_usual()),
+            Self::Jvm => (
+                words::set_jvm(),
+                words::set_jvm_help(),
+                words::set_jvm_usual(),
             ),
-            Self::Jvm => ("JVM arguments", "Quoted as for a shell.", "none"),
-            Self::Game => ("Game arguments", "Passed to Minecraft.", "none"),
-            Self::Wrapper => ("Wrapper command", "The command that starts Java.", "none"),
-            Self::Env => ("Environment variables", "One KEY=VALUE per line.", "none"),
+            Self::Game => (
+                words::set_game(),
+                words::set_game_help(),
+                words::set_game_usual(),
+            ),
+            Self::Wrapper => (
+                words::set_wrapper(),
+                words::set_wrapper_help(),
+                words::set_wrapper_usual(),
+            ),
+            Self::Env => (
+                words::set_env(),
+                words::set_env_help(),
+                words::set_env_usual(),
+            ),
             Self::Betafix => (
-                "Old version fix",
-                "Betacraft and Ely.by fix for versions before 1.6.",
-                "off",
+                words::set_betafix(),
+                words::set_betafix_help(),
+                words::set_betafix_usual(),
             ),
             Self::Spawn => (
-                "Start folder",
-                "The folder the game is started from.",
-                "the instance folder",
+                words::set_spawn(),
+                words::set_spawn_help(),
+                words::set_spawn_usual(),
             ),
-            Self::Versions => ("Versions folder", "Instead of the shared one.", "shared"),
-            Self::Assets => ("Assets folder", "Instead of the shared one.", "shared"),
-            Self::Libs => ("Libraries folder", "Instead of the shared one.", "shared"),
-            Self::Auth => ("Accounts folder", "Instead of the shared one.", "shared"),
+            Self::Versions => (
+                words::set_versions(),
+                words::set_versions_help(),
+                words::set_versions_usual(),
+            ),
+            Self::Assets => (
+                words::set_assets(),
+                words::set_assets_help(),
+                words::set_assets_usual(),
+            ),
+            Self::Libs => (
+                words::set_libs(),
+                words::set_libs_help(),
+                words::set_libs_usual(),
+            ),
+            Self::Auth => (
+                words::set_auth(),
+                words::set_auth_help(),
+                words::set_auth_usual(),
+            ),
         }
     }
 
@@ -270,18 +306,18 @@ fn check(draft: &Values) -> Result<(), String> {
     if !ram.is_empty() {
         let number = ram.strip_suffix(['G', 'M', 'g', 'm']);
         if !number.is_some_and(|n| n.parse::<u32>().is_ok_and(|n| n > 0)) {
-            return Err(words::BAD_MEMORY.into());
+            return Err(words::bad_memory().into());
         }
     }
     if !at(Key::Window).is_empty() && window(at(Key::Window)).is_none() {
-        return Err(words::BAD_WINDOW.into());
+        return Err(words::bad_window().into());
     }
     if at(Key::Version).is_empty() {
-        return Err(words::BAD_VERSION.into());
+        return Err(words::bad_version().into());
     }
     let keep = at(Key::Backup);
     if !keep.is_empty() && !keep.parse::<u32>().is_ok_and(|n| n > 0) {
-        return Err(words::BAD_BACKUP.into());
+        return Err(words::bad_backup().into());
     }
     variables(at(Key::Env))?;
     Ok(())
@@ -387,7 +423,7 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
         let keep = new(Key::Backup).parse().ok();
         instances.set_world_backup_keep(name, keep).map_err(error)?;
     }
-    let mut done = words::SAVED.to_string();
+    let mut done = words::saved().to_string();
     if changed(Key::Icon) {
         let icon = text(Key::Icon);
         if let Some(icon) = &icon {
@@ -396,7 +432,7 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
         }
         let changed = instances.set_icon(name, icon.as_deref()).map_err(error)?;
         if let Some(e) = changed.shortcut_error {
-            done.push_str(&format!("; a menu entry keeps the old icon: {}", error(e)));
+            done = words::icon_kept(&done, &error(e));
         }
     }
     Ok(done)
@@ -468,8 +504,8 @@ impl InstancePage {
         match message {
             Message::Browse(key) => {
                 let ask = match key {
-                    Key::Java => Ask::file(paths::FILE),
-                    _ => Ask::folder(paths::FOLDER),
+                    Key::Java => Ask::file(paths::file()),
+                    _ => Ask::folder(paths::folder()),
                 };
                 return pick::ask(env, ask, move |picked| {
                     Page::Settings(Message::Picked(key, picked))
@@ -506,7 +542,7 @@ impl InstancePage {
                 }
                 let (saved, draft) = (self.settings.saved.clone(), self.settings.draft.clone());
                 let name = self.name.clone();
-                let title = format!("{} {}", words::SAVE, sanitize(&name));
+                let title = format!("{} {}", words::save(), sanitize(&name));
                 return self.job_while_open(env, title, move |instances| {
                     store(&instances, &name, &saved, &draft)
                 });
@@ -521,7 +557,7 @@ impl InstancePage {
             let rows = keys.iter().map(|key| self.setting(env, data, *key));
             section(ui, title, None, end, list(ui, rows))
         };
-        let show = text_button(ui, words::SHOW_TEXT)
+        let show = text_button(ui, words::show_text())
             .small()
             .ghost()
             .icon(Icon::File)
@@ -530,9 +566,9 @@ impl InstancePage {
             .settings
             .as_ref()
             .err()
-            .map(|e| feedback::banner(ui, Kind::Error, words::UNREADABLE_SETTINGS, e, None));
+            .map(|e| feedback::banner(ui, Kind::Error, words::unreadable_settings(), e, None));
         let open = self.settings.advanced;
-        let advanced = text_button(ui, words::ADVANCED)
+        let advanced = text_button(ui, words::advanced())
             .ghost()
             .icon(if open {
                 Icon::ChevronDown
@@ -559,12 +595,12 @@ impl InstancePage {
         let content = column![
             broken,
             group(
-                words::GENERAL,
+                words::general(),
                 Some(show.into()),
                 &[Key::Icon, Key::Version, Key::Loader, Key::LoaderVersion]
             ),
             group(
-                words::GAME,
+                words::game(),
                 None,
                 &[
                     Key::Ram,
@@ -581,14 +617,14 @@ impl InstancePage {
         .padding(iced::Padding::ZERO.right(16).bottom(16));
         let save = self.settings.dirty().then(|| {
             let command = self.settings.command(&self.name);
-            let copy = text_button(ui, words::COPY_COMMAND)
+            let copy = text_button(ui, words::copy_command())
                 .small()
                 .ghost()
                 .icon(Icon::Copy)
                 .on_press(Page::Copy(command.clone()));
             let discard =
-                text_button(ui, words::DISCARD).on_press(Page::Settings(Message::Discard));
-            let save = text_button(ui, words::SAVE)
+                text_button(ui, words::discard()).on_press(Page::Settings(Message::Discard));
+            let save = text_button(ui, words::save())
                 .icon(Icon::Check)
                 .primary()
                 .on_press(Page::Settings(Message::Save));
@@ -604,7 +640,7 @@ impl InstancePage {
                 .spacing(8)
                 .align_y(Center),
                 row![
-                    ui.muted(words::ONLY_CHANGED),
+                    ui.muted(words::only_changed()),
                     space().width(Fill),
                     discard,
                     save
@@ -648,20 +684,20 @@ impl InstancePage {
                 move |name: Option<String>| set(name.unwrap_or_default()),
             ),
             Key::Loader => choose(&[
-                ("", words::NO_LOADER),
+                ("", words::no_loader()),
                 ("fabric", "Fabric"),
                 ("quilt", "Quilt"),
                 ("neoforge", "NeoForge"),
             ]),
             Key::Ely | Key::Betafix => {
                 let on = value == "true";
-                let word = if on { words::ON } else { words::OFF };
+                let word = if on { words::on() } else { words::off() };
                 switch(ui, word, on, move |on| {
                     set(if on { "true".into() } else { String::new() })
                 })
             }
             Key::Profile if !data.profiles.is_empty() => {
-                let mut names = vec![words::NO_ACCOUNT.to_string()];
+                let mut names = vec![words::no_account().to_string()];
                 names.extend(data.profiles.iter().map(|p| sanitize(p)));
                 if !value.is_empty() && !names.iter().any(|n| n == value) {
                     names.push(value.to_string());
@@ -672,7 +708,7 @@ impl InstancePage {
                     value.to_string()
                 };
                 select(ui, names, Some(chosen), move |name| {
-                    set(if name == words::NO_ACCOUNT {
+                    set(if name == words::no_account() {
                         String::new()
                     } else {
                         name
@@ -684,7 +720,7 @@ impl InstancePage {
                 let (ink, quiet, picked) = (ui.c.text, ui.c.text_quiet, ui.c.hover);
                 text_editor(&self.settings.env)
                     .id(key.id())
-                    .placeholder(strings::NOTHING)
+                    .placeholder(strings::nothing())
                     .font(ui.fonts.mono)
                     .size(ui.sm())
                     .height(72)
@@ -715,7 +751,7 @@ impl InstancePage {
             }
         };
         let reset = (!value.is_empty() && key != Key::Version).then(|| {
-            text_button(ui, words::DEFAULT)
+            text_button(ui, words::default())
                 .small()
                 .ghost()
                 .icon(Icon::Undo)

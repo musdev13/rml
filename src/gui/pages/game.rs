@@ -49,11 +49,11 @@ impl GamePage {
     fn status<'a>(&'a self, env: &'a Env, game: &'a Game) -> Element<'a, Message> {
         let ui = &env.ui;
         let (color, word) = match &game.state {
-            State::Preparing(_) => (ui.c.info.mark, strings::GAME_PREPARING),
-            State::Running => (ui.c.success.mark, strings::GAME_RUNNING),
-            State::Stopping => (ui.c.warning.mark, strings::GAME_STOPPING),
-            State::Ended(Ok(())) => (ui.c.text_quiet, strings::GAME_ENDED),
-            State::Ended(Err(_)) => (ui.c.error.mark, strings::GAME_FAILED),
+            State::Preparing(_) => (ui.c.info.mark, strings::game_preparing()),
+            State::Running => (ui.c.success.mark, strings::game_running()),
+            State::Stopping => (ui.c.warning.mark, strings::game_stopping()),
+            State::Ended(Ok(())) => (ui.c.text_quiet, strings::game_ended()),
+            State::Ended(Err(_)) => (ui.c.error.mark, strings::game_failed()),
         };
         let time = game.since.map(|since| {
             let end = game.until.unwrap_or(env.now);
@@ -61,14 +61,14 @@ impl GamePage {
             ui.heading(strings::clock(seconds), XL)
         });
         let room = ui.page_width() > 700.0;
-        let leave = (game.state == State::Running && room).then(|| ui.muted(strings::GAME_LEAVE));
+        let leave = (game.state == State::Running && room).then(|| ui.muted(strings::game_leave()));
         let button = if game.active() {
-            text_button(ui, strings::STOP)
+            text_button(ui, strings::stop())
                 .icon(Icon::Stop)
                 .danger()
                 .on_press_maybe((game.state != State::Stopping).then_some(Message::Stop))
         } else {
-            text_button(ui, strings::GAME_AGAIN)
+            text_button(ui, strings::game_again())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Message::Again)
@@ -178,28 +178,28 @@ impl Page for GamePage {
                 crate::gui::widgets::slot(ui, 72.0, picture)
             }),
             fill: true,
-            ..Header::new(game.map_or(strings::LAUNCH, |g| g.spec.title.as_str()))
+            ..Header::new(game.map_or(strings::launch(), |g| g.spec.title.as_str()))
         }
     }
 
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         let Some(game) = self.game(env) else {
-            let button = text_button(ui, strings::TO_LIBRARY).on_press(Message::Library);
+            let button = text_button(ui, strings::to_library()).on_press(Message::Library);
             return feedback::empty(
                 ui,
                 block("grass"),
-                strings::GAME_NONE,
-                strings::GAME_NONE_TEXT,
+                strings::game_none(),
+                strings::game_none_text(),
                 vec![button.into()],
             );
         };
         let banner = match &game.state {
             State::Ended(Err(e)) => {
                 let title = if game.since.is_some() {
-                    strings::GAME_FAILED_TITLE
+                    strings::game_failed_title()
                 } else {
-                    strings::GAME_REFUSED_TITLE
+                    strings::game_refused_title()
                 };
                 Some(feedback::banner(ui, Kind::Error, title, e, None))
             }
@@ -218,14 +218,14 @@ impl Page for GamePage {
         let find = input::search(
             ui,
             FIND,
-            strings::GAME_FIND,
+            strings::game_find(),
             &self.find,
             416.0_f32.min(ui.page_width()),
             Message::Find,
         );
         let words = self.find.to_lowercase();
         let log: Element<'a, Message> = if game.log.is_empty() {
-            container(ui.muted(strings::GAME_NO_LOG))
+            container(ui.muted(strings::game_no_log()))
                 .center(Fill)
                 .into()
         } else {

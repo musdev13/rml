@@ -9,8 +9,11 @@ use serde_json::{Value, json};
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
+use crate::gui::lang;
 use crate::gui::pick::{self, Ask, NoPicker, Picked};
-use crate::gui::prefs::{Backdrop, Change, Density, Font, LibraryView, Mode, NavPosition, Prefs};
+use crate::gui::prefs::{
+    Backdrop, Change, Density, Font, LibraryView, Mode, NavPosition, Prefs, SYSTEM,
+};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, appearance as words, path as paths};
 use crate::gui::theme::derive::{Rgb, Theme};
@@ -119,17 +122,17 @@ pub enum File {
 }
 
 fn picker(file: &File) -> Ask {
-    let json = (paths::JSON, &["json"][..]);
+    let json = (paths::json(), &["json"][..]);
     match file {
-        File::Picture => Ask::file(words::CHOOSE_PICTURE)
-            .filter((paths::IMAGES, &["png", "jpg", "jpeg", "webp", "gif"])),
-        File::ImportTheme => Ask::file(words::IMPORT_THEME).filter(json),
+        File::Picture => Ask::file(words::choose_picture())
+            .filter((paths::images(), &["png", "jpg", "jpeg", "webp", "gif"])),
+        File::ImportTheme => Ask::file(words::import_theme()).filter(json),
         File::ExportTheme(name) => {
             let name = format!("{}.json", name.replace(['/', '\\'], "-"));
-            Ask::save(words::EXPORT_THEME, name).filter(json)
+            Ask::save(words::export_theme(), name).filter(json)
         }
-        File::Import => Ask::file(words::IMPORT).filter(json),
-        File::Export => Ask::save(words::EXPORT, "gui.json").filter(json),
+        File::Import => Ask::file(words::import()).filter(json),
+        File::Export => Ask::save(words::export(), "gui.json").filter(json),
     }
 }
 
@@ -172,7 +175,7 @@ async fn background<T: Send + 'static>(
     work: impl FnOnce() -> Outcome<T> + Send + 'static,
 ) -> Outcome<T> {
     let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()))
+    done.unwrap_or_else(|_| Err(strings::internal_error().into()))
 }
 
 /// Does something with the theme files and reads them again.
@@ -188,7 +191,7 @@ fn themes(
         });
         match done.await {
             Ok((done, all)) => Message::Themes(done, Box::new(all)),
-            Err(_) => Message::Exported(Err(strings::INTERNAL_ERROR.into())),
+            Err(_) => Message::Exported(Err(strings::internal_error().into())),
         }
     }))
     .into()
@@ -258,12 +261,12 @@ fn ordered<'a>(
         }
     };
     let shown = shown.map(|(on, change)| {
-        let word = if on { words::SHOWN } else { words::HIDDEN };
+        let word = if on { words::shown() } else { words::hidden() };
         switch(ui, word, on, move |on| Message::Set(change(on)))
     });
     row![
-        arrow(Icon::ArrowUp, words::UP, true, at > 0),
-        arrow(Icon::ArrowDown, words::DOWN, false, at + 1 < len),
+        arrow(Icon::ArrowUp, words::up(), true, at > 0),
+        arrow(Icon::ArrowDown, words::down(), false, at + 1 < len),
         container(ui.text(name)).width(Fill),
         shown
     ]
@@ -293,13 +296,20 @@ impl Appearance {
                     .into()
             });
             let on = prefs.theme.eq_ignore_ascii_case(name);
-            let button = text_button(ui, if on { words::IN_USE } else { words::USE })
-                .small()
-                .on_press_maybe((!on).then(|| Message::Set(Change::Theme(name.to_string()))));
+            let button = text_button(
+                ui,
+                if on {
+                    words::in_use()
+                } else {
+                    words::use_word()
+                },
+            )
+            .small()
+            .on_press_maybe((!on).then(|| Message::Set(Change::Theme(name.to_string()))));
             let export = icon_button(
                 ui,
                 Icon::Export,
-                words::EXPORT_THEME,
+                words::export_theme(),
                 true,
                 Message::Ask(File::ExportTheme(name.to_string())),
             );
@@ -307,19 +317,19 @@ impl Appearance {
             let edit = path.map(|_| {
                 tool(
                     Icon::Edit,
-                    words::EDIT,
+                    words::edit(),
                     Message::Edit(name.to_string(), false),
                 )
             });
             let copy = tool(
                 Icon::Copy,
-                words::COPY,
+                words::copy(),
                 Message::Edit(name.to_string(), true),
             );
             let delete = path.map(|_| {
                 tool(
                     Icon::Trash,
-                    words::DELETE,
+                    words::delete(),
                     Message::AskDelete(name.to_string()),
                 )
             });
@@ -338,14 +348,14 @@ impl Appearance {
             .align_y(Center)
             .into()
         });
-        let create = text_button(ui, words::NEW_THEME)
+        let create = text_button(ui, words::new_theme())
             .icon(Icon::Plus)
             .small()
             .on_press(Message::Edit(
                 env.themes.named(&prefs.theme).name.clone(),
                 true,
             ));
-        let import = text_button(ui, words::IMPORT_THEME)
+        let import = text_button(ui, words::import_theme())
             .icon(Icon::Import)
             .small()
             .on_press(Message::Ask(File::ImportTheme));
@@ -354,17 +364,17 @@ impl Appearance {
             Mode::ALL,
             prefs.mode,
             |m| match m {
-                Mode::Dark => words::DARK,
-                Mode::Light => words::LIGHT,
-                Mode::System => words::SYSTEM,
+                Mode::Dark => words::dark(),
+                Mode::Light => words::light(),
+                Mode::System => words::system(),
             },
             Change::Mode,
         );
         column![
-            forms::setting(ui, words::MODE, words::MODE_ABOUT, mode, None),
+            forms::setting(ui, words::mode(), words::mode_about(), mode, None),
             section(
                 ui,
-                words::THEME,
+                words::theme(),
                 None,
                 Some(
                     row![
@@ -403,11 +413,11 @@ impl Appearance {
                                 ..container::Style::default()
                             }
                         });
-                    let hint = if mode.is_some() { words::DERIVED } else { "" };
+                    let hint = if mode.is_some() { words::derived() } else { "" };
                     let wrong = Editor::wrong(mode, color);
                     let field =
                         input::field(ui, "", hint, color, wrong, move |t| Message::Color(at, t));
-                    let label = container(ui.small(key.replace('_', " "))).width(120);
+                    let label = container(ui.small(words::role(key))).width(120);
                     row![label, swatch, container(field).width(110)]
                         .spacing(8)
                         .align_y(Center)
@@ -418,23 +428,23 @@ impl Appearance {
                 .wrap()
         };
         let buttons = row![
-            text_button(ui, words::SAVE_THEME)
+            text_button(ui, words::save_theme())
                 .icon(Icon::Save)
                 .primary()
                 .on_press(Message::Save),
-            text_button(ui, words::DISCARD).on_press(Message::Discard),
+            text_button(ui, words::discard()).on_press(Message::Discard),
         ]
         .spacing(8);
         forms::card(
             ui,
             column![
-                input::labelled(ui, words::NAME, name, None, None),
-                ui.strong(words::ROLES),
+                input::labelled(ui, words::name(), name, None, None),
+                ui.strong(words::roles()),
                 fields(None),
                 ui.strong(if ui.dark {
-                    words::DARK_COLORS
+                    words::dark_colors()
                 } else {
-                    words::LIGHT_COLORS
+                    words::light_colors()
                 }),
                 fields(Some(ui.dark)),
                 buttons,
@@ -451,22 +461,22 @@ impl Appearance {
             Backdrop::ALL,
             prefs.effect,
             |e| match e {
-                Backdrop::Off => words::OFF,
-                Backdrop::Stars => "Stars",
-                Backdrop::EnderRain => "Ender rain",
-                Backdrop::Fireflies => "Fireflies",
-                Backdrop::Snow => "Snow",
+                Backdrop::Off => words::off(),
+                Backdrop::Stars => words::stars(),
+                Backdrop::EnderRain => words::ender_rain(),
+                Backdrop::Fireflies => words::fireflies(),
+                Backdrop::Snow => words::snow(),
             },
             Change::Effect,
         );
-        let calm = switch(ui, words::LESS_MOTION, prefs.reduced_motion, |on| {
+        let calm = switch(ui, words::less_motion(), prefs.reduced_motion, |on| {
             Message::Set(Change::ReducedMotion(on))
         });
-        let choose = text_button(ui, words::CHOOSE_PICTURE)
+        let choose = text_button(ui, words::choose_picture())
             .icon(Icon::Image)
             .on_press(Message::Ask(File::Picture));
         let remove = (!prefs.picture.is_empty()).then(|| {
-            text_button(ui, words::REMOVE_PICTURE)
+            text_button(ui, words::remove_picture())
                 .ghost()
                 .on_press(Message::Set(Change::Picture(String::new())))
         });
@@ -490,10 +500,10 @@ impl Appearance {
         forms::settings(
             ui,
             vec![
-                forms::setting(ui, words::EFFECT, words::EFFECT_ABOUT, effect, None),
-                forms::setting(ui, words::MOTION, words::MOTION_ABOUT, calm, None),
-                forms::setting(ui, words::PICTURE, words::PICTURE_ABOUT, picture, None),
-                forms::setting(ui, words::DIM, words::DIM_ABOUT, dim, None),
+                forms::setting(ui, words::effect(), words::effect_about(), effect, None),
+                forms::setting(ui, words::motion(), words::motion_about(), calm, None),
+                forms::setting(ui, words::picture(), words::picture_about(), picture, None),
+                forms::setting(ui, words::dim(), words::dim_about(), dim, None),
             ],
         )
     }
@@ -506,14 +516,24 @@ impl Appearance {
             let found = Font::ALL.iter().find(|f| words::font(**f) == word);
             Message::Set(Change::Font(found.copied().unwrap_or(Font::Inter)))
         });
+        let mut tongues = lang::list();
+        tongues.insert(0, (SYSTEM.into(), words::language_system().into()));
+        let current = tongues.iter().find(|(id, _)| *id == prefs.language);
+        let current = current.map_or(prefs.language.clone(), |(_, name)| name.clone());
+        let names = tongues.iter().map(|(_, name)| name.clone()).collect();
+        let tongue = select(ui, names, Some(current), move |word| {
+            let found = tongues.iter().find(|(_, name)| *name == word);
+            let id = found.map_or(SYSTEM, |(id, _)| id);
+            Message::Set(Change::Language(id.into()))
+        });
         let density = choice(
             env,
             Density::ALL,
             prefs.density,
             |d| match d {
-                Density::Compact => words::COMPACT,
-                Density::Cozy => words::COZY,
-                Density::Comfortable => words::COMFORTABLE,
+                Density::Compact => words::compact(),
+                Density::Cozy => words::cozy(),
+                Density::Comfortable => words::comfortable(),
             },
             Change::Density,
         );
@@ -532,10 +552,11 @@ impl Appearance {
         forms::settings(
             ui,
             vec![
-                forms::setting(ui, words::FONT, words::FONT_ABOUT, font, None),
-                forms::setting(ui, words::SCALE, words::SCALE_ABOUT, scale, None),
-                forms::setting(ui, words::DENSITY, words::DENSITY_ABOUT, density, None),
-                forms::setting(ui, words::CORNERS, words::CORNERS_ABOUT, corners, None),
+                forms::setting(ui, words::language(), words::language_text(), tongue, None),
+                forms::setting(ui, words::font_word(), words::font_about(), font, None),
+                forms::setting(ui, words::scale(), words::scale_about(), scale, None),
+                forms::setting(ui, words::density(), words::density_about(), density, None),
+                forms::setting(ui, words::corners(), words::corners_about(), corners, None),
             ],
         )
     }
@@ -548,9 +569,9 @@ impl Appearance {
             NavPosition::ALL,
             prefs.nav_position,
             |p| match p {
-                NavPosition::Left => words::LEFT,
-                NavPosition::Top => words::TOP,
-                NavPosition::Icons => words::ICONS,
+                NavPosition::Left => words::left(),
+                NavPosition::Top => words::top(),
+                NavPosition::Icons => words::icons(),
             },
             Change::NavPosition,
         );
@@ -566,8 +587,14 @@ impl Appearance {
             ordered(env, one.title(), at, len, order, shown)
         });
         column![
-            forms::setting(ui, words::POSITION, words::POSITION_ABOUT, position, None),
-            section(ui, words::SECTIONS, None, None, list(ui, rows)),
+            forms::setting(
+                ui,
+                words::position(),
+                words::position_about(),
+                position,
+                None
+            ),
+            section(ui, words::sections(), None, None, list(ui, rows)),
         ]
         .spacing(16)
         .into()
@@ -590,14 +617,14 @@ impl Appearance {
             LibraryView::ALL,
             prefs.library_view,
             |v| match v {
-                LibraryView::Grid => words::GRID,
-                LibraryView::List => words::LIST,
+                LibraryView::Grid => words::grid(),
+                LibraryView::List => words::list(),
             },
             Change::LibraryView,
         );
         column![
-            section(ui, words::BLOCKS, None, None, list(ui, rows)),
-            forms::setting(ui, words::LIBRARY, words::LIBRARY_ABOUT, view, None),
+            section(ui, words::blocks(), None, None, list(ui, rows)),
+            forms::setting(ui, words::library(), words::library_about(), view, None),
         ]
         .spacing(16)
         .into()
@@ -656,7 +683,7 @@ impl Page for Appearance {
                     return Effect::none();
                 };
                 if editor.colors.iter().any(|c| Editor::wrong(c.0, &c.2)) {
-                    return Effect::toast(Kind::Warning, words::BAD_COLOR);
+                    return Effect::toast(Kind::Warning, words::bad_color());
                 }
                 let (name, path, value) =
                     (editor.name.clone(), editor.path.clone(), editor.value());
@@ -672,7 +699,7 @@ impl Page for Appearance {
                     });
                     match done.await {
                         Ok((done, all)) => Message::Saved(done, used, Box::new(all)),
-                        Err(_) => Message::Exported(Err(strings::INTERNAL_ERROR.into())),
+                        Err(_) => Message::Exported(Err(strings::internal_error().into())),
                     }
                 }))
                 .into();
@@ -687,7 +714,7 @@ impl Page for Appearance {
                 } else {
                     effect
                 };
-                return effect.and_all(Effect::toast(Kind::Success, words::SAVED));
+                return effect.and_all(Effect::toast(Kind::Success, words::saved()));
             }
             Message::AskDelete(name) => {
                 let found = env.themes.entries().find(|e| e.0.name == name);
@@ -697,7 +724,7 @@ impl Page for Appearance {
                 return Do::Confirm(Confirm {
                     title: words::delete_title(&sanitize(&name)),
                     text: words::delete_text(&sanitize(&path.display().to_string())),
-                    button: words::DELETE,
+                    button: words::delete(),
                     danger: true,
                     word: None,
                     yes: Message::Delete(path.to_path_buf()),
@@ -708,7 +735,7 @@ impl Page for Appearance {
                 self.editor = None;
                 let deleted = themes(env, move |_| {
                     files::delete(&path)?;
-                    Ok(words::DELETED.into())
+                    Ok(words::deleted().into())
                 });
                 return Effect::from(Do::Preview(None)).and_all(deleted);
             }
@@ -728,7 +755,7 @@ impl Page for Appearance {
                 self.wrong = None;
                 let focus = iced::widget::operation::focus(iced::widget::Id::new(FIELD));
                 return Effect::from(Do::Run(focus))
-                    .and_all(Effect::toast(Kind::Warning, paths::NO_PICKER));
+                    .and_all(Effect::toast(Kind::Warning, paths::no_picker()));
             }
             Message::Typed(text) => {
                 if let Some(file) = &mut self.file {
@@ -743,7 +770,7 @@ impl Page for Appearance {
                 };
                 let path = musutils::fs::expand(text.trim());
                 if !path.is_absolute() {
-                    self.wrong = Some(words::NOT_ABSOLUTE);
+                    self.wrong = Some(words::not_absolute());
                     return Effect::none();
                 }
                 let what = what.clone();
@@ -763,7 +790,7 @@ impl Page for Appearance {
                         };
                         return themes(env, move |_| {
                             files::export(&value, &path)?;
-                            Ok(words::EXPORTED.into())
+                            Ok(words::exported().into())
                         });
                     }
                     File::Import => return replace(env, Some(path)),
@@ -772,7 +799,7 @@ impl Page for Appearance {
                         return Do::Run(Task::future(async move {
                             let done = background(move || {
                                 store.export(&path).map_err(error)?;
-                                Ok(words::EXPORTED.to_string())
+                                Ok(words::exported().to_string())
                             });
                             Message::Exported(done.await)
                         }))
@@ -790,7 +817,7 @@ impl Page for Appearance {
             }
             Message::Imported(Ok(prefs)) => {
                 return Effect::from(Do::Prefs(prefs))
-                    .and_all(Effect::toast(Kind::Success, words::APPLIED));
+                    .and_all(Effect::toast(Kind::Success, words::applied()));
             }
             Message::Imported(Err(e)) | Message::Exported(Err(e)) => {
                 return Effect::toast(Kind::Error, e);
@@ -798,9 +825,9 @@ impl Page for Appearance {
             Message::Exported(Ok(text)) => return Effect::toast(Kind::Success, text),
             Message::AskReset => {
                 return Do::Confirm(Confirm {
-                    title: words::RESET_TITLE.into(),
-                    text: words::RESET_TEXT.into(),
-                    button: words::RESET_BUTTON,
+                    title: words::reset_title().into(),
+                    text: words::reset_text().into(),
+                    button: words::reset_button(),
                     danger: true,
                     word: None,
                     yes: Message::Reset,
@@ -814,8 +841,8 @@ impl Page for Appearance {
 
     fn header<'a>(&'a self, _: &'a Env) -> Header<'a, Message> {
         Header {
-            subtitle: words::SUBTITLE.into(),
-            ..Header::new(strings::NAV_APPEARANCE)
+            subtitle: words::subtitle().into(),
+            ..Header::new(strings::nav_appearance())
         }
     }
 
@@ -823,19 +850,19 @@ impl Page for Appearance {
         let ui = &env.ui;
         let button = |label, shape, message| text_button(ui, label).icon(shape).on_press(message);
         let all = row![
-            button(words::EXPORT, Icon::Export, Message::Ask(File::Export)),
-            button(words::IMPORT, Icon::Import, Message::Ask(File::Import)),
-            button(words::RESET, Icon::Undo, Message::AskReset),
+            button(words::export(), Icon::Export, Message::Ask(File::Export)),
+            button(words::import(), Icon::Import, Message::Ask(File::Import)),
+            button(words::reset(), Icon::Undo, Message::AskReset),
         ]
         .spacing(8)
         .wrap();
         let content = column![
             self.theme(env),
-            section(ui, words::BACKGROUND, None, None, self.background(env)),
-            section(ui, words::SHAPE, None, None, self.shape(env)),
-            section(ui, words::NAVIGATION, None, None, self.navigation(env)),
-            section(ui, words::HOME, None, None, self.home(env)),
-            section(ui, words::ALL_PREFERENCES, None, None, all),
+            section(ui, words::background(), None, None, self.background(env)),
+            section(ui, words::shape(), None, None, self.shape(env)),
+            section(ui, words::navigation(), None, None, self.navigation(env)),
+            section(ui, words::home(), None, None, self.home(env)),
+            section(ui, words::all_preferences(), None, None, all),
         ]
         .spacing(32);
         container(content).max_width(960).into()
@@ -845,24 +872,24 @@ impl Page for Appearance {
         let ui = &env.ui;
         let (what, text) = self.file.as_ref()?;
         let title = match what {
-            File::Picture => words::CHOOSE_PICTURE,
-            File::ImportTheme => words::IMPORT_THEME,
-            File::ExportTheme(_) => words::EXPORT_THEME,
-            File::Import => words::IMPORT,
-            File::Export => words::EXPORT,
+            File::Picture => words::choose_picture(),
+            File::ImportTheme => words::import_theme(),
+            File::ExportTheme(_) => words::export_theme(),
+            File::Import => words::import(),
+            File::Export => words::export(),
         };
         let help = match what {
-            File::ExportTheme(_) | File::Export => words::NEW_FILE,
-            _ => words::FULL_PATH,
+            File::ExportTheme(_) | File::Export => words::new_file(),
+            _ => words::full_path(),
         };
         let field = input::field(ui, FIELD, "", text, self.wrong.is_some(), Message::Typed);
         Some(dialog::form(
             ui,
             title,
-            (words::FILE, field),
+            (words::file(), field),
             help,
             self.wrong,
-            (words::OK, Message::Submit),
+            (words::ok(), Message::Submit),
             Message::Close,
         ))
     }

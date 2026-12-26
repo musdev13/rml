@@ -147,13 +147,13 @@ impl Servers {
         let players = if server.state == ServerState::Running {
             words::online(server.players.len(), &server.max_players)
         } else {
-            strings::NOTHING.into()
+            strings::nothing().into()
         };
         let address = server.lan.first().cloned();
         let address = address.unwrap_or_else(|| server.join_address());
         let wide = ui.page_width() >= 720.0;
         let buttons = controls(ui, server, self.pending.of(&server.name), Message::Control);
-        let open = text_button(ui, words::OPEN)
+        let open = text_button(ui, words::open())
             .ghost()
             .on_press(Message::Open(server.name.clone(), ServerTab::Console));
         let buttons = row(buttons)
@@ -206,7 +206,7 @@ impl Servers {
                 ui,
                 Icon::Warning,
                 ui.c.error.text,
-                words::ORPHAN_TEXT.into(),
+                words::orphan_text().into(),
             )
         });
         let open_to_all = server.open.then(|| {
@@ -214,7 +214,7 @@ impl Servers {
                 ui,
                 Icon::Warning,
                 ui.c.warning.text,
-                words::OPEN_WARNING.into(),
+                words::open_warning().into(),
             )
         });
         column![top, crash, exit, orphan, open_to_all]
@@ -230,7 +230,7 @@ impl Servers {
         }
         let rows = self.joined.iter().map(|entry| {
             let hidden = if entry.hidden {
-                format!(" · {}", words::HIDDEN_ENTRY)
+                format!(" · {}", words::hidden_entry())
             } else {
                 String::new()
             };
@@ -241,7 +241,7 @@ impl Servers {
                 clamp(ui, about, 1).size(ui.sm()).color(ui.c.text_muted)
             ]
             .width(Fill);
-            let join = text_button(ui, words::JOIN)
+            let join = text_button(ui, words::join())
                 .icon(Icon::Play)
                 .small()
                 .on_press(Message::Play(entry.instance.clone(), entry.address.clone()));
@@ -252,11 +252,11 @@ impl Servers {
                 .into()
         });
         let head = column![
-            ui.small(words::JOINED_TEXT).color(ui.c.text_quiet),
+            ui.small(words::joined_text()).color(ui.c.text_quiet),
             list(ui, rows)
         ]
         .spacing(6);
-        Some(section(ui, words::JOINED, None, None, head))
+        Some(section(ui, words::joined(), None, None, head))
     }
 }
 
@@ -345,40 +345,40 @@ impl Page for Servers {
         let subtitle = if running.is_empty() {
             String::new()
         } else {
-            format!("{}: {}", words::RUNNING, running.join(", "))
+            format!("{}: {}", words::running(), running.join(", "))
         };
-        let new = text_button(ui, words::NEW)
+        let new = text_button(ui, words::new())
             .icon(Icon::Plus)
             .primary()
             .on_press(Message::New);
         Header {
             subtitle,
             actions: vec![new.into()],
-            ..Header::new(strings::NAV_SERVERS)
+            ..Header::new(strings::nav_servers())
         }
     }
 
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         if let Some(error) = &self.error {
-            let again = text_button(ui, strings::TRY_AGAIN)
+            let again = text_button(ui, strings::try_again())
                 .icon(Icon::Refresh)
                 .on_press(Message::Reload);
-            return feedback::failed(ui, words::UNREADABLE, error, vec![again.into()]);
+            return feedback::failed(ui, words::unreadable(), error, vec![again.into()]);
         }
         let Some(rows) = &self.rows else {
             return feedback::loading_tiles(ui, 1, 6);
         };
         let own: Element<_> = if rows.is_empty() {
-            let new = text_button(ui, words::NEW)
+            let new = text_button(ui, words::new())
                 .icon(Icon::Plus)
                 .primary()
                 .on_press(Message::New);
             feedback::empty(
                 ui,
                 block("server"),
-                words::NONE,
-                words::NONE_TEXT,
+                words::none(),
+                words::none_text(),
                 vec![new.into()],
             )
         } else {
@@ -390,7 +390,7 @@ impl Page for Servers {
             let field = search(
                 ui,
                 "servers-filter",
-                words::FILTER,
+                words::filter(),
                 &self.filter,
                 256.0,
                 Message::Filter,
@@ -400,13 +400,13 @@ impl Page for Servers {
                 .filter(|r| matches!(r.state, ServerState::Crashed | ServerState::Orphaned))
                 .map(|r| {
                     let text = match &r.crash {
-                        _ if r.state == ServerState::Orphaned => words::ORPHAN_TEXT.to_string(),
+                        _ if r.state == ServerState::Orphaned => words::orphan_text().to_string(),
                         Some((why, fix)) => format!("{why} {fix}"),
-                        None => words::exit(r.exit.as_deref().unwrap_or(strings::NOTHING)),
+                        None => words::exit(r.exit.as_deref().unwrap_or(strings::nothing())),
                     };
                     let text = format!("{}: {text}", r.name);
                     let text = container(note(ui, Icon::Warning, ui.c.error.text, text));
-                    let open = text_button(ui, words::OPEN)
+                    let open = text_button(ui, words::open())
                         .small()
                         .on_press(Message::Open(r.name.clone(), ServerTab::Console));
                     row![text.width(Fill), open]
@@ -416,16 +416,16 @@ impl Page for Servers {
                 })
                 .collect();
             let care = (!care.is_empty()).then(|| {
-                let title = ui.strong(words::CARE).color(ui.c.title);
+                let title = ui.strong(words::care()).color(ui.c.title);
                 column![title, column(care).spacing(8)].spacing(8)
             });
             let content = column![
                 care,
                 list(ui, shown),
-                note(ui, Icon::Info, ui.c.text_quiet, words::GOES_ON.into())
+                note(ui, Icon::Info, ui.c.text_quiet, words::goes_on().into())
             ]
             .spacing(12);
-            section_with_field(ui, words::YOURS, Some(rows.len()), field, content)
+            section_with_field(ui, words::yours(), Some(rows.len()), field, content)
         };
         column![own, self.joined(env)].spacing(32).into()
     }

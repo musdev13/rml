@@ -167,7 +167,7 @@ async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Outcome<T> + Send + 'static,
 ) -> Outcome<T> {
     let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()))
+    done.unwrap_or_else(|_| Err(strings::internal_error().into()))
 }
 
 #[cfg(feature = "resman-worlds")]
@@ -310,7 +310,7 @@ async fn find_updates(
     // Nothing is known when every instance failed, as without a network
     if !plans.is_empty() && plans.iter().all(|(_, plan)| plan.is_err()) {
         let first = plans.into_iter().find_map(|(_, plan)| plan.err());
-        return Err(first.map_or_else(|| strings::NOT_LOADED.into(), error));
+        return Err(first.map_or_else(|| strings::not_loaded().into(), error));
     }
     let updates = plans.into_iter().filter_map(|(name, plan)| {
         let plan = plan.ok()?;
@@ -382,7 +382,7 @@ impl Home {
     fn updates(&mut self, env: &Env) -> Effect<Message> {
         let asked = self.updates.ask();
         if env.fixed.is_some() || env.offline {
-            let offline = Err(strings::OFFLINE_HERE.into());
+            let offline = Err(strings::offline_here().into());
             self.updates.take(asked, offline);
             return Effect::none();
         }
@@ -404,7 +404,8 @@ impl Home {
             .into();
         }
         let _ = env;
-        self.discover.take(asked, Err(strings::OFFLINE_HERE.into()));
+        self.discover
+            .take(asked, Err(strings::offline_here().into()));
         Effect::none()
     }
 
@@ -493,12 +494,12 @@ impl Page for Home {
         let ui = &env.ui;
         Header {
             actions: vec![
-                text_button(ui, strings::ARRANGE)
+                text_button(ui, strings::arrange())
                     .icon(Icon::Sliders)
                     .ghost()
                     .on_press(Message::Go(Route::Section(Section::Appearance)))
                     .into(),
-                text_button(ui, strings::NEW_INSTANCE)
+                text_button(ui, strings::new_instance())
                     .icon(Icon::Plus)
                     .on_press(Message::Go(Route::InstanceNew))
                     .into(),
@@ -512,37 +513,39 @@ impl Page for Home {
         let local = match &self.local.value {
             None => return feedback::loading_tiles(ui, columns(ui, 288.0), 6),
             Some(Err(e)) => {
-                let again = text_button(ui, strings::TRY_AGAIN)
+                let again = text_button(ui, strings::try_again())
                     .icon(Icon::Refresh)
                     .on_press(Message::Reload);
-                let settings = text_button(ui, strings::OPEN_SETTINGS)
+                let settings = text_button(ui, strings::open_settings())
                     .on_press(Message::Go(Route::Section(Section::Settings)));
                 let buttons = vec![again.into(), settings.into()];
-                return feedback::failed(ui, strings::HOME_FAILED, e, buttons);
+                return feedback::failed(ui, strings::home_failed(), e, buttons);
             }
             Some(Ok(local)) => local,
         };
         if local.instances.is_empty() {
             let buttons = vec![
-                text_button(ui, strings::NEW_INSTANCE)
+                text_button(ui, strings::new_instance())
                     .icon(Icon::Plus)
                     .primary()
                     .on_press(Message::Go(Route::InstanceNew))
                     .into(),
-                text_button(ui, strings::IMPORT)
+                text_button(ui, strings::import())
                     .icon(Icon::Import)
                     .on_press(Message::Go(Route::InstanceImport))
                     .into(),
             ];
-            let (title, text) = (strings::LIBRARY_EMPTY, strings::HOME_EMPTY_TEXT);
+            let (title, text) = (strings::library_empty(), strings::home_empty_text());
             return feedback::empty(ui, block("grass"), title, text, buttons);
         }
         let order = env.prefs.home_order.iter().copied();
         let shown: Vec<HomeBlock> = order.filter(|b| Self::shows(env, *b)).collect();
         if shown.is_empty() {
             let some = Message::Go(Route::Section(Section::Appearance));
-            let some = link(ui, strings::SHOW_SOME, ui.md(), ui.c.accent_text, some);
-            return row![ui.muted(strings::ALL_HIDDEN), some].spacing(8).into();
+            let some = link(ui, strings::show_some(), ui.md(), ui.c.accent_text, some);
+            return row![ui.muted(strings::all_hidden()), some]
+                .spacing(8)
+                .into();
         }
         let two = ui.page_width() > 700.0;
         let wide = |b| matches!(b, HomeBlock::Play | HomeBlock::Screenshots);
@@ -584,7 +587,7 @@ fn meta(row: &LibraryRow) -> String {
     let version = row.target.version.as_deref().map(sanitize);
     format!(
         "{} · {}",
-        version.unwrap_or_else(|| strings::NOTHING.into()),
+        version.unwrap_or_else(|| strings::nothing().into()),
         strings::loader_name(row.target.loader)
     )
 }
@@ -654,16 +657,16 @@ fn entry<'a>(
 /// What a block of the network shows while there is nothing to show.
 fn waiting<'a, T>(ui: &'a Ui, net: &'a Net<T>, again: Message) -> Element<'a, Message> {
     if net.failed() {
-        let again = text_button(ui, strings::TRY_AGAIN)
+        let again = text_button(ui, strings::try_again())
             .icon(Icon::Refresh)
             .small()
             .on_press(again);
-        row![ui.muted(strings::NOT_LOADED), again]
+        row![ui.muted(strings::not_loaded()), again]
             .spacing(12)
             .align_y(Center)
             .into()
     } else {
-        ui.muted(strings::LOADING).into()
+        ui.muted(strings::loading()).into()
     }
 }
 
@@ -680,13 +683,13 @@ impl Home {
                 let rows = local.instances.iter().skip(1).take(FEW).map(|row| {
                     let key = Spec::instance_key(&row.target.name);
                     let play = if env.games.is_active(&key) {
-                        play_button(ui, true, strings::STOP, Message::Stop(key))
+                        play_button(ui, true, strings::stop(), Message::Stop(key))
                     } else {
-                        play_button(ui, false, strings::PLAY, Message::Play(row.clone()))
+                        play_button(ui, false, strings::play(), Message::Play(row.clone()))
                     };
                     let when = row
                         .last_played
-                        .map_or_else(|| strings::NEVER.into(), |at| strings::ago(self.now, at));
+                        .map_or_else(|| strings::never().into(), |at| strings::ago(self.now, at));
                     let mark = slot(ui, 36.0, picture(icon_of(env, row), 36.0));
                     let open = Route::Instance {
                         name: row.target.name.clone(),
@@ -702,13 +705,13 @@ impl Home {
                     )
                 });
                 let library = Some(more(Section::Library.title(), Section::Library));
-                section(ui, strings::RECENTLY, None, library, list(ui, rows))
+                section(ui, strings::recently(), None, library, list(ui, rows))
             }
             HomeBlock::Updates => {
                 let body = match self.updates.get() {
-                    _ if self.updates.busy => ui.muted(strings::CHECKING).into(),
+                    _ if self.updates.busy => ui.muted(strings::checking()).into(),
                     None => waiting(ui, &self.updates, Message::CheckUpdates),
-                    Some(found) if found.is_empty() => ui.muted(strings::NO_UPDATES).into(),
+                    Some(found) if found.is_empty() => ui.muted(strings::no_updates()).into(),
                     Some(found) => list(
                         ui,
                         found.iter().take(FEW).map(|update| {
@@ -716,7 +719,7 @@ impl Home {
                                 name: update.name.clone(),
                                 tab: InstanceTab::Mods,
                             });
-                            let review = text_button(ui, strings::REVIEW)
+                            let review = text_button(ui, strings::review())
                                 .small()
                                 .on_press(go.clone());
                             let mark = crate::gui::widgets::forms::mark_slot(ui, 36.0, Icon::Mod);
@@ -725,24 +728,24 @@ impl Home {
                         }),
                     ),
                 };
-                let check = text_button(ui, strings::CHECK_ALL)
+                let check = text_button(ui, strings::check_all())
                     .icon(Icon::Refresh)
                     .ghost()
                     .small()
                     .on_press_maybe((!self.updates.busy).then_some(Message::CheckUpdates));
-                section(ui, strings::UPDATES, None, Some(check.into()), body)
+                section(ui, strings::updates(), None, Some(check.into()), body)
             }
             HomeBlock::Servers => {
                 let body = match self.servers.get() {
                     None => waiting(ui, &self.servers, Message::LoadServers),
                     Some(found) if found.is_empty() => {
-                        let new = more(strings::CREATE_ONE, Section::Servers);
-                        row![ui.muted(strings::NO_SERVERS), new].spacing(8).into()
+                        let new = more(strings::create_one(), Section::Servers);
+                        row![ui.muted(strings::no_servers()), new].spacing(8).into()
                     }
                     Some(found) => list(ui, found.iter().map(|server| server_entry(env, server))),
                 };
-                let all = Some(more(strings::ALL_SERVERS, Section::Servers));
-                section(ui, strings::YOUR_SERVERS, None, all, body)
+                let all = Some(more(strings::all_servers(), Section::Servers));
+                section(ui, strings::your_servers(), None, all, body)
             }
             HomeBlock::Discover => {
                 let body = match self.discover.get() {
@@ -753,7 +756,7 @@ impl Home {
                             let icon = project.icon.as_ref().and_then(|i| env.images.get(i));
                             let icon = icon.unwrap_or_else(|| block("chest"));
                             let mark = slot(ui, 36.0, picture(icon, 36.0));
-                            let kind = badge(ui, None, None, strings::MODPACK);
+                            let kind = badge(ui, None, None, strings::modpack());
                             let go = Message::Go(Route::Project {
                                 id: project.id.clone(),
                                 into: None,
@@ -769,12 +772,12 @@ impl Home {
                     into: None,
                     kind: rmlib::extra::modrinth::ProjectType::Modpack,
                 });
-                let browse = link(ui, strings::BROWSE, ui.md(), ui.c.accent_text, find);
-                section(ui, strings::DISCOVER, None, Some(browse), body)
+                let browse = link(ui, strings::browse(), ui.md(), ui.c.accent_text, find);
+                section(ui, strings::discover(), None, Some(browse), body)
             }
             HomeBlock::Screenshots => {
                 let body = if local.shots.is_empty() {
-                    ui.muted(strings::NO_SCREENSHOTS).into()
+                    ui.muted(strings::no_screenshots()).into()
                 } else {
                     let columns = columns(ui, 208.0).min(FEW);
                     let width =
@@ -806,7 +809,7 @@ impl Home {
                     let words = strings::all_of(&sanitize(&row.target.name));
                     link(ui, words, ui.md(), ui.c.accent_text, go)
                 });
-                section(ui, strings::SCREENSHOTS, None, all, body)
+                section(ui, strings::screenshots(), None, all, body)
             }
         }
     }
@@ -820,7 +823,7 @@ impl Home {
         let key = Spec::instance_key(&row.target.name);
         let when = row
             .last_played
-            .map_or_else(|| strings::NEVER.into(), |at| strings::ago(self.now, at));
+            .map_or_else(|| strings::never().into(), |at| strings::ago(self.now, at));
         let title = match row.last_played {
             Some(_) => strings::continue_played(&when),
             None => when,
@@ -846,13 +849,13 @@ impl Home {
         .align_y(Center);
         let running = env.games.is_active(&key);
         let play: Element<'a, Message> = if running {
-            text_button(ui, strings::STOP)
+            text_button(ui, strings::stop())
                 .icon(Icon::Stop)
                 .danger()
                 .on_press(Message::Stop(key.clone()))
                 .into()
         } else {
-            let play = text_button(ui, strings::PLAY)
+            let play = text_button(ui, strings::play())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Message::Play(row.clone()));
@@ -861,7 +864,7 @@ impl Home {
             };
             let mut items = vec![with(
                 Icon::Offline,
-                strings::PLAY_OFFLINE.into(),
+                strings::play_offline().into(),
                 vec!["--offline".into()],
             )];
             if let Some(world) = &local.world {
@@ -878,13 +881,13 @@ impl Home {
             }
             items.push(Item::Do(
                 Icon::Sliders,
-                strings::PLAY_OPTIONS,
+                strings::play_options(),
                 Message::Go(Route::Launch(row.target.name.clone())),
             ));
             let chevron = icon_button(
                 ui,
                 Icon::ChevronDown,
-                strings::MORE_WAYS,
+                strings::more_ways(),
                 false,
                 Message::More(!self.more),
             );
@@ -892,15 +895,16 @@ impl Home {
             let more = popup(chevron, open, Place::End, Message::More(false));
             row![play, more].spacing(4).align_y(Center).into()
         };
-        let open = text_button(ui, strings::OPEN_INSTANCE).on_press(Message::Go(Route::Instance {
-            name: row.target.name.clone(),
-            tab: InstanceTab::Overview,
-        }));
+        let open =
+            text_button(ui, strings::open_instance()).on_press(Message::Go(Route::Instance {
+                name: row.target.name.clone(),
+                tab: InstanceTab::Overview,
+            }));
         let shown = env.games.get(&key).is_some().then(|| {
             let go = Message::Go(Route::Game(key.clone()));
-            let show = link(ui, strings::SHOW_GAME, ui.md(), ui.c.accent_text, go);
+            let show = link(ui, strings::show_game(), ui.md(), ui.c.accent_text, go);
             let word =
-                running.then(|| feedback::state(ui, ui.c.success.mark, strings::ALREADY_RUNNING));
+                running.then(|| feedback::state(ui, ui.c.success.mark, strings::already_running()));
             iced::widget::Row::new()
                 .push(word)
                 .push(show)
@@ -977,12 +981,12 @@ fn server_entry<'a>(env: &'a Env, server: &'a OwnServer) -> Element<'a, Message>
         picture(icon.unwrap_or_else(|| block("server")), 36.0),
     );
     let (color, word) = match server.state {
-        ServerWord::Stopped => (ui.c.text_quiet, strings::STATE_STOPPED),
-        ServerWord::Starting => (ui.c.info.mark, strings::STATE_STARTING),
-        ServerWord::Running => (ui.c.success.mark, strings::STATE_RUNNING),
-        ServerWord::Stopping => (ui.c.warning.mark, strings::STATE_STOPPING),
-        ServerWord::Crashed => (ui.c.error.mark, strings::STATE_CRASHED),
-        ServerWord::Orphaned => (ui.c.warning.mark, strings::STATE_ORPHANED),
+        ServerWord::Stopped => (ui.c.text_quiet, strings::state_stopped()),
+        ServerWord::Starting => (ui.c.info.mark, strings::state_starting()),
+        ServerWord::Running => (ui.c.success.mark, strings::state_running()),
+        ServerWord::Stopping => (ui.c.warning.mark, strings::state_stopping()),
+        ServerWord::Crashed => (ui.c.error.mark, strings::state_crashed()),
+        ServerWord::Orphaned => (ui.c.warning.mark, strings::state_orphaned()),
     };
     let state = feedback::state(ui, color, word);
     let go = Message::Go(Route::Server {

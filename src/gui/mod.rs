@@ -6,6 +6,7 @@ mod effect;
 mod games;
 mod icons;
 mod images;
+mod lang;
 mod pages;
 mod palette;
 mod pick;
@@ -43,7 +44,7 @@ pub fn run(args: &GuiArgs) -> crate::shared::Outcome<()> {
         .iter()
         .all(|name| std::env::var_os(name).is_none_or(|value| value.is_empty()))
     {
-        return Err(strings::NO_DISPLAY.into());
+        return Err(strings::no_display().into());
     }
     let start = args.page.unwrap_or(Section::Home);
     let first = args.page.is_none() && pages::first_run();

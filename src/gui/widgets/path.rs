@@ -34,7 +34,7 @@ impl Act {
             Self::Copy(path) => {
                 let text = path.display().to_string();
                 Effect::from(Do::Run(iced::clipboard::write(text)))
-                    .and_all(Effect::toast(Kind::Info, words::COPIED))
+                    .and_all(Effect::toast(Kind::Info, words::copied()))
             }
         }
     }
@@ -42,13 +42,13 @@ impl Act {
 
 /// "Open folder" and "Copy path" for a folder that is managed.
 pub fn folder<'a, M: Clone + 'a>(ui: &'a Ui, dir: &Path, on: impl Fn(Act) -> M) -> Element<'a, M> {
-    let open = text_button(ui, words::OPEN)
+    let open = text_button(ui, words::open())
         .icon(Icon::Folder)
         .ghost()
         .small()
         .on_press(on(Act::Open(dir.to_path_buf())));
     let copy = on(Act::Copy(dir.to_path_buf()));
-    row![open, icon_button(ui, Icon::Copy, words::COPY, true, copy)]
+    row![open, icon_button(ui, Icon::Copy, words::copy(), true, copy)]
         .spacing(4)
         .align_y(Center)
         .into()
@@ -57,12 +57,12 @@ pub fn folder<'a, M: Clone + 'a>(ui: &'a Ui, dir: &Path, on: impl Fn(Act) -> M) 
 /// The same as two small buttons, for a row.
 pub fn small<'a, M: Clone + 'a>(ui: &'a Ui, act: Act, on: impl Fn(Act) -> M) -> Element<'a, M> {
     let (word, path) = match &act {
-        Act::Open(path) => (words::OPEN, path.clone()),
-        Act::Show(path) | Act::Copy(path) => (words::SHOW, path.clone()),
+        Act::Open(path) => (words::open(), path.clone()),
+        Act::Show(path) | Act::Copy(path) => (words::show(), path.clone()),
     };
     row![
         icon_button(ui, Icon::Folder, word, true, on(act)),
-        icon_button(ui, Icon::Copy, words::COPY, true, on(Act::Copy(path))),
+        icon_button(ui, Icon::Copy, words::copy(), true, on(Act::Copy(path))),
     ]
     .spacing(2)
     .into()
@@ -74,6 +74,6 @@ pub fn with_browse<'a, M: Clone + 'a>(
     field: impl Into<Element<'a, M>>,
     browse: M,
 ) -> Element<'a, M> {
-    let button = text_button(ui, words::BROWSE).on_press(browse);
+    let button = text_button(ui, words::browse()).on_press(browse);
     row![field.into(), button].spacing(8).align_y(Center).into()
 }

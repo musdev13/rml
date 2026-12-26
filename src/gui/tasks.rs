@@ -54,7 +54,7 @@ impl Job {
     ) -> Self {
         Self::online(title, changes, move |_| async move {
             let done = tokio::task::spawn_blocking(work).await;
-            done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()))
+            done.unwrap_or_else(|_| Err(strings::internal_error().into()))
         })
         .whole()
     }
@@ -138,12 +138,12 @@ impl Progress {
     pub fn install(&self, event: InstallEvent) {
         match event {
             InstallEvent::Stage { stage } => self.stage(match stage {
-                InstallStage::Resolve => strings::STAGE_RESOLVE,
-                InstallStage::Client => strings::STAGE_CLIENT,
-                InstallStage::Libraries => strings::STAGE_LIBRARIES,
-                InstallStage::Natives => strings::STAGE_NATIVES,
-                InstallStage::Assets => strings::STAGE_ASSETS,
-                InstallStage::Java => strings::STAGE_JAVA,
+                InstallStage::Resolve => strings::stage_resolve(),
+                InstallStage::Client => strings::stage_client(),
+                InstallStage::Libraries => strings::stage_libraries(),
+                InstallStage::Natives => strings::stage_natives(),
+                InstallStage::Assets => strings::stage_assets(),
+                InstallStage::Java => strings::stage_java(),
             }),
             InstallEvent::Progress { done, total, .. } => {
                 self.with(|stage| stage.files = Some((done, total)));
@@ -209,10 +209,10 @@ impl Entry {
     /// How far it is, or how it ended, in words.
     pub fn detail(&self) -> String {
         match &self.state {
-            State::Waiting => strings::TASK_WAITING.into(),
-            State::Done(text) if text.is_empty() => strings::TASK_DONE.into(),
+            State::Waiting => strings::task_waiting().into(),
+            State::Done(text) if text.is_empty() => strings::task_done().into(),
             State::Done(text) | State::Failed(text) => text.clone(),
-            State::Stopped => strings::TASK_STOPPED.into(),
+            State::Stopped => strings::task_stopped().into(),
             State::Running => {
                 let (stage, files) = self.progress.with(|s| (s.text.clone(), s.files));
                 let bytes = &self.progress.bytes;
@@ -308,7 +308,7 @@ impl Queue {
             let outcome = match work.await {
                 Ok(outcome) => Some(outcome),
                 Err(e) if e.is_cancelled() => None,
-                Err(_) => Some(Err(strings::INTERNAL_ERROR.into())),
+                Err(_) => Some(Err(strings::internal_error().into())),
             };
             (id, outcome)
         })

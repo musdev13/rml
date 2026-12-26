@@ -76,7 +76,7 @@ pub fn newest<'a>(versions: &'a [Version], fit: &Fit) -> Option<&'a Version> {
 }
 
 fn file_of(chosen: &Version, dir: &Path) -> Outcome<PlanFile> {
-    let file = chosen.primary_file().ok_or(words::NO_FILE)?;
+    let file = chosen.primary_file().ok_or(words::no_file())?;
     Ok(PlanFile {
         version: chosen.id.clone(),
         name: sanitize(&file.filename),
@@ -109,14 +109,14 @@ pub async fn make(
         Some(id) => request.versions.iter().find(|v| v.id == *id),
         None => newest(&request.versions, &fit),
     };
-    let chosen = chosen.ok_or(words::NO_FILE)?;
+    let chosen = chosen.ok_or(words::no_file())?;
     if request.kind == "modpack" {
         return Ok(Plan::Pack {
             version: chosen.id.clone(),
             name: clean(&format!("{} {}", request.title, chosen.version_number)),
         });
     }
-    let target = request.target.ok_or(words::NO_TARGET)?;
+    let target = request.target.ok_or(words::no_target())?;
     let code = matches!(request.kind.as_str(), "mod" | "plugin");
     let channel = match chosen.version_type.as_str() {
         "beta" => VersionType::Beta,
@@ -175,13 +175,13 @@ pub async fn make(
                 "datapack" => {
                     let world = request.world.clone();
                     let world = world.or_else(|| worlds(&target.dir).into_iter().next());
-                    let world = world.ok_or(words::NO_WORLD)?;
+                    let world = world.ok_or(words::no_world())?;
                     target.dir.join("saves").join(world).join("datapacks")
                 }
-                other => return Err(format!("a {other} cannot go there")),
+                other => return Err(crate::gui::strings::catalog::cannot_go(other)),
             };
             if !dir.is_absolute() {
-                return Err(crate::gui::strings::FOLDER_RELATIVE.into());
+                return Err(crate::gui::strings::folder_relative().into());
             }
             let mut files = vec![file_of(chosen, &dir)?];
             // Another name in the same folder would leave both

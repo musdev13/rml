@@ -185,7 +185,7 @@ impl Toast {
         let content = row![
             icon(self.kind.icon(), 18.0, self.kind.tone(ui).text),
             container(ui.strong(self.text.as_str())).width(Fill),
-            icon_button(ui, Icon::Close, strings::DISMISS, true, close)
+            icon_button(ui, Icon::Close, strings::dismiss(), true, close)
         ]
         .spacing(12)
         .align_y(Center);

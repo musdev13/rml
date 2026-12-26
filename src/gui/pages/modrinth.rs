@@ -38,7 +38,7 @@ const BY_NAME: &str = "modrinth-by-name";
 const PAUSE: Duration = Duration::from_millis(350);
 const LIMITS: [u32; 3] = [10, 20, 50];
 
-/// The types of projects, in the order of [`words::TYPES`].
+/// The types of projects, in the order of [`words::types()`].
 const TYPES: [Option<ProjectType>; 8] = [
     None,
     Some(ProjectType::Mod),
@@ -87,7 +87,7 @@ pub struct Modrinth {
     games: Vec<String>,
     loaders: Vec<String>,
     categories: Vec<String>,
-    /// Client and server side, as places in [`words::SIDES`].
+    /// Client and server side, as places in [`words::sides()`].
     sides: [usize; 2],
     limit: usize,
     page: u32,
@@ -258,11 +258,11 @@ impl Modrinth {
         let (into, option, changes) = match &self.target {
             Some(Destination::Instance(name)) => (name, "instance", Changed::Library),
             Some(Destination::Server(name)) => (name, "server", Changed::Servers),
-            _ => return warn(words::SEVERAL_WHERE),
+            _ => return warn(words::several_where()),
         };
         let key = Spec::instance_key(into);
         if option == "instance" && env.games.is_active(&key) {
-            return warn(strings::instance::RUNNING);
+            return warn(strings::instance::running());
         }
         let mut args = vec!["modrinth".to_string(), "install".into()];
         args.extend([format!("--{option}={into}"), "--yes".into(), "--".into()]);
@@ -297,7 +297,7 @@ impl Modrinth {
             return if install {
                 self.several(names, env)
             } else {
-                Effect::toast(Kind::Warning, words::SEVERAL_SHOW)
+                Effect::toast(Kind::Warning, words::several_show())
             };
         }
         if text.is_empty() || self.looking {
@@ -500,7 +500,7 @@ impl Page for Modrinth {
                     serde_json::to_string_pretty(&hits).unwrap_or_default()
                 };
                 return Effect::from(Do::Run(iced::clipboard::write(text)))
-                    .and_all(Effect::toast(Kind::Info, words::COPIED));
+                    .and_all(Effect::toast(Kind::Info, words::copied()));
             }
             Message::ByName => {
                 self.by_name = Some(String::new());
@@ -549,14 +549,21 @@ impl Page for Modrinth {
     fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
         let ui = &env.ui;
         let target = self.target().map_or_else(
-            || words::NO_TARGET.to_string(),
-            |t| format!("{}: {} ({})", words::INTO, sanitize(&t.name), t.about()),
+            || words::no_target().to_string(),
+            |t| format!("{}: {} ({})", words::into(), sanitize(&t.name), t.about()),
         );
         let target = text_button(ui, target)
             .icon(Icon::Folder)
             .on_press(Message::Choose);
-        let find = input::search(ui, FIND, words::SEARCH, &self.query, 320.0, Message::Typed);
-        let sorts = choices(words::SORTS);
+        let find = input::search(
+            ui,
+            FIND,
+            words::search(),
+            &self.query,
+            320.0,
+            Message::Typed,
+        );
+        let sorts = choices(words::sorts());
         let sort = select(
             ui,
             sorts.clone(),
@@ -564,15 +571,15 @@ impl Page for Modrinth {
             Message::Sort,
         );
         let bar = row![find, sort].spacing(8).align_y(Center);
-        let types = words::TYPES.iter().enumerate();
-        let types = types.map(|(n, word)| (n, *word, None));
+        let types = words::types().into_iter().enumerate();
+        let types = types.map(|(n, word)| (n, word, None));
         Header {
             actions: vec![
-                text_button(ui, words::BY_NAME)
+                text_button(ui, words::by_name())
                     .icon(Icon::Link)
                     .on_press(Message::ByName)
                     .into(),
-                text_button(ui, words::COPY_JSON)
+                text_button(ui, words::copy_json())
                     .icon(Icon::Copy)
                     .ghost()
                     .on_press(Message::Copy(false))
@@ -580,14 +587,14 @@ impl Page for Modrinth {
                 icon_button(
                     ui,
                     Icon::Terminal,
-                    words::COPY_COMMAND,
+                    words::copy_command(),
                     false,
                     Message::Copy(true),
                 ),
                 icon_button(
                     ui,
                     Icon::Import,
-                    words::IMPORT_PACK,
+                    words::import_pack(),
                     false,
                     Message::Go(Route::InstanceImport),
                 ),
@@ -633,18 +640,20 @@ impl Page for Modrinth {
             text_button(ui, word).on_press_maybe(on)
         };
         Some(Dialog {
-            title: words::BY_NAME.into(),
+            title: words::by_name().into(),
             body: input::labelled(
                 ui,
-                words::BY_NAME_LABEL,
+                words::by_name_label(),
                 field,
-                Some(words::BY_NAME_HELP),
+                Some(words::by_name_help()),
                 None,
             ),
             buttons: vec![
-                button(strings::CANCEL, Message::Close).into(),
-                button(words::SHOW, Message::Look(false)).into(),
-                button(words::INSTALL, Message::Look(true)).primary().into(),
+                button(strings::cancel(), Message::Close).into(),
+                button(words::show(), Message::Look(false)).into(),
+                button(words::install(), Message::Look(true))
+                    .primary()
+                    .into(),
             ],
             close: Message::Close,
             drawer: false,
@@ -662,7 +671,7 @@ impl Modrinth {
         let ui = &env.ui;
         let head = |word| ui.text(word).font(ui.fonts.medium);
         let games = choices(self.tags.games.iter().map(String::as_str));
-        let hint = Choice(usize::MAX, words::ADD_VERSION.into());
+        let hint = Choice(usize::MAX, words::add_version().into());
         let add = select(ui, games, Some(hint), Message::AddGame);
         let chosen = self.games.iter().map(|game| {
             text_button(ui, format!("{}  ×", sanitize(game)))
@@ -672,22 +681,22 @@ impl Modrinth {
         });
         let mut all = column![
             row![
-                text_button(ui, words::FIT).small().on_press(Message::Fit),
-                text_button(ui, words::DROP_FILTERS)
+                text_button(ui, words::fit()).small().on_press(Message::Fit),
+                text_button(ui, words::drop_filters())
                     .small()
                     .ghost()
                     .on_press(Message::Drop)
             ]
             .spacing(4)
             .wrap(),
-            head(words::GAME_VERSION),
+            head(words::game_version()),
             row(chosen).spacing(4).wrap(),
             add,
         ]
         .spacing(8);
         let loaders = loaders_of(self.kind);
         if !loaders.is_empty() {
-            all = all.push(head(words::LOADER));
+            all = all.push(head(words::loader()));
             for name in loaders {
                 let on = self.loaders.iter().any(|l| l == name);
                 all = all.push(check(ui, name, on, move |on| {
@@ -695,14 +704,14 @@ impl Modrinth {
                 }));
             }
             if self.target().is_some_and(|t| t.loaders == ["quilt"]) {
-                all = all.push(ui.small(words::QUILT_NOTE).color(ui.c.text_quiet));
+                all = all.push(ui.small(words::quilt_note()).color(ui.c.text_quiet));
             }
         }
-        for (which, word) in [words::CLIENT_SIDE, words::SERVER_SIDE]
+        for (which, word) in [words::client_side(), words::server_side()]
             .into_iter()
             .enumerate()
         {
-            let sides = words::SIDES.iter().enumerate();
+            let sides = words::sides().into_iter().enumerate();
             let sides = sides.map(|(n, w)| (n, input::Segment::Word(w)));
             all = all
                 .push(head(word))
@@ -712,9 +721,12 @@ impl Modrinth {
         }
         let limits = [(0, "10"), (1, "20"), (2, "50")];
         let limits = limits.map(|(n, w)| (n, input::Segment::Word(w)));
-        all =
-            all.push(head(words::PER_PAGE))
-                .push(segments(ui, limits, self.limit, Message::Limit));
+        all = all.push(head(words::per_page())).push(segments(
+            ui,
+            limits,
+            self.limit,
+            Message::Limit,
+        ));
         let kind = TYPES[self.kind].map_or("mod", |k| match k {
             ProjectType::Plugin => "mod",
             other => other.as_str(),
@@ -726,7 +738,7 @@ impl Modrinth {
             .filter(|(of, _)| of == kind)
             .peekable();
         if categories.peek().is_some() {
-            all = all.push(head(words::CATEGORY));
+            all = all.push(head(words::category()));
             for (_, name) in categories {
                 let on = self.categories.iter().any(|c| c == name);
                 all = all.push(check(ui, name, on, move |on| {
@@ -742,22 +754,22 @@ impl Modrinth {
         let found = match &self.found {
             None => return feedback::loading_tiles(ui, 1, 6),
             Some(Err(e)) => {
-                let again = text_button(ui, strings::TRY_AGAIN)
+                let again = text_button(ui, strings::try_again())
                     .icon(Icon::Refresh)
                     .on_press(Message::Again);
-                return feedback::failed(ui, words::NO_ANSWER, e, vec![again.into()]);
+                return feedback::failed(ui, words::no_answer(), e, vec![again.into()]);
             }
             Some(Ok(found)) => found,
         };
         if found.hits.is_empty() {
-            let drop = text_button(ui, words::DROP_FILTERS)
+            let drop = text_button(ui, words::drop_filters())
                 .primary()
                 .on_press(Message::Drop);
             return feedback::empty(
                 ui,
                 block("chest"),
-                words::NOTHING,
-                words::NOTHING_TEXT,
+                words::nothing(),
+                words::nothing_text(),
                 vec![drop.into()],
             );
         }
@@ -770,14 +782,14 @@ impl Modrinth {
         };
         let next = (u64::from(page) + 1 < pages).then_some(page + 1);
         let pager = row![
-            step(words::PREVIOUS, page.checked_sub(1)),
+            step(words::previous(), page.checked_sub(1)),
             ui.muted(words::page_of(page + 1, pages)),
-            step(words::NEXT, next)
+            step(words::next(), next)
         ]
         .spacing(12)
         .align_y(Center);
         let status = if self.searching {
-            words::LOADING.to_string()
+            words::loading().to_string()
         } else {
             words::found(found.total)
         };
@@ -819,9 +831,14 @@ impl Modrinth {
         .spacing(4)
         .width(Fill);
         let action: Element<'a, Message> = if installed {
-            badge(ui, Some(ui.c.success), Some(Icon::Check), words::INSTALLED)
+            badge(
+                ui,
+                Some(ui.c.success),
+                Some(Icon::Check),
+                words::installed(),
+            )
         } else {
-            text_button(ui, words::INSTALL)
+            text_button(ui, words::install())
                 .small()
                 .icon(Icon::Download)
                 .on_press(Message::Open(hit.project_id.clone(), true))

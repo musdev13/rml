@@ -18,6 +18,7 @@ use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::rules;
 use crate::gui::strings;
 use crate::gui::strings::path as paths;
+use crate::gui::strings::size;
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::theme::{LG, XL};
 use crate::gui::widgets::button::text_button;
@@ -27,7 +28,7 @@ use crate::gui::widgets::forms;
 use crate::gui::widgets::input;
 use crate::gui::widgets::{Element, picture, rule, slot};
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{Outcome, error, file_name, size};
+use crate::shared::{Outcome, error, file_name};
 
 const PATH: &str = "import-path";
 const NAME: &str = "import-name";
@@ -92,7 +93,9 @@ fn source_of(path: &Path) -> Source {
 /// Reads what would be made, and writes nothing.
 fn read(instances: &Instances, path: PathBuf) -> Outcome<Arc<Preview>> {
     if !path.exists() {
-        return Err(clean(&format!("{} is not there", path.display())));
+        return Err(clean(&crate::gui::strings::not_there(
+            &path.display().to_string(),
+        )));
     }
     let source = source_of(&path);
     let made = match source {
@@ -169,7 +172,7 @@ impl InstanceImport {
                 let instances = tokio::task::spawn_blocking(instances)
                     .await
                     .map_err(error)??;
-                progress.stage(strings::STAGE_PACK);
+                progress.stage(strings::stage_pack());
                 let told = progress.clone();
                 let made =
                     instances.import_mrpack_without(&path, Some(&name), &skip, move |done, all| {
@@ -214,7 +217,7 @@ impl Page for InstanceImport {
                 Ok::<_, String>(instances()?.get(&name).is_ok())
             });
             let there = there.await;
-            Message::Checked(there.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into())))
+            Message::Checked(there.unwrap_or_else(|_| Err(strings::internal_error().into())))
         }))
         .into()
     }
@@ -224,9 +227,9 @@ impl Page for InstanceImport {
             Message::Path(path) => self.path = path,
             Message::Browse(folder) => {
                 let ask = if folder {
-                    Ask::folder(paths::FOLDER)
+                    Ask::folder(paths::folder())
                 } else {
-                    Ask::file(paths::FILE).filter((paths::ARCHIVES, &["mrpack", "zip"]))
+                    Ask::file(paths::file()).filter((paths::archives(), &["mrpack", "zip"]))
                 };
                 return pick::ask(env, ask.from(&self.path), Message::Picked);
             }
@@ -239,7 +242,7 @@ impl Page for InstanceImport {
             Message::Read => {
                 let text = self.path.trim();
                 if text.is_empty() {
-                    return Effect::toast(Kind::Error, strings::IMPORT_NO_PATH);
+                    return Effect::toast(Kind::Error, strings::import_no_path());
                 }
                 let path = musutils::fs::expand(text);
                 self.asked += 1;
@@ -249,7 +252,7 @@ impl Page for InstanceImport {
                 return Do::Run(Task::future(async move {
                     let work = move || read(&instances()?, path);
                     let done = tokio::task::spawn_blocking(work).await;
-                    let done = done.unwrap_or_else(|_| Err(strings::INTERNAL_ERROR.into()));
+                    let done = done.unwrap_or_else(|_| Err(strings::internal_error().into()));
                     Message::Loaded(asked, done.map_err(|e| clean(&e)))
                 }))
                 .into();
@@ -291,7 +294,7 @@ impl Page for InstanceImport {
                 };
                 let line = rules::command_line(&self.args(preview));
                 return Effect::from(Do::Run(iced::clipboard::write(line)))
-                    .and(Do::Toast(Toast::new(Kind::Success, strings::COPIED)));
+                    .and(Do::Toast(Toast::new(Kind::Success, strings::copied())));
             }
             Message::Go(route) => return Do::Go(route).into(),
             Message::Play(name) => {
@@ -309,9 +312,9 @@ impl Page for InstanceImport {
         );
         Header {
             crumbs: vec![library],
-            subtitle: strings::IMPORT_FROM.into(),
+            subtitle: strings::import_from().into(),
             actions: vec![
-                text_button(ui, strings::FIND_PACKS)
+                text_button(ui, strings::find_packs())
                     .icon(Icon::Compass)
                     .ghost()
                     .on_press(Message::Go(Route::Find {
@@ -320,7 +323,7 @@ impl Page for InstanceImport {
                     }))
                     .into(),
             ],
-            ..Header::new(strings::IMPORT)
+            ..Header::new(strings::import())
         }
     }
 
@@ -329,36 +332,36 @@ impl Page for InstanceImport {
         let field = input::field(
             ui,
             PATH,
-            strings::IMPORT_EXAMPLE,
+            strings::import_example(),
             &self.path,
             false,
             Message::Path,
         )
         .on_submit(Message::Read)
         .font(ui.fonts.mono);
-        let read = text_button(ui, strings::IMPORT_READ).on_press(Message::Read);
+        let read = text_button(ui, strings::import_read()).on_press(Message::Read);
         let pick = column![
-            ui.sized(strings::IMPORT_PATH, ui.sm())
+            ui.sized(strings::import_path(), ui.sm())
                 .font(ui.fonts.medium),
             row![field, read].spacing(8),
             row![
-                text_button(ui, paths::FILE)
+                text_button(ui, paths::file())
                     .icon(Icon::Import)
                     .on_press(Message::Browse(false)),
-                text_button(ui, paths::FOLDER)
+                text_button(ui, paths::folder())
                     .icon(Icon::Folder)
                     .on_press(Message::Browse(true))
             ]
             .spacing(8),
-            ui.small(strings::IMPORT_HELP).color(ui.c.text_quiet)
+            ui.small(strings::import_help()).color(ui.c.text_quiet)
         ]
         .spacing(6);
         let result: Option<Element<'a, Message>> = if self.reading {
-            Some(ui.muted(strings::READING).into())
+            Some(ui.muted(strings::reading()).into())
         } else {
             self.preview.as_ref().map(|preview| match preview {
                 Ok(preview) => self.result(env, preview),
-                Err(e) => feedback::banner(ui, Kind::Error, strings::IMPORT_REFUSED, e, None),
+                Err(e) => feedback::banner(ui, Kind::Error, strings::import_refused(), e, None),
             })
         };
         container(column![pick, result].spacing(24))
@@ -370,14 +373,14 @@ impl Page for InstanceImport {
 /// What the import leaves out, as a name and a value.
 fn left_out(skipped: &Skipped) -> (&'static str, String) {
     let (name, value) = match skipped {
-        Skipped::Command { key, value } => (strings::SKIP_COMMAND, format!("{key}: {value}")),
-        Skipped::JvmArgument(value) => (strings::SKIP_ARGUMENT, value.clone()),
-        Skipped::JavaPath(value) => (strings::SKIP_JAVA, value.clone()),
-        Skipped::Environment(value) => (strings::SKIP_VARIABLES, value.clone()),
-        Skipped::Link(path) => (strings::SKIP_LINK, path.display().to_string()),
-        Skipped::AbsolutePath(name) => (strings::SKIP_ABSOLUTE, name.clone()),
-        Skipped::ServerOnly(path) => (strings::SKIP_SERVER, path.clone()),
-        other => (strings::SKIP_SETTINGS, other.to_string()),
+        Skipped::Command { key, value } => (strings::skip_command(), format!("{key}: {value}")),
+        Skipped::JvmArgument(value) => (strings::skip_argument(), value.clone()),
+        Skipped::JavaPath(value) => (strings::skip_java(), value.clone()),
+        Skipped::Environment(value) => (strings::skip_variables(), value.clone()),
+        Skipped::Link(path) => (strings::skip_link(), path.display().to_string()),
+        Skipped::AbsolutePath(name) => (strings::skip_absolute(), name.clone()),
+        Skipped::ServerOnly(path) => (strings::skip_server(), path.clone()),
+        other => (strings::skip_settings(), other.to_string()),
     };
     (name, clean(&value))
 }
@@ -386,7 +389,7 @@ fn left_out(skipped: &Skipped) -> (&'static str, String) {
 fn pairs<'a>(env: &Env, rows: Vec<(&'static str, String)>) -> Element<'a, Message> {
     let ui = &env.ui;
     let rows = rows.into_iter().map(|(name, value)| {
-        let name = container(ui.text(name).font(ui.fonts.medium)).width(112);
+        let name = container(ui.text(name).font(ui.fonts.medium)).width(150);
         let value = ui
             .muted(value)
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
@@ -414,8 +417,8 @@ impl InstanceImport {
             .count();
         let downloads = made.files.iter().filter(|f| f.download).count();
         let kind = match preview.source {
-            Source::Mrpack => strings::KIND_PACK,
-            Source::Prism => strings::KIND_PRISM,
+            Source::Mrpack => strings::kind_pack(),
+            Source::Prism => strings::kind_prism(),
         };
         let about = format!(
             "{kind} · {} · {loader} · {}",
@@ -435,26 +438,26 @@ impl InstanceImport {
         .align_y(Center);
         let mut taken = vec![
             (
-                strings::STEP_VERSION,
+                strings::step_version(),
                 format!(
                     "{} · {loader}",
                     strings::minecraft(&sanitize(&made.minecraft))
                 ),
             ),
-            (strings::MODS_WORD, strings::jar_files(mods)),
-            (strings::FILES_WORD, strings::file_count(made.files.len())),
+            (strings::mods_word(), strings::jar_files(mods)),
+            (strings::files_word(), strings::file_count(made.files.len())),
         ];
         if downloads > 0 {
-            taken.push((strings::DOWNLOADED, strings::checked_files(downloads)));
+            taken.push((strings::downloaded(), strings::checked_files(downloads)));
         }
-        let taken = section(ui, strings::TAKEN, None, None, pairs(env, taken));
+        let taken = section(ui, strings::taken(), None, None, pairs(env, taken));
         let skipped: Vec<_> = made.skipped.iter().take(50).map(left_out).collect();
         let skipped: Element<'a, Message> = if skipped.is_empty() {
-            ui.muted(strings::NOTHING_LEFT_OUT).into()
+            ui.muted(strings::nothing_left_out()).into()
         } else {
             pairs(env, skipped)
         };
-        let skipped = section(ui, strings::NOT_TAKEN, None, None, skipped);
+        let skipped = section(ui, strings::not_taken(), None, None, skipped);
         let columns: Element<'a, Message> = if ui.page_width() > 640.0 {
             row![container(taken).width(Fill), container(skipped).width(Fill)]
                 .spacing(24)
@@ -478,7 +481,7 @@ impl InstanceImport {
             .collect();
         let optional = (!optional.is_empty()).then(|| {
             column![
-                ui.heading(strings::OPTIONAL, LG).color(ui.c.title),
+                ui.heading(strings::optional(), LG).color(ui.c.title),
                 column(optional).spacing(8)
             ]
             .spacing(8)
@@ -489,13 +492,13 @@ impl InstanceImport {
         let field = input::field(
             ui,
             NAME,
-            strings::NAME,
+            strings::name(),
             &self.name,
             wrong.is_some(),
             Message::Name,
         );
         let name = column![
-            ui.sized(strings::NAME, ui.sm()).font(ui.fonts.medium),
+            ui.sized(strings::name(), ui.sm()).font(ui.fonts.medium),
             field,
             wrong.clone().map(|w| ui.small(w).color(ui.c.error.text))
         ]
@@ -504,27 +507,27 @@ impl InstanceImport {
             feedback::banner(
                 ui,
                 Kind::Warning,
-                strings::MODS_ARE_PROGRAMS,
-                strings::MODS_TRUST,
+                strings::mods_are_programs(),
+                strings::mods_trust(),
                 None
             ),
-            forms::check(ui, strings::TRUST, self.trusted, Message::Trust)
+            forms::check(ui, strings::trust(), self.trusted, Message::Trust)
         ]
         .spacing(8);
         let line = rules::command_line(&self.args(preview));
         let end: Element<'a, Message> = if let Some(done) = &self.done {
             let open =
-                text_button(ui, strings::OPEN_INSTANCE).on_press(Message::Go(Route::Instance {
+                text_button(ui, strings::open_instance()).on_press(Message::Go(Route::Instance {
                     name: done.clone(),
                     tab: InstanceTab::Overview,
                 }));
-            let play = text_button(ui, strings::PLAY)
+            let play = text_button(ui, strings::play())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Message::Play(done.clone()));
             let words = strings::imported(&sanitize(done));
             row![
-                feedback::state(ui, ui.c.success.mark, strings::TASK_DONE),
+                feedback::state(ui, ui.c.success.mark, strings::task_done()),
                 ui.text(words),
                 space().width(Fill),
                 open,
@@ -534,11 +537,11 @@ impl InstanceImport {
             .align_y(Center)
             .into()
         } else if self.importing.is_some() {
-            ui.muted(strings::IMPORT_RUNS).into()
+            ui.muted(strings::import_runs()).into()
         } else {
             let ready = wrong.is_none() && self.trusted;
             row![
-                text_button(ui, strings::IMPORT)
+                text_button(ui, strings::import())
                     .icon(Icon::Import)
                     .primary()
                     .on_press_maybe(ready.then_some(Message::Import))

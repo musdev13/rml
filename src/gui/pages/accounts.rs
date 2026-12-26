@@ -107,7 +107,7 @@ async fn save_microsoft(dir: Option<PathBuf>, tokens: auth::MsTokens) -> Outcome
     let data = auth::get_profile(&tokens.access_token).await;
     let data = data.map_err(|e| safe(e, &[]))?;
     if !data.has_license {
-        return Err(words::NO_LICENSE.into());
+        return Err(words::no_license().into());
     }
     let name = data.username.clone();
     let profile = Profile {
@@ -123,7 +123,7 @@ async fn save_microsoft(dir: Option<PathBuf>, tokens: auth::MsTokens) -> Outcome
     let save = move || profiles::save_profile_at(dir.as_deref(), ProfileKind::Ms, &profile);
     let saved = tokio::task::spawn_blocking(save).await;
     saved
-        .map_err(|_| strings::INTERNAL_ERROR.to_string())?
+        .map_err(|_| strings::internal_error().to_string())?
         .map_err(|e| safe(e, &[]))?;
     Ok(words::signed_in(&sanitize(&name)))
 }
@@ -143,7 +143,7 @@ async fn save_ely(dir: Option<PathBuf>, result: ely::AuthResult) -> Outcome<Stri
     let save = move || profiles::save_profile_at(dir.as_deref(), ProfileKind::Ely, &profile);
     let saved = tokio::task::spawn_blocking(save).await;
     saved
-        .map_err(|_| strings::INTERNAL_ERROR.to_string())?
+        .map_err(|_| strings::internal_error().to_string())?
         .map_err(|e| safe(e, &[]))?;
     Ok(words::signed_in(&sanitize(&name)))
 }
@@ -295,7 +295,7 @@ impl Accounts {
 
     fn microsoft(&mut self) -> Effect<Message> {
         self.show_window(Window::Code {
-            title: words::SIGN_MS,
+            title: words::sign_ms(),
             code: None,
         });
         let opened = self.opened;
@@ -319,7 +319,7 @@ impl Accounts {
                 factor,
             }) => {
                 if login.trim().is_empty() || password.0.is_empty() {
-                    self.wrong = Some(words::NEEDS_BOTH.into());
+                    self.wrong = Some(words::needs_both().into());
                     return Effect::none();
                 }
                 let login = login.trim().to_string();
@@ -428,7 +428,7 @@ async fn verify_and_save(dir: Option<PathBuf>, session: ElySession) -> Outcome<S
     let site = ElySkins::new(session.clone());
     let account = site.whoami().await.map_err(error)?;
     add_site_at(dir.as_deref(), &account.nickname, &session).map_err(error)?;
-    Ok(words::SITE_SAVED.into())
+    Ok(words::site_saved().into())
 }
 
 fn kind(provider: &str) -> ProfileKind {
@@ -441,9 +441,9 @@ fn kind(provider: &str) -> ProfileKind {
 
 fn provider_word(provider: &str) -> &'static str {
     match provider {
-        "ms" => words::MICROSOFT,
-        "ely" => words::ELY,
-        _ => words::OFFLINE,
+        "ms" => words::microsoft(),
+        "ely" => words::ely(),
+        _ => words::offline(),
     }
 }
 
@@ -546,7 +546,7 @@ impl Page for Accounts {
             }
             Message::ElyBrowser => {
                 self.show_window(Window::Code {
-                    title: words::ELY_BROWSER,
+                    title: words::ely_browser(),
                     code: None,
                 });
                 let (opened, dir) = (self.opened, env.auth());
@@ -622,7 +622,7 @@ impl Page for Accounts {
             Message::CopyText(text) => return copy(text.0),
             Message::Browse(address) => {
                 if !address.starts_with("https://") {
-                    return Effect::toast(Kind::Error, words::BAD_ADDRESS);
+                    return Effect::toast(Kind::Error, words::bad_address());
                 }
                 return Do::Open(address.into()).into();
             }
@@ -648,9 +648,9 @@ impl Page for Accounts {
             }
             Message::AskImport => {
                 return Do::Confirm(Confirm {
-                    title: words::BROWSER_TITLE.into(),
-                    text: words::BROWSER_TEXT.into(),
-                    button: words::BROWSER_BUTTON,
+                    title: words::browser_title().into(),
+                    text: words::browser_text().into(),
+                    button: words::browser_button(),
                     danger: false,
                     word: None,
                     yes: Message::Import,
@@ -681,9 +681,9 @@ impl Page for Accounts {
             }
             Message::AskForgetSite(name) => {
                 return Do::Confirm(Confirm {
-                    title: words::FORGET_TITLE.into(),
+                    title: words::forget_title().into(),
                     text: words::forget_site(&strings::site_name(&name)),
-                    button: words::FORGET,
+                    button: words::forget(),
                     danger: true,
                     word: None,
                     yes: Message::ForgetSite(name),
@@ -695,7 +695,7 @@ impl Page for Accounts {
                 return blocking(
                     move || {
                         forget_site_at(dir.as_deref(), &name).map_err(error)?;
-                        Ok(words::SITE_FORGOTTEN.to_string())
+                        Ok(words::site_forgotten().to_string())
                     },
                     Message::Done,
                 );
@@ -712,7 +712,7 @@ impl Page for Accounts {
             }
             Message::UseFor(entry) => {
                 if self.data.instances.is_empty() {
-                    return Effect::toast(Kind::Info, words::NO_INSTANCES);
+                    return Effect::toast(Kind::Info, words::no_instances());
                 }
                 self.show_window(Window::Use(entry, None));
             }
@@ -748,7 +748,7 @@ impl Page for Accounts {
                     profiles::clear_default_account_at(dir.as_deref()).map_err(error)?;
                     Ok(String::new())
                 };
-                let job = Job::files(words::CLEAR_DEFAULT, Changed::Library, work);
+                let job = Job::files(words::clear_default(), Changed::Library, work);
                 return Do::Start(job).into();
             }
             Message::Renew(entry) => {
@@ -779,7 +779,7 @@ impl Page for Accounts {
                 return Do::Confirm(Confirm {
                     title: words::delete_title(provider_id, &shown),
                     text: words::delete_text(provider_id, &used),
-                    button: words::DELETE_BUTTON,
+                    button: words::delete_button(),
                     danger: true,
                     word: None,
                     yes: Message::Delete(entry),
@@ -798,14 +798,14 @@ impl Page for Accounts {
                 return Do::Run(Task::future(async move {
                     let done = async {
                         let tokens = auth::load_tokens_at(dir.as_deref()).map_err(error)?;
-                        let tokens = tokens.ok_or(words::MACHINE_NONE)?;
+                        let tokens = tokens.ok_or(words::machine_none())?;
                         let tokens = auth::refresh_at(dir.as_deref(), &tokens.refresh_token)
                             .await
                             .map_err(error)?;
                         if save {
                             save_microsoft(dir, tokens).await
                         } else {
-                            Ok(words::REFRESHED.to_string())
+                            Ok(words::refreshed().to_string())
                         }
                     };
                     Message::Done(done.await.map_err(|e| safe(e, &[])))
@@ -814,9 +814,9 @@ impl Page for Accounts {
             }
             Message::AskLogout => {
                 return Do::Confirm(Confirm {
-                    title: words::LOGOUT_TITLE.into(),
-                    text: words::LOGOUT_TEXT.into(),
-                    button: words::LOGOUT_BUTTON,
+                    title: words::logout_title().into(),
+                    text: words::logout_text().into(),
+                    button: words::logout_button(),
                     danger: true,
                     word: None,
                     yes: Message::Logout,
@@ -828,15 +828,15 @@ impl Page for Accounts {
                 return blocking(
                     move || {
                         auth::clear_tokens_at(dir.as_deref()).map_err(error)?;
-                        Ok(words::LOGGED_OUT.to_string())
+                        Ok(words::logged_out().to_string())
                     },
                     Message::Done,
                 );
             }
             Message::Patch => {
-                let job = Job::online(words::PATCHING, Changed::Library, |_| async {
+                let job = Job::online(words::patching(), Changed::Library, |_| async {
                     ely::install_patch(None, true).await.map_err(error)?;
-                    Ok(words::PATCHED.to_string())
+                    Ok(words::patched().to_string())
                 });
                 return Do::Start(job).into();
             }
@@ -855,7 +855,7 @@ impl Page for Accounts {
 
     fn header<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
         let ui = &env.ui;
-        let add = text_button(ui, words::ADD)
+        let add = text_button(ui, words::add())
             .icon(Icon::Plus)
             .primary()
             .on_press(Message::Menu(!self.adding));
@@ -863,15 +863,15 @@ impl Page for Accounts {
             menu(
                 ui,
                 [
-                    Item::Do(Icon::User, words::MICROSOFT, Message::Microsoft),
-                    Item::Do(Icon::Link, words::ELY, Message::ElyForm),
-                    Item::Do(Icon::External, words::ELY_BROWSER, Message::ElyBrowser),
-                    Item::Do(Icon::User, words::OFFLINE, Message::Offline),
+                    Item::Do(Icon::User, words::microsoft(), Message::Microsoft),
+                    Item::Do(Icon::Link, words::ely(), Message::ElyForm),
+                    Item::Do(Icon::External, words::ely_browser(), Message::ElyBrowser),
+                    Item::Do(Icon::User, words::offline(), Message::Offline),
                 ],
             )
         });
         Header {
-            subtitle: words::SUBTITLE.into(),
+            subtitle: words::subtitle().into(),
             actions: vec![popup(add, items, Place::End, Message::Menu(false)).into()],
             ..Header::new(Section::Accounts.title())
         }
@@ -880,32 +880,32 @@ impl Page for Accounts {
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         if let Some(error) = &self.error {
-            let again = text_button(ui, strings::TRY_AGAIN)
+            let again = text_button(ui, strings::try_again())
                 .icon(Icon::Refresh)
                 .on_press(Message::Reload);
-            return feedback::failed(ui, words::FAILED, error, vec![again.into()]);
+            return feedback::failed(ui, words::failed(), error, vec![again.into()]);
         }
         if !self.loaded {
             return feedback::loading_tiles(ui, 1, 4);
         }
         let accounts: Element<'a, Message> = if self.data.entries.is_empty() {
-            let sign = text_button(ui, words::SIGN_MS)
+            let sign = text_button(ui, words::sign_ms())
                 .primary()
                 .on_press(Message::Microsoft);
-            let offline = text_button(ui, words::USE_OFFLINE).on_press(Message::Offline);
+            let offline = text_button(ui, words::use_offline()).on_press(Message::Offline);
             feedback::empty(
                 ui,
                 block("grass"),
-                words::NONE,
-                words::NONE_TEXT,
+                words::none(),
+                words::none_text(),
                 vec![sign.into(), offline.into()],
             )
         } else {
-            section(ui, words::GAME, None, None, self.accounts(env))
+            section(ui, words::game(), None, None, self.accounts(env))
         };
         column![
             accounts,
-            section(ui, words::SITE, None, None, self.site(env)),
+            section(ui, words::site(), None, None, self.site(env)),
             self.machine(env)
         ]
         .spacing(24)
@@ -919,7 +919,7 @@ impl Page for Accounts {
             .wrong
             .as_ref()
             .map(|e| ui.small(e.as_str()).color(ui.c.error.text));
-        let cancel = text_button(ui, strings::CANCEL).on_press(Message::Close);
+        let cancel = text_button(ui, strings::cancel()).on_press(Message::Close);
         let mut buttons: Vec<Element<'a, Message>> = vec![cancel.into()];
         let go = |word: &'static str, ready: bool| {
             text_button(ui, word)
@@ -930,26 +930,26 @@ impl Page for Accounts {
         let (title, body): (&str, Element<'a, Message>) = match window {
             Window::Code { title, code } => {
                 let body: Element<'a, Message> = match code {
-                    None => ui.muted(words::ASKING).into(),
+                    None => ui.muted(words::asking()).into(),
                     Some(code) => {
                         let shown = ui.sized(code.code.0.as_str(), 28.0).font(ui.fonts.mono);
                         let address = ui.text(code.address.as_str()).font(ui.fonts.mono);
-                        let open = text_button(ui, words::OPEN_BROWSER)
+                        let open = text_button(ui, words::open_browser())
                             .icon(Icon::External)
                             .primary()
                             .on_press(Message::Browse(code.address.clone()));
-                        let copy_code = text_button(ui, words::COPY_CODE)
+                        let copy_code = text_button(ui, words::copy_code())
                             .icon(Icon::Copy)
                             .on_press(Message::CopyText(code.code.clone()));
-                        let copy_address = text_button(ui, words::COPY_ADDRESS)
+                        let copy_address = text_button(ui, words::copy_address())
                             .icon(Icon::Copy)
                             .on_press(Message::CopyText(Secret(code.address.clone())));
                         column![
-                            ui.muted(words::ENTER_CODE),
+                            ui.muted(words::enter_code()),
                             address,
                             shown,
                             row![open, copy_code, copy_address].spacing(8).wrap(),
-                            self.busy.then(|| ui.small(words::WAITING))
+                            self.busy.then(|| ui.small(words::waiting()))
                         ]
                         .spacing(10)
                         .into()
@@ -975,49 +975,55 @@ impl Page for Accounts {
                     })
                     .secure(true)
                     .on_submit(Message::Submit);
-                    labelled(ui, words::TWO_FACTOR, input, Some(words::NEEDS_CODE), None)
+                    labelled(
+                        ui,
+                        words::two_factor(),
+                        input,
+                        Some(words::needs_code()),
+                        None,
+                    )
                 });
-                buttons.push(go(words::SIGN_IN, true));
+                buttons.push(go(words::sign_in(), true));
                 let body = column![
-                    labelled(ui, words::LOGIN, name, None, None),
-                    labelled(ui, words::PASSWORD, secret, None, None),
+                    labelled(ui, words::login(), name, None, None),
+                    labelled(ui, words::password(), secret, None, None),
                     factor,
-                    self.busy.then(|| ui.small(words::SIGNING_IN)),
+                    self.busy.then(|| ui.small(words::signing_in())),
                     wrong
                 ]
                 .spacing(10);
-                (words::ELY, body.into())
+                (words::ely(), body.into())
             }
             Window::Offline(name) => {
                 let input = field(ui, FIRST, "MusPlayer", name, false, Message::Name)
                     .on_submit(Message::Submit);
-                buttons.push(go(words::ADD_BUTTON, !name.trim().is_empty()));
+                buttons.push(go(words::add_button(), !name.trim().is_empty()));
                 let body = column![
-                    labelled(ui, words::NAME, input, Some(words::NAME_HELP), None),
+                    labelled(ui, words::name(), input, Some(words::name_help()), None),
                     wrong
                 ];
-                (words::OFFLINE, body.spacing(8).into())
+                (words::offline(), body.spacing(8).into())
             }
             Window::Key(key) => {
                 let input = field(ui, FIRST, "", &key.0, false, |t| Message::Key(Secret(t)))
                     .secure(true)
                     .on_submit(Message::Submit);
-                buttons.push(go(words::SAVE, !key.0.trim().is_empty()));
+                buttons.push(go(words::save(), !key.0.trim().is_empty()));
                 let body = column![
-                    labelled(ui, words::KEY, input, Some(words::KEY_HELP), None),
+                    labelled(ui, words::key(), input, Some(words::key_help()), None),
                     wrong
                 ];
-                (words::SITE, body.spacing(8).into())
+                (words::site(), body.spacing(8).into())
             }
             Window::Use(entry, instance) => {
                 let names = self.data.instances.clone();
                 let choose = select(ui, names, instance.clone(), Message::UseInstance);
-                buttons.push(go(words::USE_BUTTON, instance.is_some()));
+                buttons.push(go(words::use_button(), instance.is_some()));
                 let body = column![
                     ui.muted(sanitize(&entry.row.name)),
-                    labelled(ui, words::INSTANCE, choose, None, None)
+                    labelled(ui, words::instance(), choose, None, None)
                 ];
-                (words::CHOOSE_INSTANCE, body.spacing(8).into())
+                (words::choose_instance(), body.spacing(8).into())
             }
         };
         Some(Dialog {
@@ -1052,15 +1058,15 @@ impl Accounts {
             let text = column![ui.strong(sanitize(&row_.name)), ui.small(about)].width(Fill);
             let mark = row_
                 .default
-                .then(|| badge(ui, Some(ui.c.info), None, words::DEFAULT));
+                .then(|| badge(ui, Some(ui.c.info), None, words::default()));
             let content = row![self.face(env, row_, 36.0), text, mark]
                 .spacing(10)
                 .align_y(Center);
             let on = chosen.is_some_and(|c| Arc::ptr_eq(c, entry));
             choice_row(ui, content, on, Message::Choose(Arc::clone(entry)))
         });
-        let none =
-            (!self.data.entries.iter().any(|e| e.row.default)).then(|| ui.small(words::NO_DEFAULT));
+        let none = (!self.data.entries.iter().any(|e| e.row.default))
+            .then(|| ui.small(words::no_default()));
         let list = column![column(rows).spacing(2), none].spacing(12);
         let detail = chosen.map(|entry| self.detail(env, entry));
         if ui.page_width() > 700.0 {
@@ -1086,21 +1092,21 @@ impl Accounts {
         .align_y(Center);
         let mut facts: Vec<(&str, &str)> = Vec::new();
         if account.provider == "offline" {
-            facts.push((words::SESSION, words::NAME_ONLY));
+            facts.push((words::session(), words::name_only()));
         } else {
-            facts.push((words::UUID, &account.uuid));
+            facts.push((words::uuid(), &account.uuid));
             let license = match account.license {
-                Some(true) => words::OWNS,
-                Some(false) => words::NOT_OWNS,
-                None => words::NOT_CHECKED,
+                Some(true) => words::owns(),
+                Some(false) => words::not_owns(),
+                None => words::not_checked(),
             };
-            facts.push((words::LICENSE, license));
+            facts.push((words::license(), license));
             let session = match (account.provider, entry.renews) {
-                ("ms", true) => words::SESSION_RENEWS,
-                ("ms", false) => words::SESSION_ENDS,
-                _ => words::SESSION_KEPT,
+                ("ms", true) => words::session_renews(),
+                ("ms", false) => words::session_ends(),
+                _ => words::session_kept(),
             };
-            facts.push((words::SESSION, session));
+            facts.push((words::session(), session));
         }
         let used = entry.used_by.iter().map(|name| {
             let to = Route::Instance {
@@ -1116,21 +1122,21 @@ impl Accounts {
             )
         });
         let used: Element<'a, Message> = if entry.used_by.is_empty() {
-            ui.small(words::NO_INSTANCE).into()
+            ui.small(words::no_instance()).into()
         } else {
             row(used).spacing(10).wrap().into()
         };
         let mut actions: Vec<Element<'a, Message>> = vec![
-            text_button(ui, words::USE)
+            text_button(ui, words::use_word())
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Message::UseFor(Arc::clone(entry)))
                 .into(),
         ];
         let default = if account.default {
-            text_button(ui, words::CLEAR_DEFAULT).on_press(Message::ClearDefault)
+            text_button(ui, words::clear_default()).on_press(Message::ClearDefault)
         } else {
-            text_button(ui, words::SET_DEFAULT)
+            text_button(ui, words::set_default())
                 .icon(Icon::Star)
                 .on_press(Message::Default(Arc::clone(entry)))
         };
@@ -1138,21 +1144,21 @@ impl Accounts {
         if account.provider == "ms" {
             let renew = entry.renews.then(|| Message::Renew(Arc::clone(entry)));
             actions.push(
-                text_button(ui, words::RENEW)
+                text_button(ui, words::renew())
                     .icon(Icon::Refresh)
                     .on_press_maybe(renew)
                     .into(),
             );
         }
         actions.push(
-            text_button(ui, words::DELETE)
+            text_button(ui, words::delete())
                 .icon(Icon::Trash)
                 .ghost()
                 .on_press(Message::AskDelete(Arc::clone(entry)))
                 .into(),
         );
         let used = row![
-            container(ui.text(words::USED_BY).color(ui.c.text_quiet)).width(112),
+            container(ui.text(words::used_by()).color(ui.c.text_quiet)).width(144),
             used
         ]
         .spacing(16);
@@ -1180,19 +1186,19 @@ impl Accounts {
         let profile = profile.to_string();
         let chosen = SiteChoice(linked.cloned());
         let choose: Element<'a, Message> = if sites.names.is_empty() {
-            ui.small(words::NO_SITES).into()
+            ui.small(words::no_sites()).into()
         } else {
             select(ui, options, Some(chosen), move |c| {
                 Message::LinkSite(profile.clone(), c.0)
             })
         };
         let skins = linked.map(|name| {
-            text_button(ui, words::OPEN_SKINS)
+            text_button(ui, words::open_skins())
                 .icon(Icon::Shirt)
                 .on_press(Message::Go(Route::SkinsOf(name.clone())))
         });
         row![
-            container(ui.text(words::SITE_ACCOUNT).color(ui.c.text_quiet)).width(112),
+            container(ui.text(words::site_account()).color(ui.c.text_quiet)).width(144),
             row![choose, skins].spacing(8).align_y(Center).wrap()
         ]
         .spacing(16)
@@ -1204,9 +1210,9 @@ impl Accounts {
     fn site_state<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         let ui = &env.ui;
         match &self.site {
-            None => ui.muted(words::SITE_LOADING).into(),
+            None => ui.muted(words::site_loading()).into(),
             Some(Err(e)) => ui.text(e.as_str()).color(ui.c.error.text).into(),
-            Some(Ok(None)) => ui.muted(words::SITE_NONE).into(),
+            Some(Ok(None)) => ui.muted(words::site_none()).into(),
             Some(Ok(Some(site))) => {
                 let face = match site.icon.as_ref().and_then(|s| env.images.get(s)) {
                     Some(image) => slot(ui, 36.0, picture(image, 36.0)),
@@ -1215,7 +1221,7 @@ impl Accounts {
                 let lines = column![
                     ui.strong(site.nickname.as_str()),
                     site.skin.as_ref().map(|s| ui.small(words::worn(s.id))),
-                    site.variable.then(|| ui.small(words::SITE_VARIABLE)),
+                    site.variable.then(|| ui.small(words::site_variable())),
                     site.problem
                         .as_ref()
                         .map(|p| ui.small(p.as_str()).color(ui.c.warning.text))
@@ -1230,13 +1236,13 @@ impl Accounts {
         let sites = &self.data.sites;
         let rows = sites.names.iter().map(|name| {
             let current = sites.current.as_deref() == Some(name.as_str());
-            let mark = current.then(|| badge(ui, Some(ui.c.info), None, words::CURRENT));
+            let mark = current.then(|| badge(ui, Some(ui.c.info), None, words::current()));
             let choose = (!current).then(|| {
-                text_button(ui, words::MAKE_CURRENT)
+                text_button(ui, words::make_current())
                     .small()
                     .on_press(Message::SelectSite(name.clone()))
             });
-            let forget = text_button(ui, words::FORGET)
+            let forget = text_button(ui, words::forget())
                 .small()
                 .ghost()
                 .on_press(Message::AskForgetSite(name.clone()));
@@ -1252,11 +1258,11 @@ impl Accounts {
             .into()
         });
         let buttons = row![
-            text_button(ui, words::FROM_BROWSER)
+            text_button(ui, words::from_browser())
                 .icon(Icon::Import)
                 .small()
                 .on_press(Message::AskImport),
-            text_button(ui, words::BY_KEY)
+            text_button(ui, words::by_key())
                 .icon(Icon::Key)
                 .small()
                 .on_press(Message::AskKey),
@@ -1265,7 +1271,7 @@ impl Accounts {
         card(
             ui,
             column![
-                ui.muted(words::SITE_ABOUT),
+                ui.muted(words::site_about()),
                 (!sites.names.is_empty()).then(|| column(rows).spacing(6)),
                 self.site_state(env),
                 buttons
@@ -1281,7 +1287,7 @@ impl Accounts {
         } else {
             Icon::ChevronRight
         };
-        let head = text_button(ui, words::ADVANCED)
+        let head = text_button(ui, words::advanced())
             .icon(shape)
             .ghost()
             .on_press(Message::Advanced);
@@ -1293,26 +1299,26 @@ impl Accounts {
                     .on_press_maybe(on.then_some(message))
             };
             let buttons = row![
-                button(words::MACHINE_REFRESH, Message::MachineRefresh, saved),
-                button(words::MACHINE_DATA, Message::MachineData, saved),
-                button(words::MACHINE_LOGOUT, Message::AskLogout, saved),
+                button(words::machine_refresh(), Message::MachineRefresh, saved),
+                button(words::machine_data(), Message::MachineData, saved),
+                button(words::machine_logout(), Message::AskLogout, saved),
             ]
             .spacing(8)
             .wrap();
             let state = if saved {
-                words::MACHINE_SAVED
+                words::machine_saved()
             } else {
-                words::MACHINE_NONE
+                words::machine_none()
             };
-            let patch = button(words::PATCH, Message::Patch, true);
+            let patch = button(words::patch(), Message::Patch, true);
             card(
                 ui,
                 column![
-                    ui.strong(words::MACHINE),
-                    ui.muted(words::MACHINE_ABOUT),
+                    ui.strong(words::machine()),
+                    ui.muted(words::machine_about()),
                     ui.small(state),
                     buttons,
-                    ui.muted(words::PATCH_ABOUT),
+                    ui.muted(words::patch_about()),
                     patch
                 ]
                 .spacing(8),
