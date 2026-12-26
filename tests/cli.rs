@@ -1165,3 +1165,30 @@ fn doctor_json_finds_java_in_the_runtime_directory() {
     assert_eq!(java["runtimes"][0]["name"], "java-runtime-test");
     assert_eq!(java["runtimes"][0]["version"], "21.0.1");
 }
+
+/// Not the window, though there is a display and no terminal.
+#[cfg(unix)]
+#[test]
+fn launch_without_arguments_into_a_pipe_or_a_file_prints_help() {
+    let root = TempDir::new().unwrap();
+    let path = root.path().join("help.txt");
+    let command = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rml"));
+        command
+            .env("HOME", root.path())
+            .env("XDG_CONFIG_HOME", root.path().join("config"))
+            // Opening the window here would fail
+            .env("DISPLAY", ":none")
+            .env_remove("WAYLAND_DISPLAY")
+            .stdin(Stdio::null());
+        command
+    };
+    let piped = command().output().unwrap();
+    assert!(piped.status.success(), "{piped:?}");
+    assert!(String::from_utf8(piped.stdout).unwrap().contains("Usage:"));
+
+    let file = std::fs::File::create(&path).unwrap();
+    let status = command().stdout(file).stderr(Stdio::null()).status();
+    assert!(status.unwrap().success());
+    assert!(std::fs::read_to_string(&path).unwrap().contains("Usage:"));
+}

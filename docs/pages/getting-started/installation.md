@@ -18,12 +18,15 @@ You can download pre-built binaries for **Windows** and **Linux**. *MacOS users 
 
 Those for Windows end in `.exe`. Rename the file to `rml` if you like: the commands on these pages are written that way.
 
-On Linux make the file executable first:
+Open `rml-gui` or `rml-all` with a double click to get the window.
+
+On Linux make the file executable first, in its properties or with
 
 ```sh
 chmod +x rml-gui
-./rml-gui gui
 ```
+
+If your file manager does not run programs, start the window from a terminal: `./rml-gui gui`.
 
 Up to 0.17.0 a release had one file for each system, with the commands and `rml tui`. That is `rml-tui` now.
 
