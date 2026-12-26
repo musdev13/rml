@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage, imageops};
@@ -90,7 +90,7 @@ struct Limit(Semaphore);
 
 impl Default for Limit {
     fn default() -> Self {
-        Self(Semaphore::new(6))
+        Self(Semaphore::new(12))
     }
 }
 
@@ -268,14 +268,23 @@ async fn download(url: &str) -> Option<Vec<u8>> {
     if !local && !url.starts_with("https://") {
         return None;
     }
-    let client = reqwest::Client::builder()
-        .https_only(!local)
-        .timeout(Duration::from_secs(20))
-        .connect_timeout(Duration::from_secs(8))
-        .redirect(reqwest::redirect::Policy::limited(3))
-        .user_agent(concat!("rml/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .ok()?;
+    // One for all pictures: a new one would connect anew for each. Tests run in a
+    // runtime each, which a client does not outlive
+    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
+    let build = |https_only| {
+        reqwest::Client::builder()
+            .https_only(https_only)
+            .timeout(Duration::from_secs(20))
+            .connect_timeout(Duration::from_secs(8))
+            .redirect(reqwest::redirect::Policy::limited(3))
+            .user_agent(concat!("rml/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .ok()
+    };
+    let client = match local {
+        true => build(false)?,
+        false => CLIENT.get_or_init(|| build(true)).clone()?,
+    };
     let answer = client.get(url).send().await.ok()?;
     let mut answer = answer.error_for_status().ok()?;
     let mut bytes = Vec::new();

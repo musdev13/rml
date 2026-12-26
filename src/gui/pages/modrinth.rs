@@ -1,6 +1,7 @@
 //! Searching Modrinth.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -69,7 +70,6 @@ fn choices<'a>(words: impl IntoIterator<Item = &'a str>) -> Vec<Choice> {
 pub struct Found {
     hits: Vec<SearchHit>,
     total: u64,
-    installed: HashSet<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -99,6 +99,9 @@ pub struct Modrinth {
     /// How often a search was asked for or put off: only the last one counts.
     asked: u64,
     found: Option<Outcome<Arc<Found>>>,
+    /// The projects that are in the folder of `marked` already.
+    installed: HashSet<String>,
+    marked: Option<PathBuf>,
     searching: bool,
     /// What is typed to find a target, while that is open.
     choosing: Option<String>,
@@ -116,6 +119,7 @@ pub enum Message {
     /// The pause after typing is over.
     Due(u64),
     Found(u64, Outcome<Arc<Found>>),
+    Installed(u64, HashSet<String>),
     Again,
     Type(usize),
     Sort(Choice),
@@ -205,25 +209,30 @@ impl Modrinth {
         self.searching = true;
         let (asked, options) = (self.asked, self.options());
         let dir = self.target().map(|t| t.dir.clone());
-        Do::Run(Task::future(async move {
-            let ask = async {
-                let found = search(&options).await.map_err(error)?;
-                let installed = match dir {
-                    Some(dir) => {
-                        let found = target::installed(dir).await;
-                        found.into_iter().map(|one| one.project).collect()
-                    }
-                    None => HashSet::new(),
-                };
-                Ok(Arc::new(Found {
+        let ask = Do::Run(Task::future(async move {
+            let found = search(&options).await.map_err(error);
+            let found = found.map(|found| {
+                Arc::new(Found {
                     hits: found.hits,
                     total: found.total_hits,
-                    installed,
-                }))
-            };
-            Message::Found(asked, ask.await)
-        }))
-        .into()
+                })
+            });
+            Message::Found(asked, found)
+        }));
+        if self.marked != dir {
+            self.installed.clear();
+            self.marked.clone_from(&dir);
+        }
+        let Some(dir) = dir else {
+            return ask.into();
+        };
+        // The marks do not hold up the list
+        let marks = Do::Run(Task::future(async move {
+            let found = target::installed(dir).await;
+            let projects = found.into_iter().map(|one| one.project).collect();
+            Message::Installed(asked, projects)
+        }));
+        Effect::from(ask).and(marks)
     }
 
     fn anew(&mut self) -> Effect<Message> {
@@ -404,7 +413,8 @@ impl Page for Modrinth {
             }
             Message::Due(asked) if asked == self.asked => return self.anew(),
             Message::Due(_) => {}
-            Message::Found(asked, _) if asked != self.asked => {}
+            Message::Found(asked, _) | Message::Installed(asked, _) if asked != self.asked => {}
+            Message::Installed(_, projects) => self.installed = projects,
             Message::Found(_, found) => {
                 self.searching = false;
                 let icons = found.iter().flat_map(|f| &f.hits).filter_map(icon_of);
@@ -793,17 +803,17 @@ impl Modrinth {
         } else {
             words::found(found.total)
         };
-        let rows = found.hits.iter().map(|hit| self.hit(env, found, hit));
+        let rows = found.hits.iter().map(|hit| self.hit(env, hit));
         column![ui.muted(status), list(ui, rows), pager]
             .spacing(12)
             .into()
     }
 
-    fn hit<'a>(&'a self, env: &'a Env, found: &Found, hit: &'a SearchHit) -> Element<'a, Message> {
+    fn hit<'a>(&'a self, env: &'a Env, hit: &'a SearchHit) -> Element<'a, Message> {
         let ui = &env.ui;
         let own = icon_of(hit).and_then(|source| env.images.get(&source));
         let mark = own.unwrap_or_else(|| block("unknown"));
-        let installed = found.installed.contains(&hit.project_id);
+        let installed = self.installed.contains(&hit.project_id);
         let title = row![
             clamp(ui, clean(&hit.title), 1).font(ui.fonts.bold).shrink(),
             clamp(ui, clean(&hit.author), 1)
@@ -882,11 +892,9 @@ impl Modrinth {
     /// As if these had been found.
     pub fn show(&mut self, targets: Vec<Target>, hits: Vec<SearchHit>, env: &Env) {
         let _ = self.update(Message::Targets(targets), env);
-        let found = Found {
-            total: 240,
-            installed: hits.iter().take(1).map(|h| h.project_id.clone()).collect(),
-            hits,
-        };
+        let installed = hits.iter().take(1).map(|h| h.project_id.clone()).collect();
+        let _ = self.update(Message::Installed(self.asked, installed), env);
+        let found = Found { total: 240, hits };
         let tags = Tags {
             games: vec!["1.21.1".into(), "1.20.1".into()],
             categories: ["adventure", "optimization", "technology", "utility"]

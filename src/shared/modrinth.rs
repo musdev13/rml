@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use rmlib::extra::instances::Instances;
 use rmlib::extra::modrinth::{
@@ -170,6 +172,26 @@ fn folders_of(dir: &Path, pattern: &str) -> Vec<PathBuf> {
         })
 }
 
+/// The hash of a file, computed again only when its size or time has changed.
+fn sha1_of(entry: &std::fs::DirEntry) -> Option<String> {
+    type Known = HashMap<PathBuf, (u64, SystemTime, String)>;
+    static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Mutex::default);
+    let known = || KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let path = entry.path();
+    let metadata = std::fs::metadata(&path).ok()?;
+    let (len, time) = (metadata.len(), metadata.modified().ok());
+    if let Some((l, t, hash)) = known().get(&path)
+        && (*l, Some(*t)) == (len, time)
+    {
+        return Some(hash.clone());
+    }
+    let hash = hash::sha1_file(&path).ok()?;
+    if let Some(time) = time {
+        known().insert(path, (len, time, hash.clone()));
+    }
+    Some(hash)
+}
+
 /// What is in these folders, known by the hashes of the files. A folder may be
 /// given as `saves/*/datapacks`.
 pub async fn installed(dir: &Path, folders: &[&str]) -> Vec<Installed> {
@@ -184,7 +206,7 @@ pub async fn installed(dir: &Path, folders: &[&str]) -> Vec<Installed> {
         };
         entries
             .filter(|e| is_file(&e.file_name().to_string_lossy()))
-            .filter_map(|e| Some((hash::sha1_file(&e.path()).ok()?, e.path())))
+            .filter_map(|e| Some((sha1_of(&e)?, e.path())))
             .collect::<HashMap<String, PathBuf>>()
     });
     let files = files.await.unwrap_or_default();

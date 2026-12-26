@@ -140,6 +140,13 @@ fn worlds(game: &Path) -> Outcome<Vec<World>> {
     Ok(found)
 }
 
+/// What a thread has read; if it panicked, so does this one, and the page says so.
+fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    thread
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
 /// Reads everything about the instance. `own` is false in tests: nothing of the
 /// user is read then.
 pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
@@ -151,8 +158,9 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
         dir: dir.clone(),
         ..Target::default()
     };
-    let content = |kind| {
-        let found: Outcome<Vec<ContentRow>> = rows(&target, kind);
+    let target = &target;
+    let content = move |kind| {
+        let found: Outcome<Vec<ContentRow>> = rows(target, kind);
         found.map(|rows| rows.into_iter().map(Arc::new).collect::<Vec<_>>())
     };
     let snapshots = instances.snapshots(name).map_err(error).and_then(|s| {
@@ -182,6 +190,22 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
         Vec::new()
     };
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    // The slow ones side by side: they read every mod and every file of the worlds
+    let (mods, packs, shaders, screenshots, worlds) = std::thread::scope(|scope| {
+        let read = |kind| scope.spawn(move || content(kind));
+        let mods = read(ContentKind::Mods);
+        let packs = read(ContentKind::Packs);
+        let shaders = read(ContentKind::Shaders);
+        let screenshots = read(ContentKind::Screenshots);
+        let worlds = scope.spawn(|| worlds(&dir));
+        (
+            joined(mods),
+            joined(packs),
+            joined(shaders),
+            joined(screenshots),
+            joined(worlds),
+        )
+    });
     Ok(Data {
         names: instances.names().unwrap_or_default(),
         playtime: instances.playtime(name).unwrap_or_default(),
@@ -191,12 +215,12 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
         icon: instances.icon(name).unwrap_or_default(),
         icon_path: instances.icon_path(name).unwrap_or_default(),
         icons: Icons::read(),
-        mods: content(ContentKind::Mods),
-        packs: content(ContentKind::Packs),
-        shaders: content(ContentKind::Shaders),
-        worlds: worlds(&dir),
+        mods,
+        packs,
+        shaders,
+        worlds,
         servers: content(ContentKind::Servers),
-        screenshots: content(ContentKind::Screenshots),
+        screenshots,
         snapshots,
         log: log(&dir),
         crash,

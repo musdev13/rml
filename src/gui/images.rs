@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use iced::Task;
 use iced::widget::image::Handle;
 
-use crate::gui::skin3d::{self, View};
+use crate::gui::skin3d::{self, Quality, View};
 use crate::shared::images::{Raw, Source, decode};
 
 /// Pictures kept at once.
@@ -49,7 +49,10 @@ impl Picture {
 /// The player of a card: at a fixed angle, at twice the size it is mostly shown.
 fn card(skin: &image::RgbaImage, slim: bool, outer: bool) -> Option<Picture> {
     let (width, height) = CARD;
-    let picture = skin3d::render(skin, slim, outer, View::THREE_QUARTER, width, height)?;
+    let picture = {
+        let (view, quality) = (View::THREE_QUARTER, Quality::Smooth);
+        skin3d::render(skin, slim, outer, view, width, height, quality)?
+    };
     Some(Picture {
         pixels: false,
         handle: Handle::from_rgba(width, height, picture.into_raw()),

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::widget::image::{FilterMethod, Handle};
-use iced::widget::{Id, column, container, mouse_area, row, space};
+use iced::widget::{Id, column, container, mouse_area, row};
 use iced::{Center, ContentFit, Fill, Point, Task, mouse};
 use rmlib::extra::ely::skins::{
     ElySkins, MAX_SKIN_SIZE, SiteAccounts, SkinEdit, SkinFilter, SkinFormat, SkinInfo, SkinKind,
@@ -17,7 +17,7 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::route::{Route, Section};
-use crate::gui::skin3d::{self, View};
+use crate::gui::skin3d::{self, Quality, View};
 use crate::gui::strings::{self, skins as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{surface, text_button};
@@ -194,10 +194,32 @@ pub struct Skins {
     held: bool,
     /// The large model as it was last drawn, and of what.
     drawn: RefCell<Option<(Drawn, Handle)>>,
+    /// It is drawn in the background now.
+    drawing: bool,
 }
 
-/// Texture, slim arms, outer layer and the view of a picture of the model.
-type Drawn = (Source, bool, bool, View);
+/// What a picture of the large model shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drawn {
+    texture: Source,
+    slim: bool,
+    outer: bool,
+    view: View,
+    quality: Quality,
+}
+
+impl Drawn {
+    fn same_skin(&self, other: &Self) -> bool {
+        (&self.texture, self.slim, self.outer) == (&other.texture, other.slim, other.outer)
+    }
+
+    fn draw(&self, skin: &image::RgbaImage) -> Option<Handle> {
+        let ((width, height), view) = (MODEL, self.view);
+        let (slim, outer, quality) = (self.slim, self.outer, self.quality);
+        let picture = skin3d::render(skin, slim, outer, view, width, height, quality)?;
+        Some(Handle::from_rgba(width, height, picture.into_raw()))
+    }
+}
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -209,6 +231,9 @@ pub enum Message {
     Grab,
     Release,
     Drag(Point),
+    /// The model was drawn in the background.
+    Turned(Box<Drawn>, Option<Handle>),
+    Undrawn,
     Zoom(f32),
     Source(SkinSource),
     Tag(String),
@@ -389,30 +414,71 @@ impl Skins {
         self.view.unwrap_or(View::THREE_QUARTER)
     }
 
-    /// Draws the large model, unless nothing about it has changed.
-    fn model(&self, env: &Env) -> Option<Handle> {
-        let (source, slim) = Self::texture(self.shown()?)?;
-        let key: Drawn = (source, slim, !self.inner, self.view_of_model());
-        let mut drawn = self.drawn.borrow_mut();
-        if let Some((was, handle)) = &*drawn
-            && *was == key
-        {
-            return Some(handle.clone());
-        }
+    /// What the large model is to show now.
+    fn wanted(&self) -> Option<Drawn> {
+        let (texture, slim) = Self::texture(self.shown()?)?;
+        Some(Drawn {
+            texture,
+            slim,
+            outer: !self.inner,
+            view: self.view_of_model(),
+            quality: if self.held {
+                Quality::Quick
+            } else {
+                Quality::Smooth
+            },
+        })
+    }
+
+    fn skin_of(what: &Drawn, env: &Env) -> Option<image::RgbaImage> {
         let Handle::Rgba {
             width,
             height,
             pixels,
             ..
-        } = &env.images.get(&key.0)?.handle
+        } = &env.images.get(&what.texture)?.handle
         else {
             return None;
         };
-        let skin = image::RgbaImage::from_raw(*width, *height, pixels.to_vec())?;
-        let (width, height) = MODEL;
-        let picture = skin3d::render(&skin, key.1, key.2, key.3, width, height)?;
-        let handle = Handle::from_rgba(width, height, picture.into_raw());
-        *drawn = Some((key, handle.clone()));
+        image::RgbaImage::from_raw(*width, *height, pixels.to_vec())
+    }
+
+    /// Draws the model from another side in the background, one picture at a time:
+    /// the window goes on, and what the mouse passed meanwhile is left out.
+    fn turn(&mut self, env: &Env) -> Effect<Message> {
+        let Some(what) = self.wanted().filter(|_| !self.drawing) else {
+            return Effect::none();
+        };
+        let drawn = self.drawn.get_mut().as_ref();
+        if drawn.is_none_or(|(was, _)| *was == what || !was.same_skin(&what)) {
+            return Effect::none();
+        }
+        let Some(skin) = Self::skin_of(&what, env) else {
+            return Effect::none();
+        };
+        self.drawing = true;
+        Do::Run(Task::future(async move {
+            let draw = move || (what.draw(&skin), what);
+            match tokio::task::spawn_blocking(draw).await {
+                Ok((handle, what)) => Message::Turned(Box::new(what), handle),
+                Err(_) => Message::Undrawn,
+            }
+        }))
+        .into()
+    }
+
+    /// The large model. Another skin is drawn at once, the same one from another
+    /// side by [`Self::turn`].
+    fn model(&self, env: &Env) -> Option<Handle> {
+        let what = self.wanted()?;
+        let mut drawn = self.drawn.borrow_mut();
+        if let Some((was, handle)) = &*drawn
+            && was.same_skin(&what)
+        {
+            return Some(handle.clone());
+        }
+        let handle = what.draw(&Self::skin_of(&what, env)?)?;
+        *drawn = Some((what, handle.clone()));
         Some(handle)
     }
 
@@ -588,16 +654,32 @@ impl Page for Skins {
                 }
             }
             Message::Grab => self.held = true,
-            Message::Release => self.held = false,
+            Message::Release => {
+                self.held = false;
+                return self.turn(env);
+            }
+            Message::Undrawn => self.drawing = false,
+            Message::Turned(what, handle) => {
+                self.drawing = false;
+                if let Some(handle) = handle {
+                    *self.drawn.get_mut() = Some((*what, handle));
+                    // It may have been turned further meanwhile
+                    return self.turn(env);
+                }
+            }
             Message::Drag(at) => {
                 if let Some(from) = self.pointer.replace(at)
                     && self.held
                 {
                     let view = self.view_of_model();
                     self.view = Some(view.dragged(at.x - from.x, at.y - from.y));
+                    return self.turn(env);
                 }
             }
-            Message::Zoom(steps) => self.view = Some(self.view_of_model().zoomed(steps)),
+            Message::Zoom(steps) => {
+                self.view = Some(self.view_of_model().zoomed(steps));
+                return self.turn(env);
+            }
             Message::Source(source) => {
                 (self.source, self.chosen, self.detail) = (source, None, None);
                 self.rows.clear();
@@ -1119,9 +1201,10 @@ impl Skins {
         let cards = self.rows.iter().map(|row_| {
             let mark =
                 (worn == Some(row_.id)).then(|| badge(ui, Some(ui.c.success), None, words::worn()));
-            let line =
-                row![ui.small(format!("#{}", row_.id)), space().width(Fill), mark].align_y(Center);
-            let content = column![self.figure(env, row_, 200.0), line].spacing(8);
+            // Over the picture: beside the number there is no room for longer words
+            let picture = iced::widget::stack![self.figure(env, row_, 200.0), mark];
+            let line = ui.small(format!("#{}", row_.id));
+            let content = column![picture, line].spacing(8);
             let ground = if chosen == Some(row_.id) {
                 ui.c.hover
             } else {
@@ -1168,8 +1251,10 @@ impl Skins {
         let ui = &env.ui;
         let outer = check(ui, words::outer(), !self.inner, Message::Outer);
         // There is no room for it beside the switch in a narrow window
-        let foot =
-            (self.side_width(env) > 330.0).then(|| ui.small(words::drag()).color(ui.c.text_quiet));
+        let foot = (self.side_width(env) > 330.0).then(|| {
+            let hint = ui.small(words::drag()).color(ui.c.text_quiet);
+            hint.width(Fill).align_x(iced::alignment::Horizontal::Right)
+        });
         let about = (env.ui.window.height * 0.22).clamp(120.0, 280.0);
         let about = container(scroll(
             ui,
@@ -1178,7 +1263,7 @@ impl Skins {
         .max_height(about);
         let content = column![
             self.stage(env),
-            row![outer, space().width(Fill), foot].align_y(Center),
+            row![outer, foot].spacing(20).align_y(Center),
             about
         ]
         .spacing(10);
@@ -1349,6 +1434,57 @@ mod tests {
         let view = page.view_of_model();
         assert!(view.yaw > before.yaw);
         assert_eq!(view.pitch, skin3d::MAX_PITCH);
+    }
+
+    /// The window shows the last picture while the next one is drawn, one at a time.
+    #[test]
+    fn the_model_is_turned_in_the_background() {
+        let mut bench = crate::gui::tests::Bench::new("{}");
+        let icon = Source::Skin {
+            url: "https://example.org/skin.png".into(),
+            slim: false,
+            outer: true,
+        };
+        let row = SkinRow {
+            id: 1,
+            icon: Some(icon),
+            ..SkinRow::default()
+        };
+        let (texture, _) = Skins::texture(&row).unwrap();
+        let skin = image::RgbaImage::from_pixel(64, 64, image::Rgba([90, 90, 90, 255]));
+        bench.app.env.images.put(texture, &skin);
+        let env = &bench.app.env;
+        let mut page = Skins {
+            chosen: Some(Arc::new(row)),
+            ..Skins::default()
+        };
+        let first = page.model(env).unwrap();
+        let _ = page.update(Message::Drag(Point::new(0.0, 0.0)), env);
+        let _ = page.update(Message::Grab, env);
+        assert!(!page.drawing);
+        let _ = page.update(Message::Drag(Point::new(9.0, 0.0)), env);
+        assert!(page.drawing);
+        let asked = page.wanted().unwrap();
+        assert_eq!(asked.quality, Quality::Quick);
+        let _ = page.update(Message::Drag(Point::new(30.0, 0.0)), env);
+        assert_eq!(page.model(env).unwrap().id(), first.id());
+        // The mouse went on: the next one is drawn at once
+        let second = asked.draw(&skin).unwrap();
+        let done = Message::Turned(Box::new(asked), Some(second.clone()));
+        let _ = page.update(done, env);
+        assert_eq!(page.model(env).unwrap().id(), second.id());
+        assert!(page.drawing);
+        // Let go, it is drawn once more, with smooth edges
+        let last = page.wanted().unwrap();
+        let _ = page.update(Message::Release, env);
+        let handle = last.draw(&skin);
+        let _ = page.update(Message::Turned(Box::new(last), handle), env);
+        assert!(page.drawing);
+        let smooth = page.wanted().unwrap();
+        assert_eq!(smooth.quality, Quality::Smooth);
+        let handle = smooth.draw(&skin);
+        let _ = page.update(Message::Turned(Box::new(smooth), handle), env);
+        assert!(!page.drawing);
     }
 
     #[test]
