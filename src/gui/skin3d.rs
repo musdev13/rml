@@ -4,7 +4,7 @@
 //! face is a parallelogram on the screen. The result is an ordinary picture, which every
 //! renderer of the window can show.
 
-use image::{Rgba, RgbaImage, imageops};
+use image::RgbaImage;
 
 use crate::shared::images::{blank, texels};
 
@@ -12,8 +12,25 @@ use crate::shared::images::{blank, texels};
 pub const MAX_PITCH: f32 = 0.6;
 pub const MIN_ZOOM: f32 = 0.6;
 pub const MAX_ZOOM: f32 = 2.5;
-/// Samples per pixel of the result, in each direction.
-const SAMPLES: u32 = 2;
+
+/// How much work a picture is worth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quality {
+    /// One sample for a pixel: while the player is turned.
+    Quick,
+    /// Four, for smooth edges.
+    Smooth,
+}
+
+impl Quality {
+    /// Samples per pixel of the result, in each direction.
+    fn samples(self) -> u32 {
+        match self {
+            Self::Quick => 1,
+            Self::Smooth => 2,
+        }
+    }
+}
 
 /// Where the player is looked at from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,6 +239,10 @@ impl Canvas {
             return;
         }
         let normal = at.view.turn(face.normal);
+        // The far sides of the body are behind its near ones
+        if normal[2] < 0.0 && part.grow.is_none() {
+            return;
+        }
         // The inside of a box is seen through the outer layer
         let toward = if normal[2] < 0.0 { -1.0 } else { 1.0 };
         let light = [-0.35, 0.55, 0.76];
@@ -246,16 +267,35 @@ impl Canvas {
         if u + w > skin.width() || v + h > skin.height() {
             return;
         }
-        for y in span(1, self.color.height()) {
-            for x in span(0, self.color.width()) {
-                let (dx, dy) = (x as f32 + 0.5 - origin[0], y as f32 + 0.5 - origin[1]);
-                let s = (dx * down[1] - dy * down[0]) / area;
-                let t = (dy * across[0] - dx * across[1]) / area;
-                if !(0.0..1.0).contains(&s) || !(0.0..1.0).contains(&t) {
+        let width = self.color.width() as usize;
+        let (rows, columns) = (span(1, self.color.height()), span(0, self.color.width()));
+        let (texture, stride) = (skin.as_raw(), skin.width() as usize);
+        let canvas: &mut [u8] = &mut self.color;
+        // Shades of each value, as every sample needs three of them
+        let shades: [u8; 256] = std::array::from_fn(|c| (c as f32 * light) as u8);
+        let step = [down[1] / area, -across[1] / area];
+        for y in rows {
+            let dy = y as f32 + 0.5 - origin[1];
+            let start = [-dy * down[0] / area, dy * across[0] / area];
+            // The samples of this row that are on the face, one more at each end
+            let (mut from, mut to) = (columns.start as f32, columns.end as f32);
+            for i in 0..2 {
+                if step[i].abs() < 1e-9 {
+                    continue;
+                }
+                let at = |edge: f32| origin[0] - 0.5 + (edge - start[i]) / step[i];
+                let (a, b) = (at(0.0), at(1.0));
+                (from, to) = (from.max(a.min(b) - 1.0), to.min(a.max(b) + 2.0));
+            }
+            let row = y as usize * width;
+            for x in from.max(0.0) as usize..to.max(0.0) as usize {
+                let dx = x as f32 + 0.5 - origin[0];
+                let (s, t) = (start[0] + dx * step[0], start[1] + dx * step[1]);
+                if s < 0.0 || s >= 1.0 || t < 0.0 || t >= 1.0 {
                     continue;
                 }
                 let depth = origin[2] + s * across[2] + t * down[2];
-                let index = (y * self.color.width() + x) as usize;
+                let index = row + x;
                 if depth <= self.depth[index] {
                     continue;
                 }
@@ -264,14 +304,19 @@ impl Canvas {
                     tx = w - 1 - tx;
                 }
                 let ty = ((t * h as f32) as u32).min(h - 1);
-                let Rgba([r, g, b, a]) = *skin.get_pixel(u + tx, v + ty);
+                let texel = ((v + ty) as usize * stride + (u + tx) as usize) * 4;
                 // The game ignores see-through pixels of the body itself
-                if part.grow.is_some() && a < 128 {
+                if part.grow.is_some() && texture[texel + 3] < 128 {
                     continue;
                 }
                 self.depth[index] = depth;
-                let [r, g, b] = [r, g, b].map(|c| (f32::from(c) * light) as u8);
-                self.color.put_pixel(x, y, Rgba([r, g, b, 255]));
+                let color = [
+                    shades[texture[texel] as usize],
+                    shades[texture[texel + 1] as usize],
+                    shades[texture[texel + 2] as usize],
+                    255,
+                ];
+                canvas[index * 4..index * 4 + 4].copy_from_slice(&color);
             }
         }
     }
@@ -298,31 +343,35 @@ impl Placed {
 }
 
 /// Averages the samples; the ground is see-through, so colours are weighed by it.
-fn smaller(large: &RgbaImage) -> RgbaImage {
-    let mut out = imageops::crop_imm(
-        large,
-        0,
-        0,
-        large.width() / SAMPLES,
-        large.height() / SAMPLES,
-    )
-    .to_image();
-    for (x, y, pixel) in out.enumerate_pixels_mut() {
+fn smaller(large: RgbaImage, samples: u32) -> RgbaImage {
+    if samples == 1 {
+        return large;
+    }
+    let mut out = RgbaImage::new(large.width() / samples, large.height() / samples);
+    let (samples, wide) = (samples as usize, large.width() as usize);
+    let (from, across) = (large.as_raw(), out.width() as usize);
+    for (index, pixel) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (index % across * samples, index / across * samples);
         let (mut sum, mut there) = ([0u32; 3], 0);
-        for sy in 0..SAMPLES {
-            for sx in 0..SAMPLES {
-                let p = large.get_pixel(x * SAMPLES + sx, y * SAMPLES + sy);
+        for row in y..y + samples {
+            let start = (row * wide + x) * 4;
+            for p in from[start..start + samples * 4].as_chunks::<4>().0 {
                 if p[3] > 0 {
                     there += 1;
-                    for i in 0..3 {
-                        sum[i] += u32::from(p[i]);
-                    }
+                    sum[0] += u32::from(p[0]);
+                    sum[1] += u32::from(p[1]);
+                    sum[2] += u32::from(p[2]);
                 }
             }
         }
-        let color = sum.map(|c| c.checked_div(there).unwrap_or(0) as u8);
-        let alpha = (there * 255 / (SAMPLES * SAMPLES)) as u8;
-        *pixel = Rgba([color[0], color[1], color[2], alpha]);
+        if there > 0 {
+            let alpha = there * 255 / (samples * samples) as u32;
+            let [r, g, b] = sum;
+            pixel[0] = (r / there) as u8;
+            pixel[1] = (g / there) as u8;
+            pixel[2] = (b / there) as u8;
+            pixel[3] = alpha as u8;
+        }
     }
     out
 }
@@ -335,13 +384,15 @@ pub fn render(
     view: View,
     width: u32,
     height: u32,
+    quality: Quality,
 ) -> Option<RgbaImage> {
+    let samples = quality.samples();
     let skin = image::DynamicImage::ImageRgba8(skin.clone());
     let scale = texels(&skin)?;
     let old = skin.height() < skin.width();
     let hat = !blank(&skin, scale, [40, 8, 8, 8]);
     let skin = skin.into_rgba8();
-    let (w, h) = (width * SAMPLES, height * SAMPLES);
+    let (w, h) = (width * samples, height * samples);
     let mut canvas = Canvas {
         color: RgbaImage::new(w, h),
         depth: vec![f32::MIN; (w * h) as usize],
@@ -358,11 +409,13 @@ pub fn render(
             canvas.draw(&skin, scale, &face, &placed, &part);
         }
     }
-    Some(smaller(&canvas.color))
+    Some(smaller(canvas.color, samples))
 }
 
 #[cfg(test)]
 mod tests {
+    use image::Rgba;
+
     use super::*;
 
     const RED: Rgba<u8> = Rgba([200, 0, 0, 255]);
@@ -392,7 +445,7 @@ mod tests {
     }
 
     fn draw(skin: &RgbaImage, slim: bool, outer: bool, view: View) -> RgbaImage {
-        render(skin, slim, outer, view, 200, 360).unwrap()
+        render(skin, slim, outer, view, 200, 360, Quality::Smooth).unwrap()
     }
 
     /// The middle of the head: 12 texels above the middle of the player, 10 pixels each.
@@ -452,6 +505,6 @@ mod tests {
     #[test]
     fn other_pictures_are_no_skins() {
         let picture = RgbaImage::new(10, 10);
-        assert!(render(&picture, false, true, View::FRONT, 10, 10).is_none());
+        assert!(render(&picture, false, true, View::FRONT, 10, 10, Quality::Smooth).is_none());
     }
 }
