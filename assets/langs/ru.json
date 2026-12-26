@@ -1,4 +1,7 @@
 {
+  "language": {
+    "name": "Русский"
+  },
   "common": {
     "app": "RML",
     "internal_error": "Внутренняя ошибка",
@@ -383,7 +386,8 @@
     "unnamed_site": "Аккаунт без названия {name}",
     "more_than": "больше {size}",
     "not_there": "{path} не существует",
-    "host_hint": "хост или хост:порт"
+    "host_hint": "хост или хост:порт",
+    "lang_broken": "Это не файл языка: {path}"
   },
   "instance": {
     "pack_update": "Обновить модпак",

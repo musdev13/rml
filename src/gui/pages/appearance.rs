@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
+use crate::gui::lang;
 use crate::gui::pick::{self, Ask, NoPicker, Picked};
 use crate::gui::prefs::{
-    Backdrop, Change, Density, Font, Language, LibraryView, Mode, NavPosition, Prefs,
+    Backdrop, Change, Density, Font, LibraryView, Mode, NavPosition, Prefs, SYSTEM,
 };
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::{self, appearance as words, path as paths};
@@ -515,17 +516,15 @@ impl Appearance {
             let found = Font::ALL.iter().find(|f| words::font(**f) == word);
             Message::Set(Change::Font(found.copied().unwrap_or(Font::Inter)))
         });
-        let language = |of: Language| match of {
-            Language::System => words::language_system(),
-            // As those who read it call it
-            Language::English => "English",
-            Language::Ukrainian => "Українська",
-            Language::Russian => "Русский",
-        };
-        let all: Vec<&'static str> = Language::ALL.iter().map(|l| language(*l)).collect();
-        let tongue = select(ui, all, Some(language(prefs.language)), move |word| {
-            let found = Language::ALL.iter().find(|l| language(**l) == word);
-            Message::Set(Change::Language(found.copied().unwrap_or(Language::System)))
+        let mut tongues = lang::list();
+        tongues.insert(0, (SYSTEM.into(), words::language_system().into()));
+        let current = tongues.iter().find(|(id, _)| *id == prefs.language);
+        let current = current.map_or(prefs.language.clone(), |(_, name)| name.clone());
+        let names = tongues.iter().map(|(_, name)| name.clone()).collect();
+        let tongue = select(ui, names, Some(current), move |word| {
+            let found = tongues.iter().find(|(_, name)| *name == word);
+            let id = found.map_or(SYSTEM, |(id, _)| id);
+            Message::Set(Change::Language(id.into()))
         });
         let density = choice(
             env,

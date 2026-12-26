@@ -5,6 +5,7 @@ mod cli;
 #[cfg(feature = "gui")]
 mod gui;
 mod icons;
+mod langs;
 #[cfg(any(feature = "tui", feature = "gui"))]
 mod shared;
 mod themes;

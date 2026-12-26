@@ -1,4 +1,7 @@
 {
+  "language": {
+    "name": "English"
+  },
   "common": {
     "app": "RML",
     "internal_error": "Internal error",
@@ -376,7 +379,8 @@
     "unnamed_site": "Unnamed account {name}",
     "more_than": "more than {size}",
     "not_there": "{path} is not there",
-    "host_hint": "host or host:port"
+    "host_hint": "host or host:port",
+    "lang_broken": "Not a language: {path}"
   },
   "instance": {
     "pack_update": "Update modpack",

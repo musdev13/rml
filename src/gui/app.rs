@@ -41,6 +41,7 @@ pub struct Services {
 impl Services {
     pub fn of_user() -> Self {
         let dir = musutils::fs::config::config_dir("rml");
+        super::lang::load(&crate::langs::dir());
         Self {
             store: Store::at(dir.join("gui.json")),
             themes: Themes::load(&dir.join("themes")),
@@ -152,7 +153,7 @@ impl App {
             instances,
         } = services;
         let (prefs, problem) = store.load();
-        super::lang::set(prefs.language);
+        super::lang::set(&prefs.language);
         let ui = Ui::new(&prefs, themes.named(&prefs.theme), true, SIZE);
         let mut app = Self {
             pages: Pages::default(),
@@ -196,7 +197,9 @@ impl App {
             .iter()
             .map(|path| strings::theme_broken(path))
             .collect();
-        for problem in problem.into_iter().chain(broken) {
+        let languages = super::lang::problems().iter();
+        let languages = languages.map(|path| strings::lang_broken(path));
+        for problem in problem.into_iter().chain(broken).chain(languages) {
             app.toast(Toast::new(Kind::Warning, problem));
         }
         let page = app.open();
@@ -392,7 +395,7 @@ impl App {
         let chosen = self.env.themes.named(&prefs.theme);
         let theme = self.preview.as_ref().unwrap_or(chosen);
         self.env.ui = Ui::new(prefs, theme, dark, self.env.ui.window);
-        super::lang::set(prefs.language);
+        super::lang::set(&prefs.language);
     }
 
     fn open(&mut self) -> Task<Message> {

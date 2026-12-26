@@ -1,4 +1,7 @@
 {
+  "language": {
+    "name": "Українська"
+  },
   "common": {
     "app": "RML",
     "internal_error": "Внутрішня помилка",
@@ -383,7 +386,8 @@
     "unnamed_site": "Акаунт без назви {name}",
     "more_than": "понад {size}",
     "not_there": "{path} не існує",
-    "host_hint": "хост або хост:порт"
+    "host_hint": "хост або хост:порт",
+    "lang_broken": "Це не файл мови: {path}"
   },
   "instance": {
     "pack_update": "Оновити модпак",

@@ -342,6 +342,10 @@ pub fn prefs_not_saved(error: &str) -> String {
     lang::fill("common.prefs_not_saved", &[("error", &error)])
 }
 
+pub fn lang_broken(path: &str) -> String {
+    lang::fill("common.lang_broken", &[("path", &path)])
+}
+
 pub fn theme_broken(path: &str) -> String {
     lang::fill("common.theme_broken", &[("path", &path)])
 }

@@ -1036,6 +1036,30 @@ fn init_installs_the_standard_icons() {
     }
 }
 
+#[test]
+fn init_installs_the_languages() {
+    let root = TempDir::new().unwrap();
+    let out = run(&root, &["init"], 0);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("languages: "));
+    let ru = find(root.path(), "ru.json").unwrap();
+    let dir = ru.parent().unwrap();
+    assert_eq!(dir.file_name().unwrap(), "langs");
+    for name in ["en", "uk", "ru"] {
+        let text = std::fs::read(dir.join(format!("{name}.json"))).unwrap();
+        let text: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        assert!(text["language"]["name"].is_string(), "{name}");
+    }
+    std::fs::write(&ru, "mine").unwrap();
+    std::fs::write(dir.join("de.json"), "{}").unwrap();
+    std::fs::remove_file(dir.join("uk.json")).unwrap();
+    run(&root, &["init"], 0);
+    assert_eq!(std::fs::read(&ru).unwrap(), b"mine");
+    assert!(dir.join("uk.json").is_file());
+    run(&root, &["init", "--force"], 0);
+    assert_ne!(std::fs::read(&ru).unwrap(), b"mine");
+    assert_eq!(std::fs::read(dir.join("de.json")).unwrap(), b"{}");
+}
+
 fn find(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
     std::fs::read_dir(dir)
         .ok()?

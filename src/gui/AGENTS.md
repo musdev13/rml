@@ -34,7 +34,7 @@ Texts are in `../../assets/langs/`: `part` → `name` → text, the same keys in
 - `shared` is English for the terminal too: show its labels and values through `strings::shared`.
 - Columns of labels must fit a label half as long again as the English one.
 
-A language: its file, a line in `FILES` of `lang.rs`, a variant of `Language` in `prefs.rs` with its name on the Appearance page, and its cases in `lang::form` and the tests there.
+A language: its file, with its own name in `language.name`, a line in `DEFAULTS` of `src/langs.rs`, and its cases in `lang::form` and the tests there, if they are not those of English. `rml init` copies the files into `langs/` of the configuration directory, and the window offers what it finds there; texts a file lacks come from the program.
 
 ## Rules
 

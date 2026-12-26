@@ -55,7 +55,9 @@ Closing the window while something runs asks first, then ends the game and the d
 
 English, Ukrainian and Russian. The window takes the language of the system; another one is chosen on **Appearance**, under *Text and shape*, and shows at once. Commands, their output and messages of the system stay in English.
 
-The texts are in `assets/langs/`, one JSON file for each language.
+`rml init` puts the languages into `langs/` of the configuration directory, one JSON file each. The window offers those it finds there when it starts, so you can change a text or add a language: copy `en.json` to a name such as `de.json`, write what the language calls itself into `language` → `name`, and translate. Words in curly braces are filled in and stay as they are. Texts that are missing come from the program. Without any file the languages of the program are used.
+
+`rml init` adds only files that are missing. After an update, `rml init --force` renews those of the program, over your changes in them; other files stay.
 
 ## Skins and accounts
 
