@@ -8,6 +8,7 @@ use rmlib::extra::server::{
     CoreBuild, Properties, ServerChange, ServerCore, Servers, core_builds, is_secret_property,
 };
 
+use super::core_text;
 use super::server::{Message as Page, Open, ServerPage, form};
 use super::{Row, background, report, servers};
 use crate::gui::effect::{Do, Effect};
@@ -34,6 +35,9 @@ pub enum Key {
     Jvm,
     AutoRestart,
     Keep,
+    /// The hours between two scheduled backups.
+    Every,
+    EveryKeep,
     Icon,
     Property(String),
 }
@@ -64,6 +68,21 @@ pub struct Stored {
     version: String,
     core: ServerCore,
     build: Option<String>,
+    /// The jar of a custom server, and those it could run instead.
+    jar: Option<String>,
+    jars: Vec<String>,
+}
+
+/// The jars at the top of the directory of a server.
+fn jars(dir: &std::path::Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut jars: Vec<String> = entries
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.') && name.to_lowercase().ends_with(".jar"))
+        .collect();
+    jars.sort();
+    jars
 }
 
 pub(super) fn read(servers: &Servers, name: &str) -> Outcome<Stored> {
@@ -84,6 +103,18 @@ pub(super) fn read(servers: &Servers, name: &str) -> Outcome<Stored> {
             Key::Keep,
             config
                 .backup_before_start
+                .map_or_else(String::new, |n| n.to_string()),
+        ),
+        (
+            Key::Every,
+            config
+                .backup_every_hours
+                .map_or_else(String::new, |n| n.to_string()),
+        ),
+        (
+            Key::EveryKeep,
+            config
+                .backup_every_keep
                 .map_or_else(String::new, |n| n.to_string()),
         ),
         (
@@ -110,6 +141,11 @@ pub(super) fn read(servers: &Servers, name: &str) -> Outcome<Stored> {
         version: config.version_id.clone(),
         core: choice.core,
         build: choice.build,
+        jars: choice
+            .jar
+            .as_ref()
+            .map_or_else(Vec::new, |_| jars(&server.dir)),
+        jar: choice.jar,
     })
 }
 
@@ -141,6 +177,9 @@ pub struct Change {
     builds: Option<Outcome<Vec<CoreBuild>>>,
     downgrade: bool,
     asked: u64,
+    /// The jar, if the server is custom already, and those in its directory.
+    jar: Option<String>,
+    jars: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -161,6 +200,7 @@ pub enum Message {
     Version(String),
     Core(ServerCore),
     Build(String),
+    Jar(String),
     Builds(u64, Outcome<Vec<CoreBuild>>),
     Downgrade(bool),
     Change,
@@ -184,6 +224,20 @@ fn check_draft(draft: &BTreeMap<Key, String>) -> Result<(), &'static str> {
     let keep = draft.get(&Key::Keep);
     if keep.is_some_and(|k| !k.is_empty() && !k.parse::<u32>().is_ok_and(|n| n > 0)) {
         return Err(words::bad_keep());
+    }
+    let number = |key| {
+        draft
+            .get(&key)
+            .map(|v: &String| v.trim())
+            .filter(|v| !v.is_empty())
+    };
+    let hours = |v: &str| v.parse::<u32>().is_ok_and(|n| (1..=720).contains(&n));
+    if number(Key::Every).is_some_and(|v| !hours(v)) {
+        return Err(words::backup_every_wrong());
+    }
+    let count = |v: &str| v.parse::<u32>().is_ok_and(|n| n > 0);
+    if number(Key::EveryKeep).is_some_and(|v| !count(v)) {
+        return Err(words::backup_every_keep_wrong());
     }
     Ok(())
 }
@@ -210,6 +264,8 @@ pub(super) fn store(
             Key::Jvm => config.jvm_args = text,
             Key::AutoRestart => config.auto_restart = value == "true",
             Key::Keep => config.backup_before_start = value.parse().ok(),
+            Key::Every => config.backup_every_hours = value.trim().parse().ok(),
+            Key::EveryKeep => config.backup_every_keep = value.trim().parse().ok(),
             Key::Icon => icon = Some(text),
             Key::Property(key) if value.is_empty() => match defaults.get(key) {
                 Some(default) => properties.set(key, default),
@@ -246,7 +302,7 @@ impl ServerPage {
         (change.builds, change.build) = (None, String::new());
         let (asked, core) = (change.asked, change.core);
         let version = change.version.trim().to_string();
-        if core == ServerCore::Vanilla || version.is_empty() {
+        if matches!(core, ServerCore::Vanilla | ServerCore::Custom) || version.is_empty() {
             return Effect::none();
         }
         Do::Run(Task::future(async move {
@@ -351,6 +407,8 @@ impl ServerPage {
                         builds: None,
                         downgrade: false,
                         asked: 0,
+                        jar: stored.jar.clone(),
+                        jars: stored.jars.clone(),
                     }));
                     return self.builds();
                 }
@@ -370,6 +428,11 @@ impl ServerPage {
             Message::Build(build) => {
                 if let Some(change) = self.change_of() {
                     change.build = build;
+                }
+            }
+            Message::Jar(jar) => {
+                if let Some(change) = self.change_of() {
+                    change.jar = Some(jar);
                 }
             }
             Message::Builds(asked, found) => {
@@ -396,6 +459,9 @@ impl ServerPage {
                 change.core = Some(wanted.core);
                 let newest = wanted.build.is_empty() || wanted.build == words::newest();
                 change.build = (!newest).then_some(wanted.build);
+                if wanted.core == ServerCore::Custom {
+                    change.jar = wanted.jar;
+                }
                 change.allow_downgrade = wanted.downgrade;
                 let (servers, name) = (servers(env), self.name.clone());
                 let title = words::changing(&name);
@@ -441,7 +507,7 @@ impl ServerPage {
         let build = stored.build.as_deref().map(|b| format!(" {}", sanitize(b)));
         let runs = format!(
             "{}{} · Minecraft {}",
-            stored.core.title(),
+            core_text(stored.core, stored.jar.as_deref()),
             build.unwrap_or_default(),
             sanitize(&stored.version)
         );
@@ -483,6 +549,24 @@ impl ServerPage {
                 words::keep(),
                 field(Key::Keep, "keep-before", ""),
                 Some(words::keep_help()),
+                None
+            ),
+            labelled(
+                ui,
+                words::backup_every(),
+                field(Key::Every, "backup-every", ""),
+                Some(if server.core == ServerCore::Folia {
+                    words::backup_every_folia()
+                } else {
+                    words::backup_every_help()
+                }),
+                None
+            ),
+            labelled(
+                ui,
+                words::backup_every_keep(),
+                field(Key::EveryKeep, "backup-every-keep", ""),
+                Some(words::backup_every_keep_help()),
                 None
             ),
             labelled(
@@ -609,7 +693,18 @@ impl ServerPage {
 pub(super) fn dialog<'a>(env: &'a Env, change: &'a Change) -> Dialog<'a, Page> {
     let ui = &env.ui;
     let page = Page::Settings;
-    let cores: Vec<CoreName> = ServerCore::ALL.into_iter().map(CoreName).collect();
+    // Only a server that has a jar of its own can keep or change one
+    let cores = ServerCore::ALL
+        .into_iter()
+        .filter(|c| *c != ServerCore::Custom || change.jar.is_some());
+    let cores: Vec<CoreName> = cores.map(CoreName).collect();
+    let custom = change.core == ServerCore::Custom;
+    let jar = custom.then(|| {
+        let chosen = change.jar.clone();
+        select(ui, change.jars.clone(), chosen, move |j| {
+            page(Message::Jar(j))
+        })
+    });
     let core = select(ui, cores, Some(CoreName(change.core)), move |c| {
         page(Message::Core(c.0))
     });
@@ -617,7 +712,7 @@ pub(super) fn dialog<'a>(env: &'a Env, change: &'a Change) -> Dialog<'a, Page> {
         page(Message::Version(t))
     });
     let build: Option<Element<_>> =
-        (change.core != ServerCore::Vanilla).then(|| match &change.builds {
+        (!custom && change.core != ServerCore::Vanilla).then(|| match &change.builds {
             None => ui.muted(words::builds_loading()).into(),
             Some(Err(e)) => ui.muted(e.as_str()).color(ui.c.error.text).into(),
             Some(Ok(all)) if all.is_empty() => {
@@ -634,10 +729,12 @@ pub(super) fn dialog<'a>(env: &'a Env, change: &'a Change) -> Dialog<'a, Page> {
                 select(ui, ids, Some(chosen), move |b| page(Message::Build(b)))
             }
         });
-    let found = change.core == ServerCore::Vanilla
+    let found = custom
+        || change.core == ServerCore::Vanilla
         || matches!(&change.builds, Some(Ok(all)) if !all.is_empty());
     let body = column![
         labelled(ui, words::core(), core, None, None),
+        jar.map(|j| labelled(ui, words::server_jar(), j, None, None)),
         labelled(ui, words::version(), version, None, None),
         build.map(|b| labelled(ui, words::build(), b, None, None)),
         check(ui, words::downgrade(), change.downgrade, move |on| page(

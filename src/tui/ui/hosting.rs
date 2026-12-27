@@ -10,9 +10,11 @@ use rmlib::extra::server::ServerState;
 use rmlib::extra::server::PlayerList;
 
 use super::super::app::{ContentRow, HostRow, HostTab, PlayerRow, PropRow, WorldRow};
+use super::super::text::sanitize;
 use super::Ui;
 use super::theme::Tone;
 use super::widgets::{Card, cut, split_top, width, wrap};
+use crate::shared::hosting::Reach;
 
 fn state_tone(state: ServerState) -> Tone {
     match state {
@@ -22,6 +24,12 @@ fn state_tone(state: ServerState) -> Tone {
         ServerState::Orphaned => Tone::Special,
         _ => Tone::Quiet,
     }
+}
+
+/// `192.168.0.5:25565 (local network, wlan0), 10.1.2.3:25565 (ZeroTier, zt0)`
+fn places(reach: &[Reach]) -> String {
+    let one = |r: &Reach| format!("{} ({})", r.address, r.network());
+    reach.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
 impl Ui<'_> {
@@ -62,9 +70,19 @@ impl Ui<'_> {
             return;
         }
         let tab = self.app.hosting.tab;
+        if let Some(row) = self.app.server().filter(|r| r.found.is_some()) {
+            let inner = self.panel(frame, right, "Not set up");
+            let jars = row.found.as_deref().unwrap_or_default();
+            let jars: Vec<String> = jars.iter().map(|jar| sanitize(jar)).collect();
+            let head = format!("A folder with {}", jars.join(", "));
+            let hint = "Enter makes it a server; its files stay as they are";
+            self.empty(frame, inner, &head, hint, Tone::Quiet);
+            return;
+        }
         let core = self.app.server().map(|r| r.core).unwrap_or_default();
-        let tabs = HostTab::of(core);
-        let names: Vec<&str> = tabs.iter().map(|t| t.title(core)).collect();
+        let content = self.app.server().and_then(|r| r.content);
+        let tabs = HostTab::of(core, content);
+        let names: Vec<&str> = tabs.iter().map(|t| t.title(content)).collect();
         let at = tabs.iter().position(|t| *t == tab).unwrap_or(0);
         let title = self.tabs(&names, at, right.width);
         let mut block = self.block(title);
@@ -104,6 +122,17 @@ impl Ui<'_> {
             Some((_, action)) => self.theme.badge(action.doing(), Tone::Warn),
             None => self.theme.badge(row.state.as_str(), state_tone(row.state)),
         };
+        if row.found.is_some() {
+            return Card {
+                title: row.name.clone(),
+                right: vec![self.theme.badge("not set up", Tone::Quiet)],
+                sub: match row.version.as_str() {
+                    "" => "unknown version".into(),
+                    version => format!("Minecraft {version}"),
+                },
+                ..Card::default()
+            };
+        }
         let sub = match row.players.len() {
             0 if row.state == ServerState::Running => "nobody online".into(),
             0 => row.join_address(),
@@ -150,7 +179,7 @@ impl Ui<'_> {
                     Tone::Special,
                 )),
                 ServerState::Running if !row.lan.is_empty() => {
-                    Some((format!("LAN: {}", row.lan.join(", ")), Tone::Quiet))
+                    Some((places(&row.lan), Tone::Quiet))
                 }
                 _ => None,
             }
@@ -284,9 +313,21 @@ impl Ui<'_> {
 
     fn server_content(&self, frame: &mut Frame, area: Rect, row: &HostRow) {
         let list = &self.app.hosting.content;
-        let what = HostTab::Content.title(row.core).to_lowercase();
-        let head = format!("No {what}");
-        let hint = "a or Enter searches Modrinth for this server";
+        let what = HostTab::Content.title(row.content).to_lowercase();
+        let (head, hint) = match row.content {
+            None => (
+                "What the jar loads is not known".to_string(),
+                "a or Enter chooses it: mods or plugins",
+            ),
+            Some(content) if content.loaders().is_empty() => (
+                format!("No {what}"),
+                "to search Modrinth, choose the loader: Settings, Loads",
+            ),
+            Some(_) => (
+                format!("No {what}"),
+                "a or Enter searches Modrinth for this server",
+            ),
+        };
         if self.nothing(frame, area, list, &head, hint) {
             return;
         }
@@ -335,8 +376,8 @@ impl Ui<'_> {
         }
         if !row.lan.is_empty() {
             let lan = format!(
-                "On the local network: {}. i asks api.ipify.org for the public IP.",
-                row.lan.join(", ")
+                "For others: {}. i asks api.ipify.org for the public IP.",
+                places(&row.lan)
             );
             note(&lan, self.theme.dim());
         }

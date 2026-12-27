@@ -1,3 +1,4 @@
+pub mod adopt;
 pub mod backup;
 pub mod builds;
 pub mod console;
@@ -10,9 +11,11 @@ pub mod install;
 mod launch;
 pub mod list;
 pub mod players;
+pub mod relocate;
 pub(crate) mod settings;
 pub mod start;
 pub mod stop;
+pub mod world;
 
 use std::path::PathBuf;
 
@@ -20,7 +23,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 use rmlib::extra::server::{
-    Server, ServerCore, ServerError, ServerIcon, ServerState, ServerStatus, Servers,
+    Server, ServerContent, ServerCore, ServerError, ServerIcon, ServerState, ServerStatus, Servers,
 };
 
 #[allow(clippy::large_enum_variant)]
@@ -28,6 +31,8 @@ use rmlib::extra::server::{
 pub enum ServerCommands {
     /// Create a server and install its files
     Create(create::CreateArgs),
+    /// Make a server of a directory that has a jar of your own
+    Adopt(adopt::AdoptArgs),
     #[cfg(feature = "modrinth")]
     /// Create a server from a Modrinth .mrpack file and install it
     Install(install::InstallArgs),
@@ -60,6 +65,15 @@ pub enum ServerCommands {
         #[command(subcommand)]
         command: datapack::DatapackCommands,
     },
+    /// The world of a server
+    World {
+        #[command(subcommand)]
+        command: world::WorldCommands,
+    },
+    /// Give a stopped server another name
+    Rename(relocate::RelocateArgs),
+    /// Copy a stopped server, with a port of its own
+    Clone(relocate::RelocateArgs),
     /// Change the settings of a server
     Edit(edit::EditArgs),
     /// Delete a server with its worlds
@@ -96,6 +110,8 @@ pub enum Core {
     Purpur,
     /// Paper for many players; most plugins do not work
     Folia,
+    /// A server jar of your own
+    Custom,
 }
 
 impl From<Core> for ServerCore {
@@ -108,7 +124,70 @@ impl From<Core> for ServerCore {
             Core::Paper => ServerCore::Paper,
             Core::Purpur => ServerCore::Purpur,
             Core::Folia => ServerCore::Folia,
+            Core::Custom => ServerCore::Custom,
         }
+    }
+}
+
+/// [`ServerContent`] as it is typed, or `auto`.
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loads {
+    /// Find it out from the jar and the directories
+    Auto,
+    /// Mods of a loader that is not known: files only, nothing from Modrinth
+    Mods,
+    /// Plugins for Bukkit and Spigot
+    Plugins,
+    /// Fabric mods
+    Fabric,
+    /// Quilt and most Fabric mods
+    Quilt,
+    /// NeoForge mods
+    #[value(name = "neoforge")]
+    NeoForge,
+    /// Paper plugins
+    Paper,
+    /// Folia plugins
+    Folia,
+    /// Purpur plugins
+    Purpur,
+}
+
+impl Loads {
+    /// What `set_content` takes.
+    fn content(self) -> Option<ServerContent> {
+        match self {
+            Loads::Auto => None,
+            Loads::Mods => Some(ServerContent::Mods),
+            Loads::Plugins => Some(ServerContent::Plugins),
+            Loads::Fabric => Some(ServerContent::Of(ServerCore::Fabric)),
+            Loads::Quilt => Some(ServerContent::Of(ServerCore::Quilt)),
+            Loads::NeoForge => Some(ServerContent::Of(ServerCore::NeoForge)),
+            Loads::Paper => Some(ServerContent::Of(ServerCore::Paper)),
+            Loads::Folia => Some(ServerContent::Of(ServerCore::Folia)),
+            Loads::Purpur => Some(ServerContent::Of(ServerCore::Purpur)),
+        }
+    }
+}
+
+/// How to say what the jar of a custom server loads.
+pub(crate) fn loads_hint(name: &str, values: &str) -> String {
+    format!("run `rml server edit {} --loads <{values}>`", word(name))
+}
+
+/// What a custom server loads, for `status`.
+fn loads_text(name: &str, server: &Server) -> String {
+    match server.content() {
+        Ok(Some(ServerContent::Mods)) => "mods (loader not known)".into(),
+        Ok(Some(ServerContent::Of(core))) => {
+            format!("{} of {core}", ServerContent::Of(core).dir())
+        }
+        Ok(Some(content)) => content.to_string(),
+        Ok(None) => format!(
+            "nothing known; choose with `rml server edit {} --loads <mods|plugins|...>`",
+            word(name)
+        ),
+        Err(e) => shown(&e.to_string()),
     }
 }
 
@@ -120,6 +199,27 @@ fn core_text(core: ServerCore, build: Option<&str>) -> String {
     }
 }
 
+/// The core of a server: `Paper build 133`, or `Custom (beta.jar)`.
+fn server_core_text(
+    servers: &Servers,
+    name: &str,
+    core: ServerCore,
+    build: Option<&str>,
+) -> String {
+    match jar_of(servers, name, core) {
+        Some(jar) => format!("{} ({})", core.title(), shown(&jar)),
+        None => core_text(core, build),
+    }
+}
+
+/// The jar of a custom server.
+fn jar_of(servers: &Servers, name: &str, core: ServerCore) -> Option<String> {
+    if core != ServerCore::Custom {
+        return None;
+    }
+    servers.core(name).ok().and_then(|choice| choice.jar)
+}
+
 fn warn_if_folia(core: ServerCore) {
     if core == ServerCore::Folia {
         warn("most plugins do not support Folia: only those made for it work");
@@ -129,6 +229,7 @@ fn warn_if_folia(core: ServerCore) {
 pub async fn handle(command: ServerCommands) {
     match command {
         ServerCommands::Create(args) => create::handle(args).await,
+        ServerCommands::Adopt(args) => adopt::handle(args).await,
         #[cfg(feature = "modrinth")]
         ServerCommands::Install(args) => install::handle(args).await,
         ServerCommands::Builds(args) => builds::handle(args).await,
@@ -144,6 +245,9 @@ pub async fn handle(command: ServerCommands) {
         ServerCommands::Backups(args) => backup::list(args),
         ServerCommands::Restore(args) => backup::restore(args),
         ServerCommands::Datapack { command } => datapack::handle(command).await,
+        ServerCommands::World { command } => world::handle(command).await,
+        ServerCommands::Rename(args) => relocate::rename(args),
+        ServerCommands::Clone(args) => relocate::copy(args),
         ServerCommands::Edit(args) => edit::handle(args).await,
         ServerCommands::Delete(args) => delete::handle(args),
         // It writes to the log of the server: nobody reads its output
@@ -179,9 +283,14 @@ fn fail(error: ServerError) -> ! {
         ServerError::NoAnswer(name) => {
             format!("run `rml server stop {} --force`", word(name))
         }
-        ServerError::NoContent(name) => {
+        ServerError::NoContent(name)
+            if !servers()
+                .core(name)
+                .is_ok_and(|c| c.core == ServerCore::Custom) =>
+        {
             format!("run `rml server edit {} --core <CORE>`", word(name))
         }
+        ServerError::NoContent(name) => loads_hint(name, "mods|plugins|..."),
         _ => crate::cli::fail(text),
     };
     crate::cli::fail(format!("{text}\n{hint}"))
@@ -216,6 +325,13 @@ fn json(servers: &Servers, server: &Server, status: &ServerStatus) -> serde_json
     });
     if let Ok(Some(icon)) = servers.icon(&server.name) {
         json["config"]["icon"] = icon.into();
+    }
+    if let Some(jar) = jar_of(servers, &server.name, status.core) {
+        json["jar"] = jar.into();
+    }
+    if status.core == ServerCore::Custom {
+        let content = server.content().ok().flatten();
+        json["loads"] = serde_json::json!(content.map(|c| c.as_str()));
     }
     json
 }

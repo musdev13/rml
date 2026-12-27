@@ -1,5 +1,7 @@
+use crate::shared::reach::reach;
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
+use musutils::types::Status;
 use rmlib::extra::server::{
     PendingRestart, Server, ServerCore, ServerError, ServerState, ServerStatus, Servers, public_ip,
 };
@@ -36,10 +38,13 @@ pub fn handle(args: ListArgs) {
     let listed = |servers: &Servers, _: &str, server: &Server, status: &ServerStatus| {
         super::json(servers, server, status)
     };
-    all(args.json, listed, |_, name, _, status| {
+    all(args.json, true, listed, |servers, name, _, status| {
         let core = match status.core {
             ServerCore::Vanilla => String::new(),
-            core => format!(" ({})", super::core_text(core, status.build.as_deref())),
+            core => {
+                let build = status.build.as_deref();
+                format!(" ({})", super::server_core_text(servers, name, core, build))
+            }
         };
         let mut line = format!(
             "{name}\tMinecraft {}{core}\t{}\t{}",
@@ -56,23 +61,41 @@ pub fn handle(args: ListArgs) {
 
 fn all(
     json: bool,
+    with_found: bool,
     value: impl Fn(&Servers, &str, &Server, &ServerStatus) -> serde_json::Value,
     print: impl Fn(&Servers, &str, &Server, &ServerStatus),
 ) {
     let servers = super::servers();
     let names = servers.names().unwrap_or_else(|e| super::fail(e));
+    // Directories that could be adopted: a problem with them does not hide the servers
+    let unset = if with_found {
+        servers.found().unwrap_or_else(|e| {
+            super::warn(super::shown(&e.to_string()));
+            Vec::new()
+        })
+    } else {
+        Vec::new()
+    };
     let found = names.iter().map(|name| (name, look(&servers, name)));
     if json {
-        let out: Vec<_> = found
+        let mut out: Vec<_> = found
             .map(|(name, found)| match found {
                 Ok((server, status)) => value(&servers, name, &server, &status),
                 Err(e) => serde_json::json!({"name": name, "error": e.to_string()}),
             })
             .collect();
+        out.extend(unset.iter().map(|dir| {
+            serde_json::json!({
+                "name": dir.name,
+                "found": true,
+                "jars": dir.jars,
+                "version": dir.version,
+            })
+        }));
         println!("{}", serde_json::Value::from(out));
         return;
     }
-    if names.is_empty() {
+    if names.is_empty() && unset.is_empty() {
         eprintln!("no servers in {}", servers.root().display());
     }
     for (name, found) in found {
@@ -80,6 +103,19 @@ fn all(
             Ok((server, status)) => print(&servers, name, &server, &status),
             Err(e) => println!("{name}\tbroken: {e}"),
         }
+    }
+    for dir in unset {
+        let version = dir.version.as_deref().unwrap_or("unknown version");
+        println!(
+            "{}\tnot set up\t{}\t",
+            super::shown(&dir.name),
+            super::shown(version)
+        );
+        eprintln!(
+            "{}: set it up with `rml server adopt {}`",
+            Status::Inf.for_stderr(),
+            super::shown(&super::word(&dir.name))
+        );
     }
 }
 
@@ -90,6 +126,12 @@ pub fn status(args: StatusArgs) {
     let value = |servers: &Servers, server: &Server, status: &ServerStatus| {
         let mut json = super::json(servers, server, status);
         json["lan_addresses"] = serde_json::json!(server.lan_addresses().unwrap_or_default());
+        let networks = reach(server).unwrap_or_default().into_iter().map(|one| {
+            serde_json::json!({
+                "address": one.address, "adapter": one.adapter, "vpn": one.vpn,
+            })
+        });
+        json["networks"] = networks.collect();
         json["pending_restart"] = match servers.pending_restart(&server.name) {
             Ok(PendingRestart::Changes {
                 properties,
@@ -104,8 +146,10 @@ pub fn status(args: StatusArgs) {
         json
     };
     let Some(name) = args.name else {
+        // Without the directories that are no servers yet
         return all(
             args.json,
+            false,
             |servers, _, server, status| value(servers, server, status),
             |servers, _, server, status| describe(servers, server, status, public),
         );
@@ -131,20 +175,29 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: O
     println!("{}: {}", server.name, super::state_text(status));
     println!("  Minecraft {}", status.version);
     if status.core != ServerCore::Vanilla {
-        let core = super::core_text(status.core, status.build.as_deref());
+        let build = status.build.as_deref();
+        let core = super::server_core_text(servers, &server.name, status.core, build);
         println!("  core: {core}");
     }
+    if status.core == ServerCore::Custom {
+        println!("  loads: {}", super::loads_text(&server.name, server));
+    }
     println!("  address: {}", super::place(status));
-    let lan = server.lan_addresses().unwrap_or_default();
-    if !lan.is_empty() {
-        let lan: Vec<String> = lan.iter().map(SocketAddr::to_string).collect();
-        println!("  on the local network: {}", lan.join(", "));
+    for reach in reach(server).unwrap_or_default() {
+        println!("  for others: {} ({})", reach.address, reach.network());
     }
     if let Some(ip) = public {
         println!(
             "  public address: {} (from api.ipify.org; the router has to forward the port)",
             SocketAddr::new(*ip, status.port)
         );
+    }
+    if let Some(hours) = server.config.backup_every_hours {
+        let keep = match server.config.backup_every_keep {
+            Some(keep) => format!(", keeping {keep}"),
+            None => ", keeping 5".into(),
+        };
+        println!("  backups: every {hours} h while it runs{keep}");
     }
     if let Ok(Some(icon)) = servers.icon(&server.name) {
         println!("  icon: {}", super::shown(&icon));

@@ -465,26 +465,30 @@ impl App {
         #[cfg(feature = "server")]
         let content_server = match self.screen {
             Screen::Hosting => self.server().and_then(|r| {
-                let kind = hosting::content_of_core(r.core)?;
+                let kind = hosting::content_dir(r.content)?;
                 Some((r.name.clone(), kind))
             }),
-            Screen::Modrinth => self.search.server.as_ref().map(|s| {
-                let kind = s.core.content_dir().unwrap_or_default();
-                (s.name.clone(), kind)
-            }),
+            Screen::Modrinth => self
+                .search
+                .server
+                .as_ref()
+                .map(|s| (s.name.clone(), s.content.dir())),
             _ => None,
         };
         Context {
             #[cfg(feature = "server")]
             content_server,
             #[cfg(feature = "server")]
-            server: self.server().map(|r| r.name.clone()),
+            server: self
+                .server()
+                .filter(|r| r.found.is_none())
+                .map(|r| r.name.clone()),
             #[cfg(feature = "server")]
             server_icon: self.server().and_then(|r| r.icon.clone()),
             #[cfg(feature = "server")]
             server_core: self
                 .server()
-                .filter(|r| r.broken.is_none())
+                .filter(|r| r.broken.is_none() && r.found.is_none())
                 .map(|r| (r.version.clone(), r.core.as_str().into(), r.chosen.clone())),
             instance: self.instance(),
             game_dir: target.map(|t| t.dir.clone()),

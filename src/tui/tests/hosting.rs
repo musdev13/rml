@@ -1,7 +1,8 @@
 use rmlib::extra::server::ServerState;
 
-use rmlib::extra::server::{PlayerAction, PlayerList, ServerCore};
+use rmlib::extra::server::{PlayerAction, PlayerList, ServerContent, ServerCore};
 
+use super::super::form::Form;
 use super::super::ui::Colors;
 use super::draw::{frame, text};
 use super::*;
@@ -69,6 +70,15 @@ fn words(effects: &[Effect]) -> Vec<String> {
     args.map(|a| a.to_string_lossy().into_owned()).collect()
 }
 
+fn found(name: &str) -> HostRow {
+    HostRow {
+        name: name.into(),
+        version: "b1.7.3".into(),
+        found: Some(vec!["beta.jar".into()]),
+        ..HostRow::default()
+    }
+}
+
 pub(super) fn states() -> Vec<(&'static str, App)> {
     let empty = hosting(Vec::new(), &[]);
     let mut crashed = row("my", ServerState::Crashed);
@@ -119,6 +129,7 @@ pub(super) fn states() -> Vec<(&'static str, App)> {
         ("server setting", editing),
         ("players", players),
         ("server badge", badge),
+        ("not set up", hosting(vec![found("beta 1.7.3")], &[])),
     ]
 }
 
@@ -699,6 +710,7 @@ fn a_running_server_and_vanilla_offer_no_list() {
 fn with_plugins() -> App {
     let mut my = row("my", ServerState::Stopped);
     my.core = ServerCore::Paper;
+    my.content = Some(ServerContent::Of(ServerCore::Paper));
     let mut app = hosting(vec![my], &[]);
     for _ in 0..3 {
         press(&mut app, KeyCode::Char('l'));
@@ -791,4 +803,225 @@ fn the_settings_say_what_waits_for_a_restart() {
     assert!(changed.contains("Waits for a restart (r): ram, motd."));
     assert!(drawn(None).contains("A change needs a restart"));
     assert!(!drawn(Some(Vec::new())).contains("restart (r)"));
+}
+
+#[test]
+fn a_directory_that_is_no_server_only_offers_to_be_set_up() {
+    let mut app = hosting(vec![found("beta 1.7.3")], &[]);
+    let shown = text(&mut app, 100, 30);
+    assert!(
+        shown.contains("not set up") && shown.contains("b1.7.3"),
+        "{shown}"
+    );
+    assert!(!shown.contains("Console"), "{shown}");
+    for key in "srpdmiwabu/".chars() {
+        let effects = press(&mut app, KeyCode::Char(key));
+        assert!(effects.is_empty(), "{key}: {effects:?}");
+        assert!(matches!(app.overlay, Overlay::None), "{key}");
+    }
+    assert!(press(&mut app, KeyCode::Right).is_empty() && !app.hosting.focus);
+    press(&mut app, KeyCode::Enter);
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert_eq!(form.spec.title(), "server adopt");
+    assert_eq!(form.value("name").as_deref(), Some("beta 1.7.3"));
+    assert_eq!(form.value("version_id").as_deref(), Some("b1.7.3"));
+    assert_eq!(form.value("jar").as_deref(), Some("beta.jar"));
+    assert!(form.build().unwrap().terminal);
+}
+
+#[test]
+fn choosing_a_jar_of_your_own_opens_the_form_for_it() {
+    let (mut app, _) = on_setting(row("my", ServerState::Stopped), "core");
+    let at = ServerCore::ALL
+        .iter()
+        .position(|c| *c == ServerCore::Custom);
+    for _ in 0..at.unwrap() {
+        press(&mut app, KeyCode::Down);
+    }
+    press(&mut app, KeyCode::Enter);
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert_eq!(form.spec.title(), "server edit");
+    assert_eq!(form.value("core").as_deref(), Some("custom"));
+}
+
+fn own(content: Option<ServerContent>) -> HostRow {
+    let mut my = row("my", ServerState::Stopped);
+    my.core = ServerCore::Custom;
+    my.jar = Some("core.jar".into());
+    my.content = content;
+    my
+}
+
+/// On the fourth tab, which has the mods or plugins.
+fn on_content(server: HostRow) -> App {
+    let mut app = hosting(vec![server], &[]);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    assert_eq!(app.hosting.tab, HostTab::Content);
+    reply(&mut app, HostReply::Content("my".into(), Ok(Vec::new())));
+    app
+}
+
+fn menu_of(app: &App) -> Vec<String> {
+    let Overlay::Menu { list, .. } = &app.overlay else {
+        panic!("no list");
+    };
+    list.all().iter().map(|i| i.label.clone()).collect()
+}
+
+#[test]
+fn a_custom_server_has_the_tab_of_what_it_loads() {
+    let mut app = on_content(own(Some(ServerContent::Plugins)));
+    let shown = text(&mut app, 100, 24);
+    assert!(
+        shown.contains("Plugins") && shown.contains("No plugins"),
+        "{shown}"
+    );
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(app.screen, Screen::Modrinth);
+}
+
+#[test]
+fn what_a_jar_loads_is_chosen_where_it_is_not_known() {
+    for key in [KeyCode::Char('a'), KeyCode::Enter] {
+        let mut app = on_content(own(None));
+        let shown = text(&mut app, 100, 24);
+        assert!(
+            shown.contains("Mods") && shown.contains("not known"),
+            "{shown}"
+        );
+        press(&mut app, key);
+        assert_eq!(app.screen, Screen::Hosting);
+        let menu = menu_of(&app);
+        assert_eq!(menu[0], "Automatic", "{menu:?}");
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Down);
+        let effects = press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            words(&effects),
+            ["server", "edit", "--loads=fabric", "--", "my"]
+        );
+    }
+}
+
+#[test]
+fn modrinth_needs_the_loader_of_a_jar() {
+    let mut app = on_content(own(Some(ServerContent::Mods)));
+    for key in ['a', 'u'] {
+        assert!(press(&mut app, KeyCode::Char(key)).is_empty());
+        assert_eq!(app.screen, Screen::Hosting);
+    }
+    let shown = text(&mut app, 100, 24);
+    assert!(shown.contains("choose the loader"), "{shown}");
+
+    let (app, _) = on_setting(own(Some(ServerContent::Mods)), "loads");
+    assert_eq!(menu_of(&app).len(), 1 + ServerContent::ALL.len());
+}
+
+/// Chooses the entry of the menu `m` of the selected server.
+fn menu_form(app: &mut App, label: &str) -> Box<Form> {
+    press(app, KeyCode::Char('m'));
+    let at = menu_of(app).iter().position(|l| l == label).unwrap();
+    for _ in 0..at {
+        press(app, KeyCode::Down);
+    }
+    press(app, KeyCode::Enter);
+    match std::mem::take(&mut app.overlay) {
+        Overlay::Form(form) => form,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn submitted(app: &mut App, mut form: Box<Form>, field: &str, value: &str) -> Vec<Effect> {
+    form.set(field, value);
+    app.overlay = Overlay::Form(form);
+    press(app, KeyCode::Enter)
+}
+
+#[test]
+fn a_server_is_renamed_from_its_menu() {
+    let mut app = running();
+    let form = menu_form(&mut app, "Rename");
+    assert_eq!(form.spec.title(), "server rename");
+    assert_eq!(form.value("name").as_deref(), Some("my"));
+    let effects = submitted(&mut app, form, "new_name", "new");
+    assert_eq!(words(&effects), ["server", "rename", "my", "new"]);
+    assert_eq!(app.hosting.wanted.as_deref(), Some("new"));
+}
+
+#[test]
+fn a_server_is_copied_from_its_menu() {
+    let mut app = running();
+    let form = menu_form(&mut app, "Make a copy");
+    let effects = submitted(&mut app, form, "new_name", "two");
+    assert_eq!(words(&effects), ["server", "clone", "my", "two"]);
+    assert_eq!(app.hosting.wanted.as_deref(), Some("two"));
+}
+
+#[test]
+fn a_world_is_imported_into_a_server_after_a_yes() {
+    let mut app = running();
+    let form = menu_form(&mut app, "Import a world");
+    assert_eq!(form.spec.title(), "server world import");
+    assert!(submitted(&mut app, form, "source", "/worlds/a").is_empty());
+    let effects = press(&mut app, KeyCode::Char('y'));
+    let words = words(&effects);
+    assert_eq!(words[..3], ["server", "world", "import"]);
+    assert!(words.contains(&"--yes".to_string()), "{words:?}");
+}
+
+#[test]
+fn the_schedule_of_backups_is_a_setting() {
+    let mut server = row("my", ServerState::Running);
+    server.backup_every = Some(6);
+    let (mut app, _) = on_setting(server, "backup-every");
+    app.on_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    press(&mut app, KeyCode::Char('2'));
+    let effects = press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        words(&effects),
+        ["server", "edit", "--backup-every=2", "--", "my"]
+    );
+}
+
+#[cfg(feature = "resman-worlds")]
+#[test]
+fn a_world_of_an_instance_is_played_with_friends() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    let worlds = ContentKind::ALL.iter().position(|k| k.is_worlds()).unwrap();
+    let mut effects = Vec::new();
+    for _ in 0..worlds {
+        effects = press(&mut app, KeyCode::Right);
+        if let [Effect::LoadContent(n, ..)] = effects[..] {
+            app.on_reply(Reply::Content(n, Ok(Vec::new())));
+        }
+    }
+    let [Effect::LoadContent(n, _, ContentKind::Worlds)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let world = ContentRow {
+        file: "home".into(),
+        enabled: true,
+        ..Default::default()
+    };
+    app.on_reply(Reply::Content(n, Ok(vec![world])));
+    let form = menu_form(&mut app, "Play with friends (make a server)");
+    assert_eq!(form.spec.title(), "server create");
+    assert_eq!(form.value("from_instance").as_deref(), Some("fun"));
+    assert_eq!(form.value("world").as_deref(), Some("home"));
+}
+
+#[test]
+fn a_newer_release_is_not_asked_about_offline() {
+    let mut app = app();
+    app.offline = true;
+    app.overlay = Overlay::Form(Box::new(Form::of("update-check").unwrap()));
+    assert!(press(&mut app, KeyCode::Enter).is_empty());
+    assert!(matches!(&app.overlay, Overlay::Form(f) if f.error.is_some()));
 }

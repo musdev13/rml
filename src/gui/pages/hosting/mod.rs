@@ -3,6 +3,7 @@
 
 mod content;
 pub mod list;
+pub mod manage;
 pub mod new;
 mod players;
 pub mod server;
@@ -17,7 +18,8 @@ use iced::Task;
 use iced::widget::{container, row};
 use iced::{Center, Color};
 use rmlib::extra::server::{
-    DEFAULT_RAM, PendingRestart, ServerCore, ServerError, ServerEvent, ServerState, Servers,
+    DEFAULT_RAM, PendingRestart, ServerContent, ServerCore, ServerError, ServerEvent, ServerState,
+    Servers,
 };
 
 use super::Env;
@@ -30,7 +32,7 @@ use crate::gui::widgets::Element;
 use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::dialog::Confirm;
 use crate::gui::widgets::feedback::{Kind, state};
-use crate::shared::hosting::HostAction;
+use crate::shared::hosting::{HostAction, Reach, reach};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
 
@@ -68,12 +70,18 @@ pub struct Row {
     pub version: String,
     pub core: ServerCore,
     pub build: Option<String>,
+    /// The jar of a server that runs one of the user's own.
+    pub jar: Option<String>,
+    /// What it loads; `None` for vanilla, and if that is not known.
+    pub content: Option<ServerContent>,
+    /// What was chosen for the jar of a custom server.
+    pub loads: Option<ServerContent>,
     pub players: Vec<String>,
     pub max_players: String,
     pub address: String,
     pub port: u16,
     /// Addresses in the local network, to be copied.
-    pub lan: Vec<String>,
+    pub lan: Vec<Reach>,
     pub pid: Option<u32>,
     pub started: Option<u64>,
     pub restarts: u32,
@@ -101,7 +109,7 @@ impl Row {
 
     /// `Paper 45 · Minecraft 1.21.1`
     pub fn runs(&self) -> String {
-        let mut text = self.core.title().to_string();
+        let mut text = core_text(self.core, self.jar.as_deref());
         if let Some(build) = &self.build {
             text.push(' ');
             text.push_str(build);
@@ -139,6 +147,14 @@ impl Row {
     }
 }
 
+/// `Paper`, or `Custom (craftbukkit.jar)`.
+fn core_text(core: ServerCore, jar: Option<&str>) -> String {
+    match jar {
+        Some(jar) => format!("{} ({})", core.title(), sanitize(jar)),
+        None => core.title().to_string(),
+    }
+}
+
 /// Reads the server `name`. `known` is its crash as read before: the logs are
 /// only analysed once.
 fn read_row(servers: &Servers, name: &str, known: Option<&Row>) -> Row {
@@ -170,16 +186,17 @@ fn read_row(servers: &Servers, name: &str, known: Option<&Row>) -> Row {
             version: sanitize(&status.version),
             core: status.core,
             build: status.build.as_deref().map(sanitize),
+            jar: (status.core == ServerCore::Custom)
+                .then(|| server.core().ok()?.jar)
+                .flatten()
+                .map(|jar| sanitize(&jar)),
+            content: server.content().ok().flatten(),
+            loads: server.chosen_content().ok().flatten(),
             players: status.players.iter().map(|p| sanitize(p)).collect(),
             max_players: sanitize(properties.get("max-players").unwrap_or("20")),
             address: sanitize(&status.address),
             port: status.port,
-            lan: server
-                .lan_addresses()
-                .unwrap_or_default()
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
+            lan: reach(&server).unwrap_or_default(),
             pid: status.pid,
             started: status.started,
             restarts: status.restarts,
@@ -389,11 +406,54 @@ fn note<'a, M: 'a>(ui: &Ui, shape: Icon, color: Color, text: String) -> Element<
         .into()
 }
 
+/// The names of the servers there are.
+pub async fn names(servers: impl FnOnce() -> Outcome<Servers> + Send + 'static) -> Vec<String> {
+    let names = background(move || servers()?.names().map_err(error));
+    names.await.unwrap_or_default()
+}
+
+/// A server with a world of an instance, installed. Also the mods that were left
+/// out and those that nobody was asked about. The EULA was accepted in the form.
+pub async fn from_instance(
+    servers: Servers,
+    instance: rmlib::extra::instances::Instance,
+    world: String,
+    name: String,
+    progress: Progress,
+) -> Outcome<(String, Vec<String>, Vec<String>)> {
+    let told = progress.clone();
+    let made = servers
+        .create_from_instance(&instance, &world, &name, move |event| report(&told, event))
+        .await
+        .map_err(error)?;
+    let name = made.server.name.clone();
+    // Removed again unless all of it is done
+    let mut unfinished = new::Unfinished {
+        servers: servers.clone(),
+        name: Some(name.clone()),
+    };
+    made.server.accept_eula().map_err(error)?;
+    let told = progress.clone();
+    servers
+        .install(&name, move |event| report(&told, event))
+        .await
+        .map_err(error)?;
+    unfinished.name = None;
+    Ok((name, made.client_only, made.unchecked))
+}
+
+/// The servers of the configuration, or of a test.
+pub fn of(env: &Env) -> impl FnOnce() -> Outcome<Servers> + Send + 'static {
+    servers(env)
+}
+
 /// The tests of the whole interface reach the pages through these.
 #[cfg(test)]
 pub mod testing {
     pub use super::Control;
     pub use super::content::Message as ServerContent;
+    pub use super::list::Message as ServerList;
+    pub use super::manage::Message as ServerManage;
     pub use super::new::{Field as NewField, Message as ServerNewMessage, Want};
     pub use super::server::{Message as ServerMessage, ServerPage};
     pub use super::settings::{Key as ServerKey, Message as ServerSettings};

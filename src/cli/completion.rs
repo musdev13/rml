@@ -311,6 +311,24 @@ pub fn world_names(current: &OsStr) -> Vec<CompletionCandidate> {
         .unwrap_or_default()
 }
 
+/// The worlds of the instance of a typed `--from-instance`.
+#[cfg(feature = "server")]
+pub fn from_instance_worlds(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    typed_value(&typed_words(), "--from-instance")
+        .and_then(|name| typed_instances()?.get(&name).ok())
+        .and_then(|instance| {
+            rmlib::extra::resman::worlds::Worlds::of(&instance)
+                .names()
+                .ok()
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
 #[cfg(feature = "resman-worlds")]
 pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
     let words = typed_words();
@@ -566,6 +584,19 @@ pub fn own_servers(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
+/// Directories that `server adopt` takes.
+#[cfg(feature = "server")]
+pub fn found_servers(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::server::Servers;
+    let prefix = current.to_string_lossy();
+    let found = Servers::load().and_then(|servers| servers.found());
+    let found = found.unwrap_or_default().into_iter();
+    found
+        .filter(|dir| dir.name.starts_with(prefix.as_ref()))
+        .map(|dir| CompletionCandidate::new(dir.name).help(dir.version.map(Into::into)))
+        .collect()
+}
+
 /// The server named in the typed words of `rml server ...`.
 #[cfg(feature = "server")]
 fn typed_own_server() -> Option<rmlib::extra::server::Server> {
@@ -729,6 +760,8 @@ pub fn memory_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
         ("10G", ""),
         ("12G", ""),
         ("16G", ""),
+        ("24G", ""),
+        ("32G", ""),
     ];
     known(SIZES, current)
 }
