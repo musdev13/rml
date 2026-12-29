@@ -2362,6 +2362,8 @@ pub mod welcome {
         setting_up,
         completions_about,
         completions,
+        completions_powershell_about,
+        completions_powershell,
         steps_folders,
         steps_account,
         steps_look,

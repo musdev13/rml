@@ -195,6 +195,27 @@ fn add_missing(config: &mut InstanceConfig, mut base: InstanceConfig) {
     config.merge_missing_from(&base);
 }
 
+/// Saved over, the file would lose what it holds.
+#[cfg(feature = "profiles")]
+fn not_saved(path: &std::path::Path, error: ProfileError) -> ! {
+    let file = path.display();
+    crate::cli::fail(format!("{file} cannot be read: {error}; nothing was saved"))
+}
+
+/// A launch goes on without the file.
+#[cfg(feature = "profiles")]
+fn not_loaded(args: &RunArgs, path: &std::path::Path, error: ProfileError) {
+    if args.instance_output.is_some() && path.exists() {
+        not_saved(path, error);
+    }
+    let file = path.display();
+    eprintln!(
+        "{}: failed to load instance {file}: {}",
+        Status::Warn.as_colored_str(),
+        printable(error)
+    );
+}
+
 #[cfg(feature = "profiles")]
 async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     let mut cfg = super::settings(args);
@@ -205,12 +226,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
             // Saved again, they stay as they are written
             Ok(base) if args.instance_output.is_some() => add_missing(&mut cfg, base),
             Ok(base) => add_missing(&mut cfg, base.resolved_in(&musutils::fs::expand(dir))),
-            Err(e) => eprintln!(
-                "{}: failed to load instance {}: {}",
-                Status::Warn.as_colored_str(),
-                path.display(),
-                printable(e)
-            ),
+            Err(e) => not_loaded(args, &path, e),
         }
         if cfg.game_path.is_none() {
             cfg.game_path = Some(dir.clone());
@@ -218,12 +234,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     } else if let Some(path) = &args.instance_file {
         match load_instance(path) {
             Ok(base) => add_missing(&mut cfg, base),
-            Err(e) => eprintln!(
-                "{}: failed to load instance {}: {}",
-                Status::Warn.as_colored_str(),
-                path.display(),
-                printable(e)
-            ),
+            Err(e) => not_loaded(args, path, e),
         }
     }
 
@@ -249,6 +260,11 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         } else {
             PathBuf::from(out)
         };
+        if out_path.exists()
+            && let Err(e) = load_instance(&out_path)
+        {
+            not_saved(&out_path, e);
+        }
         match save_instance(&out_path, &cfg) {
             Ok(()) => println!(
                 "{}: instance saved to {}",
