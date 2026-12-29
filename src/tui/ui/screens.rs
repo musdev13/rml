@@ -909,7 +909,7 @@ impl Ui<'_> {
             } else if row.key == "discord" {
                 "Enter opens what your Discord profile shows; it is kept in discord.json."
             } else if row.key == "menu" {
-                "Enter switches it for all games; an instance can say otherwise. Its sections are still placeholders."
+                "Enter switches it for all games; an instance can say otherwise. Recipes, inventory, items, files and configs."
             } else if row.key == "menu_hotkey" {
                 "A tap of this key opens the menu. Enter chooses; it is kept in menu.json."
             } else if row.key == "menu_opengl" {

@@ -12,7 +12,7 @@ preferredGraphicsBackend in options.txt";
 
 #[derive(Subcommand)]
 pub enum MenuCommand {
-    /// Add the menu to every game that does not say otherwise (its sections are placeholders so far)
+    /// Add the menu to every game that does not say otherwise (recipes, inventory, item, files, configs)
     Enable,
     /// Start games without the menu (the default)
     Disable,

@@ -1,6 +1,6 @@
 # The menu inside the game
 
-rml can add a menu to the game: a short tap of Right Shift opens it. Its sections are still placeholders, so it is
+rml can add a menu to the game: a short tap of Right Shift opens it. It has recipes, the inventory, items, files and configs. It is new, so it is
 **off unless you turn it on**. rml carries it; no JDK and no download are needed.
 
 ```sh
