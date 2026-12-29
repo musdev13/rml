@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rmlib::extra::ingame::MenuSettings;
 use rmlib::extra::instances::crash::{CrashContext, inspect};
 use rmlib::extra::instances::{Instance, Instances, LaunchSettings, Playtime, SnapshotInfo};
 use rmlib::extra::profiles::{ProfileKind, list_profiles};
@@ -42,6 +43,7 @@ pub struct Data {
     pub playtime: Playtime,
     /// Wrapper, variables and window; an error if they cannot be read.
     pub settings: Outcome<LaunchSettings>,
+    pub menu: Outcome<MenuSettings>,
     pub keep: Option<u32>,
     /// Whether a modpack left its list of files, by which it is updated.
     pub from_pack: bool,
@@ -217,6 +219,7 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
         names: instances.names().unwrap_or_default(),
         playtime: instances.playtime(name).unwrap_or_default(),
         settings: instances.launch_settings(name).map_err(error),
+        menu: instances.menu_settings(name).map_err(error),
         keep: instances.world_backup_keep(name).unwrap_or_default(),
         from_pack: instance.dir.join("rml-pack.json").is_file(),
         waits: instances.awaited_files(name).len(),

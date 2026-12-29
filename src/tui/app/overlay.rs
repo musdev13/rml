@@ -208,6 +208,8 @@ impl App {
                         }
                         Act::Exec(command) => self.exec(command),
                         Act::Theme(index) => self.choose_theme(index),
+                        #[cfg(feature = "ingame")]
+                        Act::MenuHotkey(key) => self.save_menu("menu_hotkey", key.into()),
                         #[cfg(feature = "server")]
                         Act::Host(item) => self.server_menu_item(item),
                     },

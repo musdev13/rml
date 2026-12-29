@@ -11,6 +11,7 @@ mod forms;
 mod gallery;
 mod hosting;
 mod instance;
+mod menu;
 mod polish;
 mod prefs;
 mod rest;

@@ -92,6 +92,8 @@ pub async fn handle_cli() -> bool {
                 }
             },
             Commands::Config { command } => commands::config::handle(command),
+            #[cfg(feature = "ingame")]
+            Commands::Menu { command } => commands::menu::handle(command),
             #[cfg(feature = "discord")]
             Commands::Discord { command } => commands::discord::handle(command),
             Commands::Java(args) => commands::java::handle(args).await,

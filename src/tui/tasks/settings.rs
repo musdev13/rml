@@ -54,6 +54,8 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
             writable: true,
         });
     }
+    #[cfg(feature = "ingame")]
+    rows.extend(menu_rows()?);
     #[cfg(feature = "discord")]
     rows.push(discord_row());
     rows.push(SettingRow {
@@ -96,6 +98,59 @@ fn discord_row() -> SettingRow {
         exists: true,
         writable: true,
     }
+}
+
+#[cfg(feature = "ingame")]
+fn menu_rows() -> Outcome<[SettingRow; 3]> {
+    use rmlib::extra::ingame::{DEFAULT_HOTKEY, load_global_settings};
+
+    let settings = load_global_settings().map_err(|e| sanitize(&e))?;
+    let switch = |on: Option<bool>| if on == Some(true) { "on" } else { "off" }.to_string();
+    let hotkey = settings.hotkey.as_deref().map(sanitize);
+    let row = |key, about, value: String, default: &str| SettingRow {
+        key,
+        about,
+        configured: value.clone(),
+        effective: value,
+        default: default.into(),
+        overridden: false,
+        exists: true,
+        writable: true,
+    };
+    Ok([
+        row(
+            "menu",
+            "Menu inside the game",
+            switch(settings.enabled),
+            "off",
+        ),
+        row(
+            "menu_hotkey",
+            "Key that opens the menu",
+            hotkey.unwrap_or_else(|| DEFAULT_HOTKEY.into()),
+            DEFAULT_HOTKEY,
+        ),
+        row(
+            "menu_opengl",
+            "OpenGL for the menu",
+            switch(settings.opengl),
+            "off",
+        ),
+    ])
+}
+
+#[cfg(feature = "ingame")]
+pub fn save_menu(key: &str, value: &str) -> Outcome<String> {
+    use rmlib::extra::ingame::{load_global_settings, save_global_settings};
+
+    let mut settings = load_global_settings().map_err(|e| sanitize(&e))?;
+    match key {
+        "menu" => settings.enabled = Some(value == "on"),
+        "menu_opengl" => settings.opengl = Some(value == "on"),
+        _ => settings.hotkey = Some(value.to_string()),
+    }
+    save_global_settings(&settings).map_err(|e| sanitize(&e))?;
+    Ok(format!("{key} saved: {value}"))
 }
 
 pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {

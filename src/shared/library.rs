@@ -210,6 +210,16 @@ fn contents(dir: &Path) -> Vec<(&'static str, String)> {
 
 /// The settings by the arguments of `instance edit`, as they are typed in its form.
 fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static str, String)> {
+    #[cfg(feature = "ingame")]
+    let menu = instances.menu_settings(&instance.name).unwrap_or_default();
+    #[cfg(feature = "ingame")]
+    let menu = [
+        ("menu", menu.enabled.map(|on| on.to_string())),
+        ("menu_hotkey", menu.hotkey),
+        ("menu_opengl", menu.opengl.map(|on| on.to_string())),
+    ];
+    #[cfg(not(feature = "ingame"))]
+    let menu: [(&str, Option<String>); 0] = [];
     let config = &instance.config;
     let account = if config.profile.unwrap_or(false) {
         "profile"
@@ -257,6 +267,7 @@ fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static st
         ("icon", instances.icon(&instance.name).ok().flatten()),
     ]
     .into_iter()
+    .chain(menu)
     .filter_map(|(id, value)| Some((id, value?)))
     .collect()
 }

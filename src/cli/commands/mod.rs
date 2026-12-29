@@ -15,6 +15,8 @@ pub mod instance;
 pub mod java;
 pub mod launch_args;
 pub mod login;
+#[cfg(feature = "ingame")]
+pub mod menu;
 pub mod menu_entry;
 #[cfg(any(
     feature = "fabric",
@@ -99,6 +101,12 @@ pub enum Commands {
     Config {
         #[command(subcommand)]
         command: config::ConfigCommand,
+    },
+    #[cfg(feature = "ingame")]
+    /// Set up the menu inside the game, for all games
+    Menu {
+        #[command(subcommand)]
+        command: menu::MenuCommand,
     },
     #[cfg(feature = "discord")]
     /// Show what you play in your Discord profile

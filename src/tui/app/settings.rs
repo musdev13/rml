@@ -104,6 +104,21 @@ impl App {
         work
     }
 
+    #[cfg(feature = "ingame")]
+    pub(super) fn save_menu(&mut self, key: &'static str, value: String) -> Vec<Effect> {
+        self.start_job("saving the setting", Effect::SaveMenu(key, value))
+    }
+
+    #[cfg(feature = "ingame")]
+    fn open_hotkey_picker(&mut self, current: &str) {
+        let keys = rmlib::extra::ingame::HOTKEYS.into_iter();
+        let items = keys.map(|key| (key, Act::MenuHotkey(key))).collect();
+        self.open_menu("Key that opens the menu", items);
+        if let Overlay::Menu { list, .. } = &mut self.overlay {
+            list.select_where(|item| item.label == current);
+        }
+    }
+
     pub(super) fn load_settings(&mut self) -> Vec<Effect> {
         self.requests.settings = self.next();
         self.settings.loading = true;
@@ -168,11 +183,22 @@ impl App {
             ("offline" | "images", KeyCode::Enter | KeyCode::Char(' ')) => {
                 return self.flip(row.key, row.configured != "on");
             }
+            #[cfg(feature = "ingame")]
+            ("menu" | "menu_opengl", KeyCode::Enter | KeyCode::Char(' ')) => {
+                let value = if row.configured == "on" { "off" } else { "on" };
+                return self.save_menu(row.key, value.into());
+            }
+            #[cfg(feature = "ingame")]
+            ("menu_hotkey", KeyCode::Enter) => self.open_hotkey_picker(&row.configured),
             #[cfg(feature = "discord")]
             ("discord", KeyCode::Enter | KeyCode::Char(' ')) => {
                 return self.fetch("reading the settings", Effect::LoadDiscord);
             }
-            ("theme" | "background_effect" | "offline" | "images" | "discord", code) => {
+            (
+                "theme" | "background_effect" | "offline" | "images" | "discord" | "menu"
+                | "menu_hotkey" | "menu_opengl",
+                code,
+            ) => {
                 return self.other_key(code);
             }
             _ => return self.directory_key(row, key.code),

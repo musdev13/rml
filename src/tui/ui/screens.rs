@@ -894,7 +894,10 @@ impl Ui<'_> {
             self.details(frame, inner, None, row.about, Vec::new(), body);
             return;
         }
-        if matches!(row.key, "offline" | "images" | "discord") {
+        if matches!(
+            row.key,
+            "offline" | "images" | "discord" | "menu" | "menu_hotkey" | "menu_opengl"
+        ) {
             let mut facts = vec![("Used now", row.effective.clone())];
             if row.overridden {
                 facts.push(("Stored", row.configured.clone()));
@@ -905,6 +908,12 @@ impl Ui<'_> {
                 "A flag decides this session; Enter changes what later ones start with."
             } else if row.key == "discord" {
                 "Enter opens what your Discord profile shows; it is kept in discord.json."
+            } else if row.key == "menu" {
+                "Enter switches it for all games; an instance can say otherwise. Its sections are still placeholders."
+            } else if row.key == "menu_hotkey" {
+                "A tap of this key opens the menu. Enter chooses; it is kept in menu.json."
+            } else if row.key == "menu_opengl" {
+                "Changes the game's setting: preferredGraphicsBackend in options.txt is set to opengl, for versions that have it and start with Vulkan."
             } else {
                 "Enter switches it; it is kept in tui.json."
             };

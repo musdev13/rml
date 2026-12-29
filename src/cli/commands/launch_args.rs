@@ -60,6 +60,27 @@ pub struct LaunchExtraArgs {
         add = ArgValueCompleter::new(crate::cli::completion::variables)
     )]
     pub env: Vec<(String, String)>,
+
+    #[cfg(feature = "ingame")]
+    #[arg(
+        long,
+        conflicts_with = "no_menu",
+        help = "Add the menu inside the game for this launch"
+    )]
+    pub menu: bool,
+
+    #[cfg(feature = "ingame")]
+    #[arg(long, help = "No menu inside the game for this launch")]
+    pub no_menu: bool,
+
+    #[cfg(feature = "ingame")]
+    #[arg(
+        long,
+        value_name = "KEY",
+        value_parser = super::menu::hotkeys(),
+        help = "A tap of this key opens the menu, for this launch"
+    )]
+    pub menu_hotkey: Option<String>,
 }
 
 pub fn parse_env(text: &str) -> Result<(String, String), String> {
@@ -91,6 +112,15 @@ impl LaunchExtraArgs {
                 .unwrap_or_else(|e| crate::cli::fail(format!("invalid --wrapper: {e}")))
         });
         extras.env = self.env.clone();
+        #[cfg(feature = "ingame")]
+        {
+            extras.menu.enabled = if self.no_menu {
+                Some(false)
+            } else {
+                self.menu.then_some(true)
+            };
+            extras.menu.hotkey = self.menu_hotkey.clone();
+        }
         extras
     }
 }

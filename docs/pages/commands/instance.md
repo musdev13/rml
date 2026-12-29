@@ -53,7 +53,7 @@ rml instance show <NAME> [-j]
 rml instance edit <NAME> [OPTIONS]
 ```
 
-Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`, `icon`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. An instance has one mod loader: a new one takes the place of the other. Changing the version of a NeoForge or Forge instance selects the latest NeoForge or Forge for the new version.
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`, `icon`, `menu`, `menu-hotkey`, `menu-opengl`. `edit` also takes `--menu`, `--menu-hotkey` and `--menu-opengl` for the [menu inside the game](menu.md). `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. An instance has one mod loader: a new one takes the place of the other. Changing the version of a NeoForge or Forge instance selects the latest NeoForge or Forge for the new version.
 
 ## icon
 
