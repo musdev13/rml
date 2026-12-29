@@ -42,8 +42,8 @@ pub use template::VARIABLES;
 pub use turn::hand_over;
 
 /// The "Application ID" on <https://discord.com/developers/applications>. Without one
-/// nothing is shown.
-const APPLICATION: Option<u64> = None;
+/// nothing would be shown.
+const APPLICATION: Option<u64> = Some(1_587_483_076_827_549_909);
 /// Another application, such as one to try things with.
 const APPLICATION_VARIABLE: &str = "RML_DISCORD_APP_ID";
 /// The pipe or socket of a Discord that is not found by itself.

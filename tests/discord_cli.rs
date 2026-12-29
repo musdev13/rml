@@ -316,13 +316,11 @@ fn it_says_why_nothing_is_to_be_seen() {
         text(&output.stderr)
     };
     let why = run("", &["discord", "show"]);
-    for wanted in [
-        "rml discord enable",
-        "no Discord application",
-        "not running",
-    ] {
+    for wanted in ["rml discord enable", "not running"] {
         assert!(why.contains(wanted), "{why}");
     }
+    // The build has an application of its own
+    assert!(!why.contains("no Discord application"), "{why}");
     let why = run("rml", &["discord", "enable"]);
     assert!(why.contains("RML_DISCORD_APP_ID"), "{why}");
     let _discord = Discord::open(&home, true);
