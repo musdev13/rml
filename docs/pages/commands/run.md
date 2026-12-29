@@ -33,6 +33,7 @@ Run Minecraft client, or start an [instance](instance.md).
 | `--offline` | Instances only: neither refresh tokens nor install anything. | — |
 | `--wrapper <COMMAND>`, `--env <KEY=VALUE>` | [Wrapper and environment](#wrapper-and-environment). | — |
 | `--instance-output [<PATH>]` | Save the launch settings to a JSON file and exit. Without a value → `<game_path>/rml.json`. | — |
+| `--menu`, `--no-menu`, `--menu-hotkey <KEY>` | The [menu inside the game](menu.md) for this launch. | as stored |
 | `-b, --betafix` | Apply Betacraft/ely.by fix for pre-1.6 versions. | — |
 | `--no-betafix` | Disable the Betacraft fix for this launch (conflicts with `-b`). | — |
 | `--server <HOST[:PORT]>` | Join a server on start (conflicts with `--world`). [Saved servers](resman/servers.md) are offered by completion. | — |

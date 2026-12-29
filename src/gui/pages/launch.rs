@@ -198,6 +198,7 @@ pub struct Form {
     pub start: Start,
     pub loader: Option<Loader>,
     pub betafix: Switch,
+    pub menu: Switch,
     pub ely: Switch,
     pub env: String,
     text: std::collections::HashMap<Field, String>,
@@ -330,6 +331,11 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
         Switch::On => args.push("--betafix".into()),
         Switch::Off => args.push("--no-betafix".into()),
     }
+    match form.menu {
+        Switch::AsSet => {}
+        Switch::On => args.push("--menu".into()),
+        Switch::Off => args.push("--no-menu".into()),
+    }
     match form.ely {
         Switch::AsSet => {}
         Switch::On => args.push("--ely".into()),
@@ -403,6 +409,7 @@ pub enum Message {
     Start(Start),
     Loader(Option<Loader>),
     Betafix(Switch),
+    Menu(Switch),
     Ely(Switch),
     Text(Field, String),
     Env(text_editor::Action),
@@ -671,6 +678,7 @@ impl Page for Launch {
             Message::Start(start) => self.form.start = start,
             Message::Loader(loader) => self.form.loader = loader,
             Message::Betafix(on) => self.form.betafix = on,
+            Message::Menu(on) => self.form.menu = on,
             Message::Ely(on) => self.form.ely = on,
             Message::Text(field, text) => self.form.set(field, text),
             Message::Env(action) => {
@@ -1122,6 +1130,7 @@ impl Launch {
             loader,
             build,
             choice(strings::betafix(), self.form.betafix, Message::Betafix),
+            choice(strings::menu_choice(), self.form.menu, Message::Menu),
             heading(strings::account_by_hand()),
             field(
                 strings::nickname_word(),

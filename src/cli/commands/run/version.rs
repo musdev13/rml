@@ -77,6 +77,8 @@ pub async fn run(args: RunArgs) {
     let extras = args.extras.extras();
     #[cfg(feature = "instances")]
     let extras = with_stored_settings(&args, extras);
+    #[cfg(feature = "ingame")]
+    let extras = with_menu(&args, extras);
     do_launch(v, extras, args.just_command, args.log_file).await;
 }
 
@@ -95,6 +97,23 @@ fn with_stored_settings(args: &RunArgs, mut extras: LaunchExtras) -> LaunchExtra
     rmlib::extra::instances::load_launch_settings(&path)
         .and_then(|settings| settings.apply(&mut extras))
         .unwrap_or_else(|e| crate::cli::fail(e));
+    extras
+}
+
+/// The settings of the menu inside the game, of the file of `--instance` and for all games.
+#[cfg(feature = "ingame")]
+fn with_menu(args: &RunArgs, mut extras: LaunchExtras) -> LaunchExtras {
+    #[cfg(feature = "instances")]
+    let file = match &args.instance {
+        Some(dir) => Some(instance_default_path(dir)),
+        None => args.instance_file.clone(),
+    };
+    #[cfg(not(feature = "instances"))]
+    let file: Option<PathBuf> = {
+        let _ = args;
+        None
+    };
+    extras.menu = rmlib::extra::ingame::complete(&extras.menu, file.as_deref());
     extras
 }
 

@@ -442,6 +442,8 @@ impl Tasks {
             Effect::SetPath(key, value) => self.job(move || settings::set(key, value.as_deref())),
             Effect::SaveTheme(name) => self.job(move || settings::save_theme(&name)),
             Effect::SaveSwitch(key, on) => self.job(move || settings::save_switch(key, on)),
+            #[cfg(feature = "ingame")]
+            Effect::SaveMenu(key, value) => self.job(move || settings::save_menu(key, &value)),
             Effect::SaveBackground(effect) => self.job(move || settings::save_background(effect)),
             #[cfg(feature = "discord")]
             Effect::LoadDiscord(n) => self.read(

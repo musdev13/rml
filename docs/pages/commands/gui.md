@@ -71,6 +71,8 @@ A server goes on when the window is closed. **Let friends join** lists the addre
 
 ## Discord activity
 
+**Settings** also has the [menu inside the game](menu.md) for all games; the settings of an instance can say otherwise, and **Launch with options** decides for one launch.
+
 **Settings** has a switch that shows [what you play](discord.md) in your Discord profile, and says there why nothing is to be seen. **Set up** opens a page with the states, the fields of the one you choose, and its card, which changes as you type. While the activity is on, a state has a switch of its own; **General** hides the address, the world or the nickname in all of them.
 
 **Insert a value** beside a line lists what this state can fill in. A value of another state is marked, and nothing is saved until it is corrected. The page is written by **Save changes**; the switch in Settings works at once. A game that runs takes changes over too, unless it was started with the activity off.

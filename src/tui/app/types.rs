@@ -379,6 +379,8 @@ pub enum Act {
     Form(&'static str, Vec<(&'static str, String)>),
     Exec(Invocation),
     Theme(usize),
+    #[cfg(feature = "ingame")]
+    MenuHotkey(&'static str),
     #[cfg(feature = "server")]
     Host(HostMenu),
 }
@@ -525,6 +527,9 @@ pub enum Effect {
     SaveTheme(String),
     /// The `offline` or `images` row, on or off.
     SaveSwitch(&'static str, bool),
+    /// A setting of the menu inside the game, by the key of its row.
+    #[cfg(feature = "ingame")]
+    SaveMenu(&'static str, String),
     SaveBackground(BackgroundEffect),
     #[cfg(feature = "discord")]
     LoadDiscord(u64),

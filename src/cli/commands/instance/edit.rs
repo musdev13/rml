@@ -25,6 +25,12 @@ pub enum Field {
     Libs,
     AuthPath,
     Icon,
+    #[cfg(feature = "ingame")]
+    Menu,
+    #[cfg(feature = "ingame")]
+    MenuHotkey,
+    #[cfg(feature = "ingame")]
+    MenuOpengl,
 }
 
 #[derive(Args, Debug)]
@@ -164,6 +170,33 @@ pub struct EditArgs {
     #[command(flatten)]
     pub stored: super::stored::StoredArgs,
 
+    #[cfg(feature = "ingame")]
+    #[arg(
+        long,
+        value_name = "BOOL",
+        action = clap::ArgAction::Set,
+        help = "Menu inside the game for this instance (default: as `rml menu` says)"
+    )]
+    pub menu: Option<bool>,
+
+    #[cfg(feature = "ingame")]
+    #[arg(
+        long,
+        value_name = "KEY",
+        value_parser = crate::cli::commands::menu::hotkeys(),
+        help = "A tap of this key opens the menu"
+    )]
+    pub menu_hotkey: Option<String>,
+
+    #[cfg(feature = "ingame")]
+    #[arg(
+        long,
+        value_name = "BOOL",
+        action = clap::ArgAction::Set,
+        help = crate::cli::commands::menu::OPENGL_HELP
+    )]
+    pub menu_opengl: Option<bool>,
+
     #[arg(
         long,
         value_name = "FIELD",
@@ -223,6 +256,8 @@ pub fn handle(mut args: EditArgs) {
             Field::AuthPath => config.auth_path = None,
             // Stored apart, below
             Field::Icon => {}
+            #[cfg(feature = "ingame")]
+            Field::Menu | Field::MenuHotkey | Field::MenuOpengl => {}
         }
     }
 
@@ -307,7 +342,34 @@ pub fn handle(mut args: EditArgs) {
             .apply(&mut Default::default())
             .unwrap_or_else(|e| crate::cli::fail(e));
     }
-    if *config == before && keep == kept && !changed && icon.is_none() {
+    #[cfg(feature = "ingame")]
+    let (menu, menu_changed) = {
+        let stored = instances.menu_settings(&args.name);
+        // Broken stored settings can still be replaced or removed
+        let readable = stored.is_ok();
+        let stored = stored.unwrap_or_default();
+        let mut menu = stored.clone();
+        for field in &args.unset {
+            match field {
+                Field::Menu => menu.enabled = None,
+                Field::MenuHotkey => menu.hotkey = None,
+                Field::MenuOpengl => menu.opengl = None,
+                _ => {}
+            }
+        }
+        menu.enabled = args.menu.or(menu.enabled);
+        menu.hotkey = args.menu_hotkey.or(menu.hotkey);
+        menu.opengl = args.menu_opengl.or(menu.opengl);
+        let asked = args
+            .unset
+            .iter()
+            .any(|f| matches!(f, Field::Menu | Field::MenuHotkey | Field::MenuOpengl));
+        let changed = menu != stored || (!readable && asked);
+        (menu, changed)
+    };
+    #[cfg(not(feature = "ingame"))]
+    let menu_changed = false;
+    if *config == before && keep == kept && !changed && !menu_changed && icon.is_none() {
         eprintln!("{}: nothing to change", Status::Inf.for_stderr());
         return;
     }
@@ -317,6 +379,10 @@ pub fn handle(mut args: EditArgs) {
         crate::cli::fail(e);
     }
     if changed && let Err(e) = instances.set_launch_settings(&args.name, &settings) {
+        crate::cli::fail(e);
+    }
+    #[cfg(feature = "ingame")]
+    if menu_changed && let Err(e) = instances.set_menu_settings(&args.name, &menu) {
         crate::cli::fail(e);
     }
     if keep != kept
