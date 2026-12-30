@@ -86,6 +86,18 @@ jobs:
         shell: bash
         run: make check-windows
 
+      # `check` does not link, and the resource with the icon is for the linker.
+      # Built as for a release: a debug DLL of rmlib has too many exports for PE.
+      # windres lists what is in the .exe: the step fails if the icon is not
+      - name: Link the release target (Windows)
+        working-directory: rml
+        shell: bash
+        run: |
+          cargo build --release --all-features --target x86_64-pc-windows-gnu
+          windres --input-format coff --output-format rc \
+            target/x86_64-pc-windows-gnu/release/rml.exe > resources.rc
+          grep -a 'RT_GROUP_ICON' resources.rc
+
       - name: Tests (Windows)
         working-directory: rml
         run: cargo test --all-features
