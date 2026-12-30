@@ -86,6 +86,17 @@ jobs:
         shell: bash
         run: make check-windows
 
+      # `check` does not link, and the resource with the icon is for the linker.
+      # windres lists what is in the .exe: the step fails if the icon is not
+      - name: Link the release target (Windows)
+        working-directory: rml
+        shell: bash
+        run: |
+          cargo build --all-features --target x86_64-pc-windows-gnu
+          windres --input-format coff --output-format rc \
+            target/x86_64-pc-windows-gnu/debug/rml.exe > resources.rc
+          grep -a 'RT_GROUP_ICON' resources.rc
+
       - name: Tests (Windows)
         working-directory: rml
         run: cargo test --all-features
