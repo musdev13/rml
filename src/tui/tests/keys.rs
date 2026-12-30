@@ -770,6 +770,15 @@ fn quilt_loaders_are_installed_from_their_tab() {
     assert_eq!(args(&effects), wanted);
 }
 
+#[cfg(feature = "forge")]
+#[test]
+fn forge_is_installed_from_its_tab() {
+    let mut app = forge_tab();
+    let effects = press(&mut app, KeyCode::Char('i'));
+    let wanted = ["modloaders", "forge", "install", "1.21.1", "52.1.0"];
+    assert_eq!(args(&effects), wanted);
+}
+
 #[cfg(feature = "quilt")]
 #[test]
 fn a_quilt_instance_searches_for_fabric_mods_too() {
@@ -978,6 +987,37 @@ fn modpack_entries_are_in_the_menu_of_instances_that_have_one() {
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Char('m'));
     assert!(!labels(&app).iter().any(|l| l.ends_with("the modpack")));
+}
+
+#[test]
+fn the_menu_is_set_up_on_the_settings_screen() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('7'));
+    let [Effect::LoadSettings(n), Effect::LoadSizes(_)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let row = |key, value: &str| SettingRow {
+        key,
+        about: "Menu",
+        configured: value.into(),
+        ..SettingRow::default()
+    };
+    let rows = vec![row("menu", "off"), row("menu_hotkey", "rshift")];
+    app.on_reply(Reply::Settings(n, Ok(rows)));
+    let effects = press(&mut app, KeyCode::Enter);
+    assert!(
+        matches!(&effects[..], [Effect::SaveMenu("menu", value)] if value == "on"),
+        "{effects:?}"
+    );
+    app.on_reply(Reply::JobDone(Ok(String::new())));
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Down);
+    let effects = press(&mut app, KeyCode::Enter);
+    assert!(
+        matches!(&effects[..], [Effect::SaveMenu("menu_hotkey", value)] if value == "rctrl"),
+        "{effects:?}"
+    );
 }
 
 #[test]

@@ -13,9 +13,13 @@ use super::{RunArgs, file_arg, warn_missing_libraries};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
-    Account, DEFAULT_USERNAME, InstanceConfig, ProfileKind, default_account_at, find_profile,
-    instance_default_path, load_instance, save_instance,
+    Account, AccountWarning, DEFAULT_USERNAME, InstanceConfig, ProfileError, ProfileKind,
+    default_account_at, find_profile, instance_default_path, load_instance, save_instance,
 };
+
+#[cfg(feature = "profiles")]
+use crate::cli::text::printable;
+use crate::cli::text::sanitize_lines;
 
 #[allow(dead_code)]
 struct LaunchValues {
@@ -39,6 +43,7 @@ struct LaunchValues {
     fabric: Option<String>,
     quilt: Option<String>,
     neoforge: Option<String>,
+    forge: Option<String>,
     version_json: Option<String>,
     client_jar: Option<String>,
 }
@@ -72,6 +77,8 @@ pub async fn run(args: RunArgs) {
     let extras = args.extras.extras();
     #[cfg(feature = "instances")]
     let extras = with_stored_settings(&args, extras);
+    #[cfg(feature = "ingame")]
+    let extras = with_menu(&args, extras);
     do_launch(v, extras, args.just_command, args.log_file).await;
 }
 
@@ -90,6 +97,23 @@ fn with_stored_settings(args: &RunArgs, mut extras: LaunchExtras) -> LaunchExtra
     rmlib::extra::instances::load_launch_settings(&path)
         .and_then(|settings| settings.apply(&mut extras))
         .unwrap_or_else(|e| crate::cli::fail(e));
+    extras
+}
+
+/// The settings of the menu inside the game, of the file of `--instance` and for all games.
+#[cfg(feature = "ingame")]
+fn with_menu(args: &RunArgs, mut extras: LaunchExtras) -> LaunchExtras {
+    #[cfg(feature = "instances")]
+    let file = match &args.instance {
+        Some(dir) => Some(instance_default_path(dir)),
+        None => args.instance_file.clone(),
+    };
+    #[cfg(not(feature = "instances"))]
+    let file: Option<PathBuf> = {
+        let _ = args;
+        None
+    };
+    extras.menu = rmlib::extra::ingame::complete(&extras.menu, file.as_deref());
     extras
 }
 
@@ -126,6 +150,11 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
     let neoforge = args.neoforge.clone();
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
+
+    #[cfg(feature = "forge")]
+    let forge = args.forge.clone();
+    #[cfg(not(feature = "forge"))]
+    let forge: Option<String> = None;
 
     let versions = args.versions.clone().unwrap_or_else(|| {
         PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
@@ -169,6 +198,7 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
         fabric,
         quilt,
         neoforge,
+        forge,
         version_json,
         client_jar,
     })
@@ -184,6 +214,27 @@ fn add_missing(config: &mut InstanceConfig, mut base: InstanceConfig) {
     config.merge_missing_from(&base);
 }
 
+/// Saved over, the file would lose what it holds.
+#[cfg(feature = "profiles")]
+fn not_saved(path: &std::path::Path, error: ProfileError) -> ! {
+    let file = path.display();
+    crate::cli::fail(format!("{file} cannot be read: {error}; nothing was saved"))
+}
+
+/// A launch goes on without the file.
+#[cfg(feature = "profiles")]
+fn not_loaded(args: &RunArgs, path: &std::path::Path, error: ProfileError) {
+    if args.instance_output.is_some() && path.exists() {
+        not_saved(path, error);
+    }
+    let file = path.display();
+    eprintln!(
+        "{}: failed to load instance {file}: {}",
+        Status::Warn.as_colored_str(),
+        printable(error)
+    );
+}
+
 #[cfg(feature = "profiles")]
 async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     let mut cfg = super::settings(args);
@@ -194,12 +245,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
             // Saved again, they stay as they are written
             Ok(base) if args.instance_output.is_some() => add_missing(&mut cfg, base),
             Ok(base) => add_missing(&mut cfg, base.resolved_in(&musutils::fs::expand(dir))),
-            Err(e) => eprintln!(
-                "{}: failed to load instance {}: {}",
-                Status::Warn.as_colored_str(),
-                path.display(),
-                e
-            ),
+            Err(e) => not_loaded(args, &path, e),
         }
         if cfg.game_path.is_none() {
             cfg.game_path = Some(dir.clone());
@@ -207,12 +253,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     } else if let Some(path) = &args.instance_file {
         match load_instance(path) {
             Ok(base) => add_missing(&mut cfg, base),
-            Err(e) => eprintln!(
-                "{}: failed to load instance {}: {}",
-                Status::Warn.as_colored_str(),
-                path.display(),
-                e
-            ),
+            Err(e) => not_loaded(args, path, e),
         }
     }
 
@@ -238,17 +279,22 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         } else {
             PathBuf::from(out)
         };
+        if out_path.exists()
+            && let Err(e) = load_instance(&out_path)
+        {
+            not_saved(&out_path, e);
+        }
         match save_instance(&out_path, &cfg) {
             Ok(()) => println!(
                 "{}: instance saved to {}",
                 Status::Ok.as_colored_str(),
-                out_path.display()
+                printable(out_path.display())
             ),
             Err(e) => {
                 eprintln!(
                     "{}: failed to save instance: {}",
                     Status::Err.as_colored_str(),
-                    e
+                    printable(e)
                 );
                 std::process::exit(1);
             }
@@ -296,7 +342,13 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
             kind,
             &lookup_username,
             true,
-            |warning| eprintln!("{}: {warning}", Status::Warn.as_colored_str()),
+            |warning| match warning {
+                AccountWarning::LoadFailed {
+                    error: ProfileError::Unreadable(why),
+                    ..
+                } => crate::cli::fail(super::unreadable(&why, kind)),
+                _ => eprintln!("{}: {}", Status::Warn.as_colored_str(), printable(warning)),
+            },
         )
         .await
     } else {
@@ -345,6 +397,11 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
 
+    #[cfg(feature = "forge")]
+    let forge = cfg.forge.clone();
+    #[cfg(not(feature = "forge"))]
+    let forge: Option<String> = None;
+
     let versions = cfg.versions.clone().unwrap_or_else(|| {
         PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
     });
@@ -381,6 +438,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         fabric,
         quilt,
         neoforge,
+        forge,
         version_json,
         client_jar,
     })
@@ -406,7 +464,11 @@ async fn do_launch(
                 .unwrap_or_else(|| std::path::Path::new("")),
         )
         .unwrap_or_else(|error| {
-            eprintln!("{}: {error}", Status::Err.as_colored_str());
+            eprintln!(
+                "{}: {}",
+                Status::Err.as_colored_str(),
+                sanitize_lines(&error.to_string())
+            );
             std::process::exit(1);
         })
         .to_string_lossy()
@@ -423,6 +485,7 @@ async fn do_launch(
         fabric_version: v.fabric,
         quilt_version: v.quilt,
         neoforge_version: v.neoforge,
+        forge_version: v.forge,
         ram_count: v.ram,
         username: v.username,
         profile_name: v.profile_name,
@@ -464,7 +527,11 @@ async fn do_launch(
         match command {
             Ok(command) => println!("{command}"),
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
+                eprintln!(
+                    "{}: {}",
+                    Status::Err.as_colored_str(),
+                    sanitize_lines(&e.to_string())
+                );
                 std::process::exit(1);
             }
         }
@@ -484,11 +551,28 @@ async fn do_launch(
         "{}: starting Java with the selected launch configuration",
         Status::Task.as_colored_str()
     );
-    let result = if let Some(path) = log_file {
-        run_client_to_log_with(&opts, &extras, &path).await
-    } else {
-        run_client_with(&opts, &extras).await
+    let game = async {
+        if let Some(path) = log_file {
+            run_client_to_log_with(&opts, &extras, &path).await
+        } else {
+            run_client_with(&opts, &extras).await
+        }
     };
+    #[cfg(feature = "discord")]
+    let result = {
+        let discord = crate::shared::discord::Game::of_version(&opts);
+        match &discord {
+            Some(discord) => {
+                let dir = musutils::fs::expand(opts.spawn_dir());
+                let result = discord.beside(game, &dir).await;
+                discord.close();
+                result
+            }
+            None => game.await,
+        }
+    };
+    #[cfg(not(feature = "discord"))]
+    let result = game.await;
     match result {
         Ok(status) if !status.success() => {
             eprintln!(
@@ -502,7 +586,11 @@ async fn do_launch(
             Status::Ok.as_colored_str()
         ),
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
+            eprintln!(
+                "{}: {}",
+                Status::Err.as_colored_str(),
+                sanitize_lines(&e.to_string())
+            );
             std::process::exit(1);
         }
     }

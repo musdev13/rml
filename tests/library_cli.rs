@@ -24,6 +24,8 @@ impl Home {
             .env("XDG_DATA_HOME", root.join("data"))
             .env("APPDATA", root.join("config"))
             .env("LOCALAPPDATA", root.join("config"))
+            // Not the password store of whoever runs the tests
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
             // Nothing may reach the real service
             .env("RML_MODRINTH_API", "http://127.0.0.1:9")
             .args(args)
@@ -127,6 +129,15 @@ fn check_upgrades_shows_the_error_beside_the_name() {
     assert!(checked[0]["error"].is_string(), "{checked}");
     let listed = home.out(&["instance", "check-upgrades"], 0);
     assert!(listed.starts_with("plain: error: "), "{listed}");
+
+    // Unlike a missing loader, this is a failure
+    home.write("rml/instances/broken/rml.json", "{,}");
+    let checked = home.out(&["instance", "check-upgrades", "-j"], 1);
+    let checked: serde_json::Value = serde_json::from_str(&checked).unwrap();
+    assert_eq!(checked.as_array().unwrap().len(), 2, "{checked}");
+    let listed = home.out(&["instance", "check-upgrades"], 1);
+    assert!(listed.contains("broken: error: "), "{listed}");
+    assert!(listed.contains("plain: error: "), "{listed}");
 }
 
 #[test]

@@ -6,7 +6,8 @@ use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::{Size, Subscription, Task, keyboard, mouse, window};
 use rmlib::extra::instances::Instances;
 use rmlib::extra::profiles::{
-    DefaultAccount, ProfileKind, default_account, list_profiles, set_default_account,
+    DefaultAccount, ProfileError, ProfileKind, default_account, list_profiles,
+    refresh_all_profiles_at, set_default_account,
 };
 
 use super::dropped::{self, At, Sorted};
@@ -72,6 +73,8 @@ pub struct App {
     /// The system wants a dark window.
     system_dark: bool,
     pub toasts: Vec<Shown>,
+    /// Accounts that were already said to need a new sign-in.
+    told: Vec<(ProfileKind, String)>,
     last_toast: u64,
     pub confirm: Option<Confirm<Answer>>,
     /// What is typed to confirm.
@@ -124,6 +127,7 @@ pub enum Message {
     Image(Loaded),
     /// Background work of the application itself failed.
     Failed(String),
+    Warned(String),
     Nothing,
     Tick(Instant),
     /// The page shown looks again at what changes by itself.
@@ -140,6 +144,10 @@ pub enum Message {
     Tray(bool),
     /// Look which servers run.
     LookHosted,
+    /// Renew the saved accounts that are about to expire.
+    RenewAccounts,
+    /// The accounts that need a new sign-in.
+    Renewed(Vec<(ProfileKind, String)>),
     Hosted(Vec<OwnServer>),
     AccountMenu(bool),
     Accounts(Vec<(String, ProfileKind)>, Option<DefaultAccount>),
@@ -168,6 +176,9 @@ pub enum Message {
 
 /// How often is looked which servers run.
 const HOSTED: Duration = Duration::from_secs(3);
+
+/// How often the saved accounts are renewed.
+const RENEW: Duration = Duration::from_secs(60 * 60);
 
 /// Steps kept for Back.
 const HISTORY: usize = 50;
@@ -207,6 +218,7 @@ impl App {
             focused: true,
             system_dark: true,
             toasts: Vec::new(),
+            told: Vec::new(),
             last_toast: 0,
             confirm: None,
             typed: String::new(),
@@ -241,9 +253,10 @@ impl App {
         let accounts = app.load_accounts();
         let hosted = app.look_hosted();
         let release = app.look_release();
+        let renew = app.renew_accounts();
         (
             app,
-            Task::batch([page, system, picture, accounts, hosted, release]),
+            Task::batch([page, system, picture, accounts, hosted, release, renew]),
         )
     }
 
@@ -299,6 +312,11 @@ impl App {
         } else {
             Subscription::none()
         };
+        let renew = if self.renews() {
+            iced::time::every(RENEW).map(|_| Message::RenewAccounts)
+        } else {
+            Subscription::none()
+        };
         // Nothing moves when it is off, unwanted or not looked at
         let prefs = &self.env.prefs;
         let moves = prefs.effect != Backdrop::Off && !prefs.reduced_motion && self.focused;
@@ -310,6 +328,7 @@ impl App {
         Subscription::batch([
             frames,
             hosted,
+            renew,
             tick,
             follow,
             poll,
@@ -347,6 +366,7 @@ impl App {
             Message::Game(event) => return self.game(event),
             Message::Image(loaded) => self.env.images.accept(loaded),
             Message::Failed(text) => self.toast(Toast::new(Kind::Error, text)),
+            Message::Warned(text) => self.toast(Toast::new(Kind::Warning, text)),
             Message::Nothing => {}
             Message::Frame => self.clock += FRAME.as_secs_f32(),
             Message::Focused(focused) => {
@@ -356,6 +376,16 @@ impl App {
                 }
             }
             Message::LookHosted => return self.look_hosted(),
+            Message::RenewAccounts => return self.renew_accounts(),
+            Message::Renewed(lost) => {
+                for account in lost {
+                    if !self.told.contains(&account) {
+                        let text = strings::accounts::sign_in_again(&sanitize(&account.1));
+                        self.toast(Toast::new(Kind::Warning, text));
+                        self.told.push(account);
+                    }
+                }
+            }
             Message::Hosted(servers) => {
                 self.looking = false;
                 self.hosted = servers;
@@ -453,7 +483,11 @@ impl App {
                 }
             }
             Message::PaletteChosen => {
-                let pick = self.palette.as_ref().and_then(|p| p.chosen(&self.env));
+                let site = self.pages.site(&self.route);
+                let pick = self
+                    .palette
+                    .as_ref()
+                    .and_then(|p| p.chosen(&self.env, site));
                 if let Some(pick) = pick {
                     return self.handle(Message::PalettePicked(pick));
                 }
@@ -642,6 +676,9 @@ impl App {
     }
 
     fn go(&mut self, route: Route) -> Task<Message> {
+        if route == Route::Section(Section::Modrinth) {
+            self.pages.turn_to(self.pages.site(&self.route));
+        }
         if route != self.route {
             self.leave_page();
             self.history.push(std::mem::replace(&mut self.route, route));
@@ -660,6 +697,26 @@ impl App {
         if self.preview.take().is_some() {
             self.restyle();
         }
+    }
+
+    /// Not in tests, and not without the network.
+    fn renews(&self) -> bool {
+        self.env.fixed.is_none() && !self.env.offline
+    }
+
+    /// Renews in the background; only a lost sign-in is told.
+    fn renew_accounts(&self) -> Task<Message> {
+        if !self.renews() {
+            return Task::none();
+        }
+        let dir = self.env.auth();
+        Task::future(async move {
+            let done = refresh_all_profiles_at(dir.as_deref()).await;
+            let lost = done.into_iter().filter_map(|(kind, name, result)| {
+                matches!(result, Err(ProfileError::SignInAgain(_))).then_some((kind, name))
+            });
+            Message::Renewed(lost.collect())
+        })
     }
 
     fn toast(&mut self, toast: Toast) {
@@ -842,8 +899,10 @@ impl App {
             return Task::none();
         }
         if !self.env.games.is_active(&key) {
+            tasks.push(self.tell_unfinished(&key));
             self.env.now = Instant::now();
-            if let Some(job) = preparation(&spec, self.env.instances()) {
+            let job = preparation(&spec, self.env.instances(), self.env.fixed.is_some());
+            if let Some(job) = job {
                 let id = self.env.tasks.add(job);
                 self.env.games.add(spec, Some(id));
                 tasks.push(self.env.tasks.next().map(Message::Task));
@@ -854,6 +913,23 @@ impl App {
         }
         tasks.push(self.go(Route::Game(key)));
         Task::batch(tasks)
+    }
+
+    /// Warns that the modpack still lacks files.
+    pub(super) fn tell_unfinished(&self, key: &str) -> Task<Message> {
+        let Some(name) = key.strip_prefix("instance ").map(str::to_string) else {
+            return Task::none();
+        };
+        let instances = self.env.instances();
+        Task::future(async move {
+            let read = move || Some((instances().ok()?.awaited_files(&name).len(), name));
+            match tokio::task::spawn_blocking(read).await {
+                Ok(Some((waits @ 1.., name))) => {
+                    Message::Warned(strings::curseforge::played_unfinished(waits, &clean(&name)))
+                }
+                _ => Message::Nothing,
+            }
+        })
     }
 
     fn start_game(&mut self, key: &str) -> Task<Message> {
@@ -1058,7 +1134,8 @@ impl App {
             if named(Named::Escape) {
                 self.palette = None;
             } else if named(Named::ArrowDown) || named(Named::ArrowUp) {
-                return palette.step(named(Named::ArrowDown), &self.env);
+                let site = self.pages.site(&self.route);
+                return palette.step(named(Named::ArrowDown), &self.env, site);
             }
             return Task::none();
         }
@@ -1127,7 +1204,24 @@ fn picture(path: &str) -> Outcome<Option<iced::widget::image::Handle>> {
     )))
 }
 
+/// Whether the user did it, not the system or the window itself.
+#[cfg(feature = "discord")]
+fn is_touch(event: &iced::Event) -> bool {
+    match event {
+        iced::Event::Keyboard(_) | iced::Event::Touch(_) => true,
+        iced::Event::Mouse(event) => !matches!(
+            event,
+            mouse::Event::CursorEntered | mouse::Event::CursorLeft
+        ),
+        _ => false,
+    }
+}
+
 fn listen(event: iced::Event, status: iced::event::Status, _: window::Id) -> Option<Message> {
+    #[cfg(feature = "discord")]
+    if is_touch(&event) {
+        crate::shared::discord::touched();
+    }
     let ignored = status == iced::event::Status::Ignored;
     match event {
         iced::Event::Keyboard(keyboard::Event::KeyPressed {

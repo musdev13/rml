@@ -62,6 +62,7 @@ pub enum Loader {
     Fabric,
     Quilt,
     NeoForge,
+    Forge,
 }
 
 impl std::fmt::Display for Loader {
@@ -71,6 +72,7 @@ impl std::fmt::Display for Loader {
             Self::Fabric => "Fabric",
             Self::Quilt => "Quilt",
             Self::NeoForge => "NeoForge",
+            Self::Forge => "Forge",
         })
     }
 }
@@ -144,6 +146,18 @@ pub enum Message {
     SkipAll,
 }
 
+/// What to do with the line for completions, and the line.
+fn completions() -> (&'static str, &'static str) {
+    if cfg!(windows) {
+        (
+            words::completions_powershell_about(),
+            words::completions_powershell(),
+        )
+    } else {
+        (words::completions_about(), words::completions())
+    }
+}
+
 fn full(root: &str) -> Option<PathBuf> {
     let path = musutils::fs::expand(root.trim());
     super::is_full(root).then_some(path)
@@ -206,6 +220,7 @@ fn create(plan: &Plan, auth: &Path, instances: &Instances) -> Outcome<()> {
             fabric: latest(Loader::Fabric),
             quilt: latest(Loader::Quilt),
             neoforge: latest(Loader::NeoForge),
+            forge: latest(Loader::Forge),
             username: (!offline.is_empty()).then(|| offline.to_string()),
             ..InstanceConfig::default()
         };
@@ -366,8 +381,8 @@ impl Page for Welcome {
                 self.step = Step::ALL[at.saturating_sub(1)];
             }
             Message::CopyCompletions => {
-                let line = words::completions().to_string();
-                return Do::Run(iced::clipboard::write(line)).into();
+                let (_, line) = completions();
+                return Do::Run(iced::clipboard::write(line.to_string())).into();
             }
             Message::Next => return self.advance(env, true),
             Message::Skip => {
@@ -477,6 +492,7 @@ impl Welcome {
                         .into()
                 });
                 let checked = self.checked.iter().map(|l| ui.small(l.as_str()).into());
+                let (about, line) = completions();
                 column![
                     head(words::folders(), words::folders_about()),
                     labelled(
@@ -491,8 +507,8 @@ impl Welcome {
                         .small()
                         .on_press(Message::Check),
                     column(checked),
-                    ui.small(words::completions_about()),
-                    command(ui, words::completions().into(), Message::CopyCompletions)
+                    ui.small(about),
+                    command(ui, line.into(), Message::CopyCompletions)
                 ]
             }
             Step::Account => {
@@ -553,6 +569,7 @@ impl Welcome {
                             Loader::Fabric,
                             Loader::Quilt,
                             Loader::NeoForge,
+                            Loader::Forge,
                         ];
                         let loaders = select(ui, loaders, Some(self.loader), Message::Loader);
                         content

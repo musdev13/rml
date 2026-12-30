@@ -3,6 +3,10 @@ pub mod clean;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod crash;
+#[cfg(feature = "curseforge")]
+pub mod curseforge;
+#[cfg(feature = "discord")]
+pub mod discord;
 #[cfg(feature = "ely")]
 pub mod ely;
 pub mod init;
@@ -11,8 +15,15 @@ pub mod instance;
 pub mod java;
 pub mod launch_args;
 pub mod login;
+#[cfg(feature = "ingame")]
+pub mod menu;
 pub mod menu_entry;
-#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
+#[cfg(any(
+    feature = "fabric",
+    feature = "quilt",
+    feature = "neoforge",
+    feature = "forge"
+))]
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
@@ -48,7 +59,12 @@ pub mod versions;
 
 use clap::{Subcommand, ValueEnum};
 use login::LoginCommands;
-#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
+#[cfg(any(
+    feature = "fabric",
+    feature = "quilt",
+    feature = "neoforge",
+    feature = "forge"
+))]
 use modloaders::ModloadersCommands;
 #[cfg(feature = "modrinth")]
 use modrinth::ModrinthArgs;
@@ -85,6 +101,18 @@ pub enum Commands {
     Config {
         #[command(subcommand)]
         command: config::ConfigCommand,
+    },
+    #[cfg(feature = "ingame")]
+    /// Set up the menu inside the game, for all games
+    Menu {
+        #[command(subcommand)]
+        command: menu::MenuCommand,
+    },
+    #[cfg(feature = "discord")]
+    /// Show what you play in your Discord profile
+    Discord {
+        #[command(subcommand)]
+        command: discord::DiscordCommand,
     },
     /// List installed and system Java runtimes
     Java(java::JavaArgs),
@@ -137,6 +165,13 @@ pub enum Commands {
     #[cfg(feature = "gui")]
     /// Do everything here in a window
     Gui(crate::gui::GuiArgs),
+    #[cfg(all(windows, feature = "gui"))]
+    /// A command in a console of its own; the window starts it for those that ask
+    #[command(hide = true)]
+    Terminal {
+        #[arg(last = true, required = true)]
+        command: Vec<std::ffi::OsString>,
+    },
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(
@@ -161,7 +196,15 @@ pub enum Commands {
     #[cfg(feature = "modrinth")]
     /// Search and install projects from Modrinth
     Modrinth(ModrinthArgs),
-    #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
+    #[cfg(feature = "curseforge")]
+    /// Search and install projects from CurseForge
+    Curseforge(curseforge::CurseforgeArgs),
+    #[cfg(any(
+        feature = "fabric",
+        feature = "quilt",
+        feature = "neoforge",
+        feature = "forge"
+    ))]
     /// List or install compatible mod loaders
     Modloaders {
         #[command(subcommand)]

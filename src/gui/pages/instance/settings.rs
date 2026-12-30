@@ -54,6 +54,9 @@ pub enum Key {
     Assets,
     Libs,
     Auth,
+    Menu,
+    MenuHotkey,
+    MenuOpengl,
 }
 
 /// What each field holds as text; a switch holds `true` or nothing.
@@ -104,6 +107,9 @@ impl Key {
             Self::Assets => "set-assets",
             Self::Libs => "set-libs",
             Self::Auth => "set-auth",
+            Self::Menu => "set-menu",
+            Self::MenuHotkey => "set-menu-key",
+            Self::MenuOpengl => "set-menu-opengl",
         }
     }
 
@@ -199,6 +205,21 @@ impl Key {
                 words::set_auth_help(),
                 words::set_auth_usual(),
             ),
+            Self::Menu => (
+                words::set_menu(),
+                words::set_menu_help(),
+                words::set_menu_usual(),
+            ),
+            Self::MenuHotkey => (
+                words::set_menu_key(),
+                words::set_menu_key_help(),
+                words::set_menu_usual(),
+            ),
+            Self::MenuOpengl => (
+                words::set_menu_opengl(),
+                words::set_menu_opengl_help(),
+                words::set_menu_usual(),
+            ),
         }
     }
 
@@ -225,6 +246,9 @@ impl Key {
             Self::Assets => "assets",
             Self::Libs => "libs",
             Self::Auth => "auth-path",
+            Self::Menu => "menu",
+            Self::MenuHotkey => "menu-hotkey",
+            Self::MenuOpengl => "menu-opengl",
         }
     }
 }
@@ -244,6 +268,8 @@ fn values(data: &Data) -> Values {
     let profile = config.profile == Some(true);
     let user = text(&config.username);
     let env = stored.env.iter().map(|(k, v)| format!("{k}={v}"));
+    let menu = data.menu.as_ref().cloned().unwrap_or_default();
+    let said = |value: Option<bool>| value.map_or_else(String::new, |on| on.to_string());
     BTreeMap::from([
         (Key::Icon, data.icon.clone().unwrap_or_default()),
         (Key::Version, text(&config.version_id)),
@@ -280,6 +306,9 @@ fn values(data: &Data) -> Values {
         (Key::Assets, path(&config.assets)),
         (Key::Libs, path(&config.libs)),
         (Key::Auth, path(&config.auth_path)),
+        (Key::Menu, said(menu.enabled)),
+        (Key::MenuHotkey, menu.hotkey.clone().unwrap_or_default()),
+        (Key::MenuOpengl, said(menu.opengl)),
     ])
 }
 
@@ -339,6 +368,9 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
         if config.neoforge.is_some() && !changed(Key::LoaderVersion) {
             config.neoforge = Some("latest".into());
         }
+        if config.forge.is_some() && !changed(Key::LoaderVersion) {
+            config.forge = Some("latest".into());
+        }
         config.version_id = text(Key::Version);
     }
     if changed(Key::Loader) || changed(Key::LoaderVersion) {
@@ -348,6 +380,7 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
             "fabric" => config.fabric = release,
             "quilt" => config.quilt = release,
             "neoforge" => config.neoforge = release,
+            "forge" => config.forge = release,
             _ => {}
         }
     }
@@ -420,6 +453,23 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
             .set_launch_settings(name, &settings)
             .map_err(error)?;
     }
+    if [Key::Menu, Key::MenuHotkey, Key::MenuOpengl]
+        .into_iter()
+        .any(changed)
+    {
+        // Broken stored settings can still be replaced
+        let mut menu = instances.menu_settings(name).unwrap_or_default();
+        if changed(Key::Menu) {
+            menu.enabled = new(Key::Menu).parse().ok();
+        }
+        if changed(Key::MenuHotkey) {
+            menu.hotkey = text(Key::MenuHotkey);
+        }
+        if changed(Key::MenuOpengl) {
+            menu.opengl = new(Key::MenuOpengl).parse().ok();
+        }
+        instances.set_menu_settings(name, &menu).map_err(error)?;
+    }
     if changed(Key::Backup) {
         let keep = new(Key::Backup).parse().ok();
         instances.set_world_backup_keep(name, keep).map_err(error)?;
@@ -479,6 +529,9 @@ impl State {
                 _ if new.is_empty() && *key != Key::LoaderVersion => unset.push(key.flag()),
                 Key::LoaderVersion => {}
                 Key::Ely | Key::Betafix => args.push(format!("--{}", key.flag())),
+                Key::Menu | Key::MenuOpengl => {
+                    args.extend([format!("--{}", key.flag()), new.clone()]);
+                }
                 Key::Env => {
                     for line in new.lines().filter(|l| !l.trim().is_empty()) {
                         args.extend(["--env".into(), line.to_string()]);
@@ -518,6 +571,14 @@ impl InstancePage {
                 });
             }
             Message::Set(key, value) => {
+                if key == Key::Loader {
+                    // A release belongs to one loader
+                    let saved = &self.settings.saved;
+                    let same = self::value(saved, key) == value;
+                    let release = self::value(saved, Key::LoaderVersion);
+                    let release = if same { release } else { "" }.to_string();
+                    self.settings.draft.insert(Key::LoaderVersion, release);
+                }
                 self.settings.draft.insert(key, value);
             }
             Message::Account(account) => {
@@ -619,6 +680,11 @@ impl InstancePage {
                     Key::Backup
                 ]
             ),
+            group(
+                words::menu_group(),
+                None,
+                &[Key::Menu, Key::MenuHotkey, Key::MenuOpengl]
+            ),
             column![advanced, rows].spacing(8),
         ]
         .spacing(32)
@@ -697,6 +763,7 @@ impl InstancePage {
                 ("fabric", "Fabric"),
                 ("quilt", "Quilt"),
                 ("neoforge", "NeoForge"),
+                ("forge", "Forge"),
             ]),
             Key::Ely | Key::Betafix => {
                 let on = value == "true";
@@ -704,6 +771,14 @@ impl InstancePage {
                 switch(ui, word, on, move |on| {
                     set(if on { "true".into() } else { String::new() })
                 })
+            }
+            Key::Menu | Key::MenuOpengl => {
+                choose(&[("true", words::on()), ("false", words::off())])
+            }
+            Key::MenuHotkey => {
+                let keys = rmlib::extra::ingame::HOTKEYS.to_vec();
+                let chosen = rmlib::extra::ingame::parse_hotkey(value);
+                select(ui, keys, chosen, move |key: &'static str| set(key.into()))
             }
             Key::Profile if !data.profiles.is_empty() => {
                 let none = Account {
@@ -757,7 +832,9 @@ impl InstancePage {
                 }
             }
         };
-        let reset = (!value.is_empty() && key != Key::Version).then(|| {
+        // No room for it beside five loaders, and Vanilla is the default
+        let resets = !matches!(key, Key::Version | Key::Loader);
+        let reset = (!value.is_empty() && resets).then(|| {
             text_button(ui, words::default())
                 .small()
                 .ghost()
@@ -767,7 +844,13 @@ impl InstancePage {
         let about = column![
             ui.text(label).font(ui.fonts.medium),
             ui.small(help),
-            (!default.is_empty()).then(|| ui.small(words::default_is(default))),
+            // The menu has no default of its own here: see the settings of rml
+            (!default.is_empty()).then(|| {
+                ui.small(match key {
+                    Key::Menu | Key::MenuHotkey | Key::MenuOpengl => default.to_string(),
+                    _ => words::default_is(default),
+                })
+            }),
         ]
         .spacing(2);
         let control = row![container(control).width(Fill), reset]

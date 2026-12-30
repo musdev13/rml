@@ -6,7 +6,7 @@ Manage shader packs in `<game>/shaderpacks`. Available with the `resman-shaders`
 rml resman shaders <list|info|add|remove|enable|disable|toggle|upgrade> [OPTIONS]
 ```
 
-`list` and `info` show local information by default. Pass `--priority modrinth,local` to optionally enrich ZIP information from Modrinth when the `modrinth` feature is enabled. `--skip` omits entries no source resolves.
+`list` and `info` show local information by default. Pass `--priority modrinth,local` to optionally enrich ZIP information from Modrinth when the `modrinth` feature is enabled. With `--priority modrinth` alone, it is an error if Modrinth does not answer. `--skip` omits entries no source resolves.
 
 Common read options: `--game-path DIR`, `--dir DIR`, `--priority SRCS`, `--skip`, and `-j/--json`. `--dir` points directly at the shaderpacks directory. `info` accepts a shader name or `--file PATH`. Toggle commands use `--file PATH` and work with ZIP files or directories.
 
@@ -41,7 +41,7 @@ Deletes a `.zip` or `.zip.disabled` shader pack; links and unpacked folders are 
 rml resman shaders upgrade <INSTANCE> (--all | <FILE>... | --check) [OPTIONS]
 ```
 
-Upgrades the shaders of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `shaderpacks` folder.
+Upgrades the shaders of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `shaderpacks` folder. With an API key shaders that Modrinth does not know are taken from [CurseForge](mods.md#mods-of-curseforge).
 
 ```sh
 rml resman shaders upgrade fun --check

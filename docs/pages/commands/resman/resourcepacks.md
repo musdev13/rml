@@ -12,7 +12,7 @@ rml resman resourcepacks <COMMAND>
 |---|---|
 | `list` | List installed resource packs. |
 | `info` | Show info for one resource pack. |
-| `upgrade` | Upgrade the Modrinth resource packs of an [instance](#upgrade). |
+| `upgrade` | Upgrade the resource packs of an [instance](#upgrade) from Modrinth and [CurseForge](mods.md#mods-of-curseforge). |
 
 Backed by `rmlib::extra::resman::resourcepacks`.
 
@@ -51,7 +51,7 @@ rml resman resourcepacks list --game-path ./game --priority modrinth,local
 - `local` — read `pack.mcmeta` from the ZIP.
 - `modrinth` — look the ZIP up by SHA-1 in the Modrinth API (requires the `modrinth` feature).
 
-Sources are tried in order; the first that resolves a pack wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local ZIP.** With `--priority modrinth` alone, nothing is filled from the local ZIP and, if Modrinth has no match, the local ZIP is not consulted.
+Sources are tried in order; the first that resolves a pack wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local ZIP.** With `--priority modrinth` alone, nothing is filled from the local ZIP and, if Modrinth has no match, the local ZIP is not consulted. If Modrinth does not answer, that is an error.
 
 When no source resolves a pack:
 
@@ -93,7 +93,7 @@ Copies `.zip` files into the instance or directory named by `--instance-name <NA
 rml resman resourcepacks upgrade <INSTANCE> (--all | <FILE>... | --check) [OPTIONS]
 ```
 
-Upgrades the resource packs of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `resourcepacks` folder.
+Upgrades the resource packs of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `resourcepacks` folder. With an API key packs that Modrinth does not know are taken from [CurseForge](mods.md#mods-of-curseforge).
 
 ```sh
 rml resman resourcepacks upgrade fun --check

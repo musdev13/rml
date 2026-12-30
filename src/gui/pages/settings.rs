@@ -7,7 +7,12 @@ use iced::{Center, Fill, Task};
 use rmlib::core::cancellation::CancellationToken;
 use rmlib::core::config::set_path;
 use rmlib::core::dir_size::{DirSize, data_dirs, dir_size};
+use rmlib::extra::ingame::{
+    DEFAULT_HOTKEY, HOTKEYS, MenuSettings, load_settings_file, parse_hotkey, save_settings_file,
+};
 
+#[cfg(feature = "discord")]
+use super::discord::part as discord;
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
@@ -24,7 +29,7 @@ use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::data::{badge, list, properties, section};
 use crate::gui::widgets::dialog::{self, Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
-use crate::gui::widgets::input::{self, switch};
+use crate::gui::widgets::input::{self, select, switch};
 use crate::gui::widgets::path::{self, Act};
 use crate::shared::library::short;
 use crate::shared::menu_entry;
@@ -34,6 +39,8 @@ use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
 
 const FIELD: &str = "settings-folder";
+/// In the configuration directory, as `rml menu` has it.
+const MENU_FILE: &str = "menu.json";
 
 #[derive(Default)]
 pub struct Settings {
@@ -53,6 +60,9 @@ pub struct Settings {
     release: Option<Outcome<release::Check>>,
     /// Whether `rml` is in the application menu.
     entry: bool,
+    menu: Option<Outcome<MenuSettings>>,
+    #[cfg(feature = "discord")]
+    discord: discord::Part,
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +92,12 @@ pub enum Message {
     /// Add `rml` to the application menu, or take it out.
     Entry(bool),
     EntryThere(bool),
+    MenuLoaded(Outcome<MenuSettings>),
+    MenuEnabled(bool),
+    MenuHotkey(&'static str),
+    MenuOpengl(bool),
+    #[cfg(feature = "discord")]
+    Discord(discord::Message),
 }
 
 async fn background<T: Send + 'static>(
@@ -119,6 +135,30 @@ fn set(env: &Env, key: &'static str, value: Option<String>) -> Effect<Message> {
         set_path(key, value.as_deref()).map_err(error)?;
         Ok(words::saved().into())
     }))
+    .into()
+}
+
+fn load_menu(env: &Env) -> Effect<Message> {
+    let file = env.dir.join(MENU_FILE);
+    Do::Run(Task::future(async move {
+        let read = background(move || load_settings_file(&file).map_err(|e| clean(&e)));
+        Message::MenuLoaded(read.await)
+    }))
+    .into()
+}
+
+fn set_menu(env: &Env, change: impl FnOnce(&mut MenuSettings) + Send + 'static) -> Effect<Message> {
+    let file = env.dir.join(MENU_FILE);
+    Do::Start(Job::files(
+        words::saving_menu(),
+        Changed::Library,
+        move || {
+            let mut settings = load_settings_file(&file).map_err(|e| clean(&e))?;
+            change(&mut settings);
+            save_settings_file(&file, &settings).map_err(|e| clean(&e))?;
+            Ok(words::saved().into())
+        },
+    ))
     .into()
 }
 
@@ -168,6 +208,54 @@ impl Settings {
             entry,
             count(asked, self.cancel.clone()),
         ]))
+        .into()
+    }
+
+    fn menu_view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let settings = match &self.menu {
+            None => return ui.muted(words::checking()).into(),
+            Some(Err(e)) => return ui.muted(e.as_str()).color(ui.c.error.text).into(),
+            Some(Ok(settings)) => settings,
+        };
+        let about = |text| ui.small(text).color(ui.c.text_quiet);
+        let hotkey = settings.hotkey.as_deref().and_then(parse_hotkey);
+        let key = select(
+            ui,
+            HOTKEYS.to_vec(),
+            Some(hotkey.unwrap_or(DEFAULT_HOTKEY)),
+            Message::MenuHotkey,
+        );
+        column![
+            column![
+                switch(
+                    ui,
+                    words::menu_enable(),
+                    settings.enabled == Some(true),
+                    Message::MenuEnabled
+                ),
+                about(words::menu_about())
+            ]
+            .spacing(4),
+            column![
+                row![ui.text(words::menu_hotkey()), container(key).width(160)]
+                    .spacing(12)
+                    .align_y(Center),
+                about(words::menu_hotkey_about())
+            ]
+            .spacing(4),
+            column![
+                switch(
+                    ui,
+                    words::menu_opengl(),
+                    settings.opengl == Some(true),
+                    Message::MenuOpengl
+                ),
+                about(words::menu_opengl_about())
+            ]
+            .spacing(4),
+        ]
+        .spacing(16)
         .into()
     }
 
@@ -251,7 +339,20 @@ impl Page for Settings {
 
     fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
         (self.change, self.wrong) = (None, None);
-        self.load(env)
+        let effect = self.load(env).and_all(load_menu(env));
+        #[cfg(feature = "discord")]
+        let effect = effect.and_all(self.discord.load(env).map(Message::Discord));
+        effect
+    }
+
+    #[cfg(feature = "discord")]
+    fn every(&self) -> Option<std::time::Duration> {
+        self.discord.every()
+    }
+
+    #[cfg(feature = "discord")]
+    fn poll(&mut self, env: &Env) -> Effect<Message> {
+        self.discord.load(env).map(Message::Discord)
     }
 
     fn close(&mut self) {
@@ -259,7 +360,7 @@ impl Page for Settings {
     }
 
     fn changed(&mut self, _: Changed, env: &Env) -> Effect<Message> {
-        self.load(env)
+        self.load(env).and_all(load_menu(env))
     }
 
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
@@ -271,7 +372,13 @@ impl Page for Settings {
                 self.sizes.push((key, size));
             }
             Message::Loaded(..) | Message::Sized(..) => {}
-            Message::Reload => return self.load(env),
+            Message::Reload => return self.load(env).and_all(load_menu(env)),
+            Message::MenuLoaded(read) => self.menu = Some(read),
+            Message::MenuEnabled(on) => return set_menu(env, move |s| s.enabled = Some(on)),
+            Message::MenuHotkey(key) => {
+                return set_menu(env, move |s| s.hotkey = Some(key.into()));
+            }
+            Message::MenuOpengl(on) => return set_menu(env, move |s| s.opengl = Some(on)),
             Message::Change(key) => {
                 if let Some(one) = self.directory(key) {
                     let ask = Ask::folder(paths::folder()).from(&one.configured);
@@ -410,6 +517,10 @@ impl Page for Settings {
                     return Effect::from(Do::Start(job)).and(Do::ForgetImages);
                 }
             }
+            #[cfg(feature = "discord")]
+            Message::Discord(message) => {
+                return self.discord.update(message, env).map(Message::Discord);
+            }
         }
         Effect::none()
     }
@@ -527,6 +638,11 @@ impl Page for Settings {
             section(ui, words::app_menu(), None, None, row![button])
         });
 
+        #[cfg(feature = "discord")]
+        let discord = Some(self.discord.view(env).map(Message::Discord));
+        #[cfg(not(feature = "discord"))]
+        let discord: Option<Element<'a, Message>> = None;
+
         let path = musutils::fs::config::config_path("rml", "paths.json");
         let path = if env.fixed.is_some() {
             env.dir.join("paths.json")
@@ -563,6 +679,8 @@ impl Page for Settings {
             section(ui, words::network_part(), None, None, other),
             section(ui, words::updates(), None, None, updates),
             entry,
+            section(ui, words::menu_part(), None, None, self.menu_view(env)),
+            discord,
             section(ui, words::file(), None, None, file),
             section(
                 ui,
@@ -592,5 +710,12 @@ impl Page for Settings {
             (words::save(), Message::Save),
             Message::Close,
         ))
+    }
+}
+
+#[cfg(all(test, feature = "discord"))]
+impl Settings {
+    pub fn discord(&mut self) -> &mut discord::Part {
+        &mut self.discord
     }
 }

@@ -30,7 +30,7 @@ pub struct Target {
     /// The game directory.
     pub dir: PathBuf,
     pub version: Option<String>,
-    /// `fabric`, `quilt` or `neoforge`.
+    /// `fabric`, `quilt`, `neoforge` or `forge`.
     pub loader: Option<&'static str>,
     /// The directory has its launch settings in `rml.json`.
     pub saved: bool,
@@ -40,6 +40,8 @@ pub struct Target {
 pub struct LibraryRow {
     pub target: Target,
     pub pack: String,
+    /// How many files of the modpack are still to be downloaded in a browser.
+    pub waits: usize,
     /// The settings cannot be read.
     pub broken: bool,
     /// Time played, for the row.
@@ -208,6 +210,16 @@ fn contents(dir: &Path) -> Vec<(&'static str, String)> {
 
 /// The settings by the arguments of `instance edit`, as they are typed in its form.
 fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static str, String)> {
+    #[cfg(feature = "ingame")]
+    let menu = instances.menu_settings(&instance.name).unwrap_or_default();
+    #[cfg(feature = "ingame")]
+    let menu = [
+        ("menu", menu.enabled.map(|on| on.to_string())),
+        ("menu_hotkey", menu.hotkey),
+        ("menu_opengl", menu.opengl.map(|on| on.to_string())),
+    ];
+    #[cfg(not(feature = "ingame"))]
+    let menu: [(&str, Option<String>); 0] = [];
     let config = &instance.config;
     let account = if config.profile.unwrap_or(false) {
         "profile"
@@ -229,6 +241,7 @@ fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static st
         ("fabric", config.fabric.clone()),
         ("quilt", config.quilt.clone()),
         ("neoforge", config.neoforge.clone()),
+        ("forge", config.forge.clone()),
         ("ram", config.ram.clone()),
         ("java", path(&config.java)),
         (account, config.username.clone()),
@@ -254,6 +267,7 @@ fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static st
         ("icon", instances.icon(&instance.name).ok().flatten()),
     ]
     .into_iter()
+    .chain(menu)
     .filter_map(|(id, value)| Some((id, value?)))
     .collect()
 }
@@ -282,6 +296,11 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
     ];
     if !pack.is_empty() {
         details.push(("Pack", pack.clone()));
+    }
+    let waits = instances.awaited_files(&instance.name).len();
+    if waits > 0 {
+        let text = format!("{waits} for a browser; repairing the modpack finds them");
+        details.push(("Unfinished", text));
     }
     let mut played_as = config.clone();
     // An unreadable file stops the launch, which then says why
@@ -375,6 +394,7 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
             saved: true,
         },
         pack,
+        waits,
         broken: false,
         played,
         recent,
@@ -408,10 +428,16 @@ fn directory_row(dir: PathBuf) -> LibraryRow {
     match settings {
         Some(Ok(config)) => {
             target.saved = true;
-            target.loader = match (&config.fabric, &config.quilt, &config.neoforge) {
+            target.loader = match (
+                &config.fabric,
+                &config.quilt,
+                &config.neoforge,
+                &config.forge,
+            ) {
                 (Some(_), ..) => Some("fabric"),
-                (_, Some(_), _) => Some("quilt"),
-                (.., Some(_)) => Some("neoforge"),
+                (_, Some(_), ..) => Some("quilt"),
+                (.., Some(_), _) => Some("neoforge"),
+                (.., Some(_)) => Some("forge"),
                 _ => None,
             };
             target.version = config.version_id;

@@ -1,6 +1,6 @@
 # `rml modrinth`
 
-Modrinth API commands.
+Modrinth API commands. For the other site see [curseforge](curseforge.md).
 
 *Available when `rml` is built with the `modrinth` feature (enabled by default).*
 
@@ -142,7 +142,7 @@ rml modrinth install so-big-250 bcOsQHnC --game-path ./game --mc 26.3 --loader f
 rml modrinth install "so-big-250 bcOsQHnC" --game-path ./game --mc 26.3 --loader fabric --deps
 ```
 
-Each target is installed with its own required dependencies; a failure for one target does not stop the others, and already-downloaded files whose SHA-1 matches are not downloaded again.
+Each target is installed with its own required dependencies; a failure for one target does not stop the others, and already-downloaded files whose SHA-1 matches are not downloaded again. If a file of a target cannot be downloaded, nothing of that target is installed.
 
 `install-datapack` requires `--game-path` and an existing world directory `saves/<WORLD>/`; it is never created.
 

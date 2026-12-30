@@ -1,7 +1,7 @@
 //! `rml instance check-upgrades`: what every instance could be upgraded to.
 
 use clap::{Args, ValueEnum};
-use rmlib::extra::instances::{UpgradeKind, UpgradeOptions};
+use rmlib::extra::instances::{UpgradeError, UpgradeKind, UpgradeOptions};
 use serde_json::json;
 
 use crate::cli::commands::modrinth::ReleaseType;
@@ -36,6 +36,10 @@ pub struct CheckUpgradesArgs {
     )]
     pub channel: ReleaseType,
 
+    #[cfg(feature = "curseforge")]
+    #[command(flatten)]
+    pub downloads: crate::cli::commands::curseforge::DownloadsFlag,
+
     #[arg(short, long, help = "Print machine-readable JSON output")]
     pub json: bool,
 }
@@ -48,11 +52,23 @@ pub async fn handle(args: CheckUpgradesArgs) {
         Kind::Shaders => UpgradeKind::Shaders,
     };
     options.channel = args.channel.into();
+    #[cfg(feature = "curseforge")]
+    {
+        options.curseforge = crate::cli::commands::curseforge::key::optional();
+        options.downloads = args.downloads.dir();
+    }
     let instances = super::instances();
     let plans = instances
         .plan_upgrades(&options, AT_ONCE)
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
+    // Without a loader there is nothing to upgrade, which is no failure
+    let failed = plans.iter().any(|(_, plan)| match plan {
+        Err(
+            UpgradeError::NoLoader(_) | UpgradeError::NoVersion(_) | UpgradeError::Unsupported(_),
+        ) => false,
+        plan => plan.is_err(),
+    });
     if args.json {
         let all: Vec<_> = plans
             .iter()
@@ -62,6 +78,9 @@ pub async fn handle(args: CheckUpgradesArgs) {
             })
             .collect();
         println!("{}", serde_json::Value::from(all));
+        if failed {
+            std::process::exit(1);
+        }
         return;
     }
     if plans.is_empty() {
@@ -79,5 +98,8 @@ pub async fn handle(args: CheckUpgradesArgs) {
             }
             Err(e) => println!("{name}: error: {}", sanitize(&e.to_string())),
         }
+    }
+    if failed {
+        std::process::exit(1);
     }
 }

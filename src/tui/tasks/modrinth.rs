@@ -9,14 +9,14 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::super::app::{
     DependencyRequest, DependencyRow, Hit, Outcome, Page, ProjectView, ReleaseRow, Reply,
-    SearchRequest,
+    SearchRequest, Site,
 };
 use super::super::images::Source;
 use super::super::text::{clean, clean_lines};
 use super::error;
 pub use crate::shared::modrinth::is_rule;
 pub use crate::shared::modrinth::{own_builds_first, plain};
-use crate::shared::modrinth::{present, project_type};
+use crate::shared::modrinth::{present, project_type, with_projects};
 
 fn side(name: &str) -> Option<SideSupport> {
     Some(match name {
@@ -65,6 +65,7 @@ pub async fn find(request: &SearchRequest) -> Outcome<(Vec<Hit>, u64)> {
         .hits
         .into_iter()
         .map(|hit| Hit {
+            site: Site::Modrinth,
             id: hit.project_id,
             // What was asked for: a datapack is also listed as a mod
             kind: match project_type(&request.kind) {
@@ -199,15 +200,7 @@ pub async fn dependencies(request: &DependencyRequest) -> Outcome<(String, Vec<D
         "{} {}",
         request.project.title, chosen.version_number
     ));
-    let mut named = Vec::new();
-    for dependency in chosen.dependencies {
-        let project = match (&dependency.project_id, &dependency.version_id) {
-            (Some(project), _) => Some(project.clone()),
-            (None, Some(id)) => version::get_version(id).await.ok().map(|v| v.project_id),
-            (None, None) => None,
-        };
-        named.push((project, dependency));
-    }
+    let named = with_projects(chosen.dependencies).await;
     let ids: Vec<String> = named.iter().filter_map(|n| n.0.clone()).collect();
     let (projects, present) = if ids.is_empty() {
         (Vec::new(), Vec::new())

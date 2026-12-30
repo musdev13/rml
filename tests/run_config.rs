@@ -244,6 +244,27 @@ fn config_paths_are_set_and_unset() {
     home.run(&["config", "set", "libs", ""], 2);
 }
 
+#[cfg(feature = "profiles")]
+#[test]
+fn a_broken_file_is_not_saved_over() {
+    let home = Home::new();
+    let broken = "{\"ram\": \"6G\",}";
+    let file = home.write("pack/rml.json", broken);
+    for from in [["--instance", "pack"], ["--instance-file", "pack/rml.json"]] {
+        let save = ["--instance-output", "pack/rml.json", "--username", "Steve"];
+        let out = home.run(&[&["run"], &from[..], &save].concat(), 1);
+        assert!(text(&out.stderr).contains("nothing was saved"), "{out:?}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
+    }
+    let save = ["--game-path", "pack", "--instance-output"];
+    let out = home.run(&[&["run", "1.21"], &save[..]].concat(), 1);
+    assert!(text(&out.stderr).contains("nothing was saved"), "{out:?}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
+    // Where there is none yet, one is made
+    home.run(&["run", "--instance", "new", "--instance-output"], 0);
+    assert!(home.path("new/rml.json").is_file());
+}
+
 #[cfg(feature = "resman-worlds")]
 #[test]
 fn worlds_of_a_game_directory() {
@@ -447,6 +468,8 @@ fn wrong_files_are_named_and_files_are_not_saved() {
     );
     #[cfg(feature = "neoforge")]
     assert!(error(&["test", "--jar", "alone.jar", "--neoforge", "21.0.0"]).contains("NeoForge"));
+    #[cfg(feature = "forge")]
+    assert!(error(&["test", "--jar", "alone.jar", "--forge", "47.4.32"]).contains("with Forge"));
 
     #[cfg(feature = "profiles")]
     {
